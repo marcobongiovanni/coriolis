@@ -84,7 +84,9 @@ classDiagram
         velocityArrows eci/ecef
         coriolisArrow
         startFrames eci/ecef
+        positionHandle
         trajectories eci/ecef
+        atPole
         setStartPosition(changes)
         setVelocity(frame, changes)
         reset(earthModel)
@@ -99,11 +101,16 @@ classDiagram
     }
 
     class EnuFrame {
-        placeAt(origin, up, source, seconds)
+        placeAt(origin, up, source, seconds, poleLongitudeDeg)
         toCartesian(local)
         toLocal(vector)
         fromSpherical(v)$
         toSpherical(local, v)$
+    }
+
+    class PositionHandle {
+        mode
+        setMode(mode)
     }
 
     class Trajectory {
@@ -127,6 +134,7 @@ classDiagram
     SceneNode <|-- Particle
     SceneNode <|-- Arrow
     SceneNode <|-- EnuFrame
+    EnuFrame <|-- PositionHandle
     SceneNode <|-- Trajectory
     SceneNode <|-- Camera
 
@@ -142,6 +150,7 @@ classDiagram
     Particle --> RotationAxis : velocità di trascinamento
     Particle *-- "3" Arrow : velocità e Coriolis
     Particle *-- "2" EnuFrame : terne locali
+    Particle *-- "1" PositionHandle : maniglia di posizione
     Particle *-- "2" Trajectory
     Arrow --> Particle : grandezza e origine
 
@@ -169,5 +178,6 @@ flowchart TB
     earth --> trajRel["Traiettoria relativa (Trajectory)"]
     earth --> arrowRel["Freccia della velocità relativa (Arrow)"]
     earth --> arrowCor["Freccia dell'accelerazione di Coriolis (Arrow)"]
+    earth --> handle["Maniglia di posizione (PositionHandle)"]
     earth --> camEcef["Telecamera ECEF (Camera)"]
 ```

@@ -129,11 +129,37 @@ describe("condizioni iniziali", function () {
     it("ogni modifica fa ripartire la simulazione", function () {
         runAndPause();
         events.length = 0;
+        vm.setVelocity("ecef", "speedKmh", 1000);
+        expect(vm.velocity("ecef").speedKmh).toBe(1000);
+        expect(clock.atStart).toBe(true);
+        expect(vm.frame.seconds).toBe(0);
+        expect(events).toEqual(["change"]);
+    });
+
+    it("la quota cambia la posizione di partenza", function () {
         vm.setAltitudeKm(225);
         expect(vm.altitudeKm).toBe(225);
-        expect(clock.atStart).toBe(true);
         expect(vm.frame.status.altitudeKm).toBeCloseTo(225, 6);
-        expect(events).toEqual(["change"]);
+    });
+
+    it("in pausa la posizione di partenza non si modifica", function () {
+        runAndPause();
+        expect(vm.editable).toBe(true);
+        expect(vm.positionEditable).toBe(false);
+        vm.setLatitude(10);
+        vm.setLongitude(10);
+        vm.setAltitudeKm(100);
+        expect([vm.latitudeDeg, vm.longitudeDeg, vm.altitudeKm]).toEqual([45, 7.1, 0]);
+        expect(clock.atStart).toBe(false);
+    });
+
+    it("ai poli la longitudine non si modifica", function () {
+        vm.setLatitude(90);
+        expect(vm.longitudeEditable).toBe(false);
+        vm.setLongitude(100);
+        expect(vm.longitudeDeg).toBe(7.1);
+        vm.setLatitude(80);
+        expect(vm.longitudeEditable).toBe(true);
     });
 
     it("la longitudine viene avvolta e la latitudine limitata", function () {
@@ -190,6 +216,74 @@ describe("scelta della posizione di partenza sul globo", function () {
         vm.togglePickMode();
         vm.togglePlay();
         expect(vm.pickMode).toBe(false);
+    });
+});
+
+describe("maniglia di posizione", function () {
+    it("la modalità la rende visibile; la perdita del focus la nasconde", function () {
+        expect(vm.positionHandleVisible).toBe(false);
+        expect(vm.setPositionHandleMode("latitude")).toBe(true);
+        expect(vm.positionHandleVisible).toBe(true);
+        expect(events).toEqual(["change"]);
+        vm.setPositionHandleMode(null);
+        expect(vm.positionHandleVisible).toBe(false);
+    });
+
+    it("le modalità hanno l'ordine degli assi X, Y, Z", function () {
+        expect(vm.positionHandleModes).toEqual(["longitude", "latitude", "altitude"]);
+    });
+
+    it("in pausa e durante la simulazione non si attiva ed è invisibile", function () {
+        vm.setPositionHandleMode("altitude");
+        vm.togglePlay();
+        expect(vm.positionHandleMode).toBeNull();
+        expect(vm.setPositionHandleMode("altitude")).toBe(false);
+        clock.atStart = false;
+        vm.togglePlay();
+        expect(vm.setPositionHandleMode("altitude")).toBe(false);
+        expect(vm.positionHandleVisible).toBe(false);
+    });
+
+    it("ai poli la modalità longitudine non si attiva", function () {
+        vm.setLatitude(-90);
+        expect(vm.setPositionHandleMode("longitude")).toBe(false);
+        expect(vm.setPositionHandleMode("latitude")).toBe(true);
+    });
+
+    it("il trascinamento somma lo spostamento alla posizione iniziale del trascinamento", function () {
+        expect(vm.beginPositionHandleDrag()).toBe(false); // Senza modalità
+        vm.setPositionHandleMode("latitude");
+        expect(vm.beginPositionHandleDrag()).toBe(true);
+        vm.dragPositionHandle(5);
+        expect(vm.latitudeDeg).toBe(50);
+        vm.dragPositionHandle(-10);
+        expect(vm.latitudeDeg).toBe(35);
+        vm.dragPositionHandle(60);
+        expect(vm.latitudeDeg).toBe(90); // Limitata come dal controllo
+        vm.endPositionHandleDrag();
+        vm.dragPositionHandle(1);
+        expect(vm.latitudeDeg).toBe(90); // Trascinamento concluso
+
+        vm.setLatitude(45);
+        vm.setPositionHandleMode("longitude");
+        vm.beginPositionHandleDrag();
+        vm.dragPositionHandle(-10);
+        expect(vm.longitudeDeg).toBeCloseTo(357.1, 9); // Avvolta
+
+        vm.setPositionHandleMode("altitude");
+        vm.beginPositionHandleDrag();
+        vm.dragPositionHandle(120);
+        expect(vm.altitudeKm).toBe(120);
+        expect(clock.atStart).toBe(true);
+        expect(vm.frame.status.altitudeKm).toBeCloseTo(120, 6);
+    });
+
+    it("lo stato a un istante contiene la posa della maniglia, uguale alla terna locale relativa", function () {
+        const { positionHandle, referenceFrames } = vm.frameAt(0);
+        expect(Cesium.Cartesian3.distance(positionHandle.position, referenceFrames.ecef.position)).toBeLessThan(1e-6);
+        positionHandle.axes.forEach((axis, i) => {
+            expect(Cesium.Cartesian3.distance(axis, referenceFrames.ecef.axes[i])).toBeLessThan(1e-12);
+        });
     });
 });
 

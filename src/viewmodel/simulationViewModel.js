@@ -12,6 +12,7 @@
 //   frecce della velocità e dell'accelerazione di Coriolis -> Arrow
 //   traiettorie                                         -> Trajectory
 //   terne nella posizione di partenza                   -> EnuFrame
+//   maniglia di posizione                               -> PositionHandle
 //   asse di rotazione                                   -> RotationAxis
 //   telecamere ECI ed ECEF                              -> Camera
 // Cesium disegna nel sistema ECEF: il ViewModel esprime ogni elemento
@@ -32,6 +33,7 @@ import {
     normalizeDegrees
 } from "../geometry/referenceFrames.js";
 import { WGS84 } from "../model/earth.js";
+import { POSITION_HANDLE_MODES } from "../model/positionHandle.js";
 import { GeolocationService, SimulationClock, requireImplementation } from "../services/interfaces.js";
 import { Observable } from "./observable.js";
 
@@ -59,6 +61,7 @@ export class SimulationViewModel extends Observable {
     #clock;
     #geolocation;
     #frame;
+    #dragStart; // Posizione di partenza all'inizio del trascinamento della maniglia
 
     // "clock" e "geolocation" devono implementare SimulationClock e
     // GeolocationService. Parte da t = 0.
@@ -80,9 +83,42 @@ export class SimulationViewModel extends Observable {
         return this.#clock.running;
     }
 
-    // Le condizioni iniziali si modificano solo a simulazione ferma.
+    // Le condizioni iniziali si modificano solo a simulazione ferma o in
+    // pausa (la posizione di partenza solo a t = 0, vedi
+    // positionEditable).
     get editable() {
         return !this.running;
+    }
+
+    // La posizione di partenza si modifica solo a simulazione ferma a
+    // t = 0: non in pausa né durante la simulazione.
+    get positionEditable() {
+        return this.editable && this.#clock.isAtStart();
+    }
+
+    // La longitudine di partenza si modifica come il resto della
+    // posizione, ma non ai poli.
+    get longitudeEditable() {
+        return this.positionEditable && !this.#particle.atPole;
+    }
+
+    // Modalità della maniglia di posizione, nell'ordine degli assi X
+    // (Est), Y (Nord), Z (Su) della terna: "longitude", "latitude",
+    // "altitude".
+    get positionHandleModes() {
+        return POSITION_HANDLE_MODES;
+    }
+
+    // Modalità attiva della maniglia di posizione (una di
+    // positionHandleModes) o null.
+    get positionHandleMode() {
+        return this.#particle.positionHandle.mode;
+    }
+
+    // La maniglia si vede quando ha una modalità e la posizione di
+    // partenza è modificabile.
+    get positionHandleVisible() {
+        return this.positionHandleMode !== null && this.positionEditable;
     }
 
     // Modello di Terra: sfera (true) o ellissoide (false).
@@ -148,11 +184,14 @@ export class SimulationViewModel extends Observable {
     // --------------------------------------------------
 
     // Avvia o mette in pausa la simulazione; l'avvio chiude la
-    // selezione del punto.
+    // selezione del punto e disattiva la maniglia di posizione (i
+    // controlli della posizione perdono il focus).
     togglePlay() {
         this.#clock.running = !this.#clock.running;
         if (this.running) {
             this.pickMode = false;
+            this.#particle.positionHandle.setMode(null);
+            this.#dragStart = undefined;
         }
         this.emit("change");
     }
@@ -169,7 +208,7 @@ export class SimulationViewModel extends Observable {
         if (this.running) {
             return;
         }
-        if (!this.pickMode && !this.#clock.isAtStart()) {
+        if (!this.pickMode && !this.positionEditable) {
             this.emit("error", PICK_REQUIRES_RESET_MESSAGE);
             return;
         }
@@ -180,30 +219,82 @@ export class SimulationViewModel extends Observable {
 
     // Punto scelto sul globo. Restituisce true se è stato accettato.
     pickStartPosition(latitudeDeg, longitudeDeg) {
-        if (!this.pickMode || this.running || !this.#clock.isAtStart()) {
+        if (!this.pickMode || !this.positionEditable) {
             return false;
         }
         this.pickMode = false;
-        this.#editSetup(() => this.#particle.setStartPosition({ latitudeDeg, longitudeDeg }));
+        this.#editPosition({ latitudeDeg, longitudeDeg });
         return true;
     }
 
     // Comandi delle condizioni iniziali: il modello valida il valore e
-    // la simulazione riparte da t = 0 (vedi #editSetup).
+    // la simulazione riparte da t = 0 (vedi #editSetup e #editPosition).
 
     // Latitudine di partenza [°].
     setLatitude(deg) {
-        this.#editSetup(() => this.#particle.setStartPosition({ latitudeDeg: deg }));
+        this.#editPosition({ latitudeDeg: deg });
     }
 
     // Longitudine di partenza [°].
     setLongitude(deg) {
-        this.#editSetup(() => this.#particle.setStartPosition({ longitudeDeg: deg }));
+        this.#editPosition({ longitudeDeg: deg });
     }
 
     // Quota della posizione di partenza [km].
     setAltitudeKm(km) {
-        this.#editSetup(() => this.#particle.setStartPosition({ altitude: km * 1000 }));
+        this.#editPosition({ altitude: km * 1000 });
+    }
+
+    // --- Maniglia di posizione ---
+
+    // Imposta la modalità della maniglia ("latitude", "longitude",
+    // "altitude" o null). Una modalità è accettata solo se la posizione
+    // è modificabile, la longitudine solo fuori dai poli. Restituisce
+    // true se la modalità richiesta è quella attiva.
+    setPositionHandleMode(mode) {
+        const allowed = mode === null ||
+            (mode === "longitude" ? this.longitudeEditable : this.positionEditable);
+        if (!allowed) {
+            return false;
+        }
+        if (mode !== this.positionHandleMode) {
+            this.#particle.positionHandle.setMode(mode);
+            this.emit("change");
+        }
+        return this.positionHandleMode === mode;
+    }
+
+    // Inizio del trascinamento della maniglia: memorizza la posizione di
+    // partenza a cui si sommano gli spostamenti (vedi dragPositionHandle).
+    // Restituisce true se il trascinamento è possibile.
+    beginPositionHandleDrag() {
+        if (!this.positionHandleVisible) {
+            return false;
+        }
+        const { latitudeDeg, longitudeDeg, altitude } = this.#particle.startPosition;
+        this.#dragStart = { latitudeDeg, longitudeDeg, altitude };
+        return true;
+    }
+
+    // Trascinamento della maniglia: "offset" è lo spostamento dall'inizio
+    // del trascinamento nella modalità attiva, in gradi (latitudine e
+    // longitudine) o in km (quota).
+    dragPositionHandle(offset) {
+        const start = this.#dragStart;
+        if (!start) {
+            return;
+        }
+        const changes = {
+            latitude: { latitudeDeg: start.latitudeDeg + offset },
+            longitude: { longitudeDeg: start.longitudeDeg + offset },
+            altitude: { altitude: start.altitude + offset * 1000 }
+        };
+        this.#editPosition(changes[this.positionHandleMode]);
+    }
+
+    // Fine del trascinamento della maniglia.
+    endPositionHandleDrag() {
+        this.#dragStart = undefined;
     }
 
     // Una componente della terna di velocità iniziale "frame";
@@ -260,17 +351,16 @@ export class SimulationViewModel extends Observable {
         const position = await this.#geolocation.getCurrentPosition();
 
         const untouched =
-            !this.running &&
-            this.#clock.isAtStart() &&
+            this.positionEditable &&
             this.latitudeDeg === fallbackLatitude &&
             this.longitudeDeg === fallbackLongitude;
         if (!position || !untouched) {
             return;
         }
-        this.#editSetup(() => this.#particle.setStartPosition({
+        this.#editPosition({
             latitudeDeg: position.latitudeDeg,
             longitudeDeg: position.longitudeDeg
-        }));
+        });
         this.emit("startPositionLocated");
     }
 
@@ -308,6 +398,8 @@ export class SimulationViewModel extends Observable {
             coriolis: coriolis,
             // Terne nella posizione di partenza: { position, axes: [E, N, U] }.
             referenceFrames: bySystem((system) => particle.startFrames[system].poseIn(earth, seconds)),
+            // Maniglia di posizione: { position, axes: [E, N, U] }.
+            positionHandle: particle.positionHandle.poseIn(earth, seconds),
             // Matrici dalle coordinate delle traiettorie (vedi
             // trajectory()) a ECEF.
             trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),
@@ -347,6 +439,17 @@ export class SimulationViewModel extends Observable {
         this.#frame = undefined;
         this.frameAt(0);
         this.emit("change");
+    }
+
+    // Modifica della posizione di partenza ("changes", vedi
+    // Particle.setStartPosition): ignorata se la posizione non è
+    // modificabile (la notifica riallinea comunque le viste).
+    #editPosition(changes) {
+        if (!changes || !this.positionEditable) {
+            this.emit("change");
+            return;
+        }
+        this.#editSetup(() => this.#particle.setStartPosition(changes));
     }
 
     // Chiede alle viste di nascondere il messaggio di errore.

@@ -12,7 +12,8 @@
 //     -> Terra (coordinate ECEF, contiene il modello di Terra attivo)
 //          -> terna locale relativa, traiettoria relativa,
 //             freccia della velocità relativa,
-//             freccia dell'accelerazione di Coriolis, Telecamera ECEF
+//             freccia dell'accelerazione di Coriolis, maniglia di
+//             posizione, Telecamera ECEF
 //     -> asse di rotazione
 //     -> particella
 //     -> terna locale assoluta, traiettoria assoluta,
@@ -90,6 +91,7 @@ export class Simulation {
         earth.addChild(particle.trajectories.ecef);   // Traiettoria relativa
         earth.addChild(particle.velocityArrows.ecef); // Freccia della velocità relativa
         earth.addChild(particle.coriolisArrow);       // Freccia dell'accelerazione di Coriolis
+        earth.addChild(particle.positionHandle);      // Maniglia di posizione
         earth.addChild(cameras.ecef);
     }
 

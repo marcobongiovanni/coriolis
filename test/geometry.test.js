@@ -8,11 +8,13 @@ import * as Cesium from "cesium";
 import {
     REFERENCE_SYSTEMS,
     bySystem,
+    closestLineParameter,
     coriolisAcceleration,
     dragVelocity,
     enuRotation,
     normalizeDegrees,
     relativeVelocity,
+    signedDegrees,
     tangentialComponent
 } from "../src/geometry/referenceFrames.js";
 import { OMEGA } from "../src/model/rotationAxis.js";
@@ -51,6 +53,15 @@ describe("terna Est-Nord-Su da una verticale", function () {
         const enu = enuRotation(C3.UNIT_Z);
         expect(C3.distance(column(enu, 0), C3.UNIT_Y)).toBeLessThan(1e-15);
         expect(C3.distance(column(enu, 1), new C3(-1, 0, 0))).toBeLessThan(1e-15);
+    });
+
+    it("ai poli con una longitudine usa l'Est del suo meridiano", function () {
+        // Limite della terna avvicinandosi al polo Nord lungo il meridiano 90°.
+        const nearPole = enuRotation(C3.normalize(C3.fromDegrees(90, 89.9999999), new C3()));
+        const enu = enuRotation(C3.UNIT_Z, undefined, 90);
+        [0, 1].forEach((i) => {
+            expect(C3.distance(column(enu, i), column(nearPole, i))).toBeLessThan(1e-6);
+        });
     });
 });
 
@@ -115,5 +126,28 @@ describe("angoli in [0°, 360°)", function () {
     it("gli angoli già nell'intervallo restano identici", function () {
         expect(normalizeDegrees(7.1)).toBe(7.1);
         expect(Object.is(normalizeDegrees(-360), 0)).toBe(true);
+    });
+});
+
+describe("angoli con segno", function () {
+    it("riconduce a [-180°, +180°) per la via più breve", function () {
+        expect(signedDegrees(350)).toBe(-10);
+        expect(signedDegrees(-350)).toBe(10);
+        expect(signedDegrees(30)).toBe(30);
+        expect(signedDegrees(180)).toBe(-180);
+    });
+});
+
+describe("punto di una retta più vicino a un'altra", function () {
+    const C3 = Cesium.Cartesian3;
+
+    it("dà il parametro lungo la retta del punto più vicino al raggio", function () {
+        // Retta: asse Z dall'origine; raggio parallelo a X che passa per z = 5.
+        const s = closestLineParameter(new C3(-10, 3, 5), C3.UNIT_X, C3.ZERO, C3.UNIT_Z);
+        expect(s).toBeCloseTo(5, 12);
+    });
+
+    it("con rette parallele non è definito", function () {
+        expect(closestLineParameter(new C3(1, 0, 0), C3.UNIT_Z, C3.ZERO, C3.UNIT_Z)).toBeUndefined();
     });
 });

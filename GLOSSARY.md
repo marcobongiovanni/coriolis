@@ -43,8 +43,9 @@ corrispondente nel codice.
   origine in un punto arbitrario. Gli assi X, Y e Z sono diretti 
   rispettivamente verso Est, verso Nord e lungo la **Normale locale** 
   nel punto. L'asse X è orizzontale e perpendicolare all'**Asse di
-  rotazione**; ai poli, dove non è definito, si usa per convenzione
-  l'asse Y di **ECEF**.
+  rotazione**; ai poli, dove non è definito, è quello del meridiano
+  della longitudine del punto (con longitudine 0°, l'asse Y di
+  **ECEF**).
   Nel codice: `EnuFrame`, `enuRotation`.
 
 - **Normale locale**: vettore di modulo unitario perpendicolare alla
@@ -120,9 +121,10 @@ corrispondente nel codice.
   lungo la **Normale locale** del **Modello di Terra** attivo. La quota
   non può essere negativa. Sulla Terra sferica il punto WGS84 con quella
   latitudine e longitudine viene proiettato radialmente sulla sfera e la
-  quota si misura lungo il raggio. Non è disegnata nella scena.
+  quota si misura lungo il raggio. Ai poli (latitudine ±90°) la
+  longitudine non si può modificare. Non è disegnata nella scena.
   Nel codice: `particle.startPosition` (`latitudeDeg`, `longitudeDeg`,
-  `altitude`), `particle.setStartPosition`.
+  `altitude`), `particle.setStartPosition`, `particle.atPole`.
 
 ## Dinamica
 
@@ -245,11 +247,12 @@ corrispondente nel codice.
   sezione "Partenza" del pannello che definiscono la **Posizione di
   partenza** della **Particella**: **Controllo di latitudine**,
   **Controllo di longitudine** e **Controllo di quota**.
-  Sono attivi solo a simulazione in pausa o ferma e ogni modifica riporta
-  la simulazione a t = 0 (**Reset**). Latitudine e longitudine cambiano
-  anche con la scelta del punto sul globo e, all'avvio, con la posizione
-  geografica del PC.
-  Nel codice: `PanelView.#buildStartSection`, `viewModel.editable`.
+  Sono attivi solo a simulazione ferma a t = 0 (non in pausa) e ogni
+  modifica riporta la simulazione a t = 0 (**Reset**). La **Posizione di
+  partenza** cambia anche con la **Maniglia di posizione**; latitudine e
+  longitudine anche con la scelta del punto sul globo e, all'avvio, con
+  la posizione geografica del PC.
+  Nel codice: `PanelView.#buildStartSection`, `viewModel.positionEditable`.
 
 - **Controllo di latitudine**: campo numerico del pannello ("Latitudine
   [°]") che modifica la latitudine della **Posizione di partenza** della
@@ -261,14 +264,78 @@ corrispondente nel codice.
   [°]") che modifica la longitudine della **Posizione di partenza** della
   **Particella**. I valori sono ricondotti all'intervallo circolare
   [0°, 360°): superato uno dei due estremi, si riparte dall'altro. Il
-  passo è 1°.
-  Nel codice: `viewModel.setLongitude`, `particle.setStartPosition`.
+  passo è 1°. Ai poli è disattivato.
+  Nel codice: `viewModel.setLongitude`, `viewModel.longitudeEditable`,
+  `particle.setStartPosition`.
 
 - **Controllo di quota**: campo numerico del pannello ("Quota [km]")
   che modifica la quota della **Posizione di partenza** della
-  **Particella**, in km. I valori ammessi sono nell'intervallo [0, +∞): un valore negativo è
-  portato a 0. Il passo è 10 km.
+  **Particella**, in km. I valori ammessi sono nell'intervallo [0, +∞):
+  un valore negativo è portato a 0. Il passo è 10 km.
   Nel codice: `viewModel.setAltitudeKm`, `particle.setStartPosition`.
+
+- **Maniglia di posizione**: maniglia nella scena grafica che consente lo
+  spostamento della **Particella** attraverso il trascinamento con il
+  mouse, modificandone la **Posizione di partenza**. Opera in tre
+  modalità: **Modalità latitudine**, **Modalità longitudine** e
+  **Modalità quota**. È rappresentata graficamente da tre cilindri
+  semitrasparenti (opacità 0,3) di lunghezza pari al quadruplo del raggio
+  della **Sfera** e raggio pari ad 1/5 di quello della **Sfera**. Il primo
+  (di colore rosso) è parallelo all'asse X della **Terna locale
+  relativa**, il secondo (di colore verde) è parallelo all'asse Y della
+  **Terna locale relativa** ed il terzo (di colore blu) è parallelo
+  all'asse Z della **Terna locale relativa**. Il centro di tutti i
+  cilindri corrisponde al **Centro della sfera** a formare un unico
+  incrocio. Compare quando almeno uno dei controlli facenti parte del
+  **Controllo di posizione** riceve il focus e scompare quando nessuno di
+  questi ha il focus; non si vede in pausa né durante la simulazione. Un
+  clic nella scena non toglie il focus al controllo.
+  Il trascinamento con il tasto sinistro del mouse deve partire sul
+  cilindro della modalità attiva, altrimenti muove la telecamera; la
+  pressione su un cilindro non attivo ne attiva la modalità e porta il
+  focus sul controllo corrispondente. Lo spostamento è continuo e
+  calcolato dal punto in cui si è premuto. Figlia della **Terra**.
+  Nel codice: `PositionHandle`, `particle.positionHandle`,
+  `PositionHandleView`.
+
+- **Modalità latitudine**: modalità della **Maniglia di posizione** che si
+  attiva quando viene dato il focus al **Controllo di latitudine**.
+  Permette di trascinare la **Particella** nella sola direzione della
+  latitudine, seguendo la latitudine del punto del globo sotto il mouse,
+  ed è collegata al **Controllo di latitudine**, che riflette il valore
+  angolare corrispondente alla latitudine della **Particella** durante il
+  trascinamento. In questa modalità il cilindro corrispondente all'asse Y
+  della **Maniglia di posizione** diventa di colore verde opaco, mentre
+  gli altri due sono semitrasparenti. I valori angolari ammessi come
+  limiti del trascinamento sono gli stessi del **Controllo di
+  latitudine**. Se il mouse esce dal globo il valore resta fermo.
+  Nel codice: `positionHandle.mode` = `"latitude"`.
+
+- **Modalità longitudine**: modalità della **Maniglia di posizione** che
+  si attiva quando viene dato il focus al **Controllo di longitudine**.
+  Permette di trascinare la **Particella** nella sola direzione della
+  longitudine, seguendo la longitudine del punto del globo sotto il
+  mouse, ed è collegata al **Controllo di longitudine**, che riflette il
+  valore angolare corrispondente alla longitudine della **Particella**
+  durante il trascinamento. In questa modalità il cilindro corrispondente
+  all'asse X della **Maniglia di posizione** diventa di colore rosso
+  opaco, mentre gli altri due sono semitrasparenti. Superato uno dei due
+  estremi si riparte dall'altro, come nel **Controllo di longitudine**.
+  Se il mouse esce dal globo il valore resta fermo. Ai poli non si
+  attiva.
+  Nel codice: `positionHandle.mode` = `"longitude"`.
+
+- **Modalità quota**: modalità della **Maniglia di posizione** che si
+  attiva quando viene dato il focus al **Controllo di quota**. Permette di
+  trascinare la **Particella** nella sola direzione della quota, seguendo
+  il punto dell'asse Z della maniglia più vicino al mouse, ed è collegata
+  al **Controllo di quota**, che riflette il valore chilometrico
+  corrispondente alla quota della **Particella** durante il
+  trascinamento. In questa modalità il cilindro corrispondente all'asse Z
+  della **Maniglia di posizione** diventa di colore blu opaco, mentre gli
+  altri due sono semitrasparenti. I valori chilometrici ammessi come
+  limiti del trascinamento sono gli stessi del **Controllo di quota**.
+  Nel codice: `positionHandle.mode` = `"altitude"`.
 
 ## Simulazione
 
@@ -278,11 +345,10 @@ corrispondente nel codice.
 
 - **Condizioni iniziali**: **Modello di Terra**, **Posizione di
   partenza** e **Velocità iniziale**. Si possono modificare solo a
-  simulazione in pausa o ferma. Ogni modifica ha effetto subito: la
-  simulazione torna a t = 0 (**Reset**). Fa eccezione la scelta di
-  latitudine e longitudine della **Posizione di partenza** sul globo,
-  che richiede prima un **Reset**.
-  Nel codice: `viewModel.editable`.
+  simulazione in pausa o ferma; la **Posizione di partenza** solo a
+  simulazione ferma a t = 0. Ogni modifica ha effetto subito: la
+  simulazione torna a t = 0 (**Reset**).
+  Nel codice: `viewModel.editable`, `viewModel.positionEditable`.
 
 - **Reset**: ritorno a t = 0 con le **Condizioni iniziali** correnti
   (pulsante Stop, oppure modifica di una delle **Condizioni iniziali**). 

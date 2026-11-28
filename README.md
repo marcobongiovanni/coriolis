@@ -41,9 +41,10 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/sceneNode.js` | Model | `SceneNode`: nodo della gerarchia della scena (padre-figlio), da cui discendono tutti gli elementi del modello che corrispondono a oggetti della scena; posa di ogni nodo (origine e assi nel sistema del padre) e trasformazioni tra i sistemi dei nodi. |
 | `src/model/earth.js` | Model | `Earth`: nodo "Terra" (sistema ECEF) con il modello di Terra attivo; modelli di Terra (sfera, ellissoide WGS84 con J2 e J4): gravità, potenziale, superficie. |
 | `src/model/rotationAxis.js` | Model | `RotationAxis`: asse di rotazione terrestre e velocità angolare (unica definizione della rotazione terrestre), velocità di trascinamento e relativa. |
-| `src/model/particle.js` | Model | `Particle`: punto materiale (baricentro nel punto di contatto) disegnato come sfera; condizioni iniziali e loro regole di validità, stato iniziale e corrente, frecce della velocità, terne e traiettorie. |
+| `src/model/particle.js` | Model | `Particle`: punto materiale (baricentro nel punto di contatto) disegnato come sfera; condizioni iniziali e loro regole di validità, stato iniziale e corrente, frecce della velocità, terne, maniglia di posizione e traiettorie. |
 | `src/model/arrow.js` | Model | `Arrow`: grandezza vettoriale della particella, disegnata nel centro della sua sfera (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
 | `src/model/enuFrame.js` | Model | `EnuFrame`: terna Est-Nord-Su nella posizione di partenza, ferma nel sistema del padre (World o Terra); conversioni della velocità tra componenti ENU e modulo/azimuth/elevazione. |
+| `src/model/positionHandle.js` | Model | `PositionHandle`: maniglia di posizione (terna Est-Nord-Su nel centro della sfera a t = 0, figlia della Terra) e sua modalità (latitudine, longitudine o quota). |
 | `src/model/trajectory.js` | Model | `Trajectory`: posizioni del centro della sfera della particella, nel sistema del padre (World o Terra). |
 | `src/model/camera.js`, `cameraFraming.js` | Model | `Camera`: telecamera ferma nel sistema del padre (World o Terra), con la sua posa e l'inquadratura iniziale. |
 | `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, tempo, integrazione e urti delle particelle. |
@@ -51,7 +52,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/services/cesiumClock.js`, `browserGeolocation.js` | servizi | Implementazioni con l'orologio di Cesium e la Geolocation API. |
 | `src/viewmodel/simulationViewModel.js` | ViewModel | Stato mostrato, comandi, regole dell'interfaccia (es. controlli bloccati durante la simulazione), stato di ogni istante in coordinate ECEF. |
 | `src/view/panel/` | View | Pannello dei controlli (DOM) e suo stile. |
-| `src/view/scene/` | View | Scena Cesium: entità, tracce, presentazione della telecamera attiva, comandi del mouse e pan. |
+| `src/view/scene/` | View | Scena Cesium: entità, tracce, presentazione della telecamera attiva, comandi del mouse e pan, maniglia di posizione (disegno e trascinamento). |
 | `src/view/palette.js` | View | Colori comuni a scena e legenda. |
 | `src/main.js` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
 | `test/` | | Test unitari di modello e ViewModel (Vitest, in Node). |
@@ -208,14 +209,15 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 ## Test
 
 **Unitari del modello**:
-- `test/geometry.test.js`: terna Est-Nord-Su, velocità in un sistema
-  rotante, angoli;
+- `test/geometry.test.js`: terna Est-Nord-Su (anche ai poli), velocità
+  in un sistema rotante, angoli, punto di una retta più vicino a
+  un'altra;
 - `test/enuFrame.test.js`: conversioni della velocità tra componenti
   ENU e modulo/azimuth/elevazione;
 - `test/particle.test.js`: regole di validità delle condizioni
   iniziali, stato iniziale, coerenza tra velocità relativa e assoluta
-  (`v_ECI = v_ECEF + ω × r`), frecce della velocità, terne nel punto di
-  partenza, traiettorie;
+  (`v_ECI = v_ECEF + ω × r`), frecce della velocità, terne e maniglia
+  nella posizione di partenza, traiettorie;
 - `test/sceneNode.test.js`: relazioni padre-figlio, trasformazioni tra
   i sistemi dei nodi, gerarchia della scena della simulazione;
 - `test/camera.test.js`: posa delle telecamere ferma in ECI o in ECEF,
@@ -233,15 +235,20 @@ minima della scena e configurare particelle e simulazioni.
 
 **Unitari del ViewModel** (`test/viewModel.test.js`, senza browser, con
 orologio e geolocalizzazione finti): play/pausa e blocco dei controlli,
-Reset, selezione del punto, posizione del PC, stato di ogni istante,
-traiettorie, telecamere indipendenti.
+Reset, posizione di partenza bloccata in pausa e longitudine ai poli,
+maniglia di posizione (modalità e trascinamento), selezione del punto,
+posizione del PC, stato di ogni istante, traiettorie, telecamere
+indipendenti.
 
 **End-to-end** (`e2e/app.spec.js`, browser: Edge su Windows, Chromium
 altrove; si può forzare con la variabile `PW_CHANNEL`, es. `chrome`): avvio senza errori, play/pausa e
 controlli disattivati, stop dopo una simulazione (regressione del bug
 "This object was destroyed"), pulsante *Punto iniziale*, longitudine
 ciclica, latitudine limitata, coerenza delle velocità nei campi,
-caselle di *Visualizzazione*, telecamere ECI ed ECEF indipendenti, pan.
+caselle di *Visualizzazione*, telecamere ECI ed ECEF indipendenti, pan,
+maniglia di posizione (focus, trascinamento in latitudine e quota, cambio
+di modalità con il clic), posizione bloccata in pausa e longitudine ai
+poli.
 
 I test end-to-end bloccano le richieste di rete (mappe di Cesium ion):
 non dipendono dalla connessione. La pagina locale usa la build **non

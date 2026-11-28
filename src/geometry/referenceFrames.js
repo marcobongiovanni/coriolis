@@ -67,6 +67,28 @@ export function normalizeDegrees(deg) {
     return wrapped >= 360 ? 0 : wrapped + 0; // "+ 0" trasforma -0 in 0
 }
 
+// Angolo in gradi ricondotto all'intervallo [-180°, +180°): la più
+// breve rotazione equivalente (es. 350° -> -10°).
+export function signedDegrees(deg) {
+    return normalizeDegrees(deg + 180) - 180;
+}
+
+const scratchOffset = new Cesium.Cartesian3();
+
+// Parametro s del punto lineOrigin + s · lineDirection della retta più
+// vicino alla retta rayOrigin + t · rayDirection (direzioni: versori).
+// undefined se le rette sono quasi parallele.
+export function closestLineParameter(rayOrigin, rayDirection, lineOrigin, lineDirection) {
+    const C3 = Cesium.Cartesian3;
+    const offset = C3.subtract(rayOrigin, lineOrigin, scratchOffset);
+    const cosine = C3.dot(rayDirection, lineDirection);
+    const denominator = 1 - cosine * cosine;
+    if (denominator < 1e-9) {
+        return undefined;
+    }
+    return (C3.dot(lineDirection, offset) - cosine * C3.dot(rayDirection, offset)) / denominator;
+}
+
 // --------------------------------------------------
 // TERNA LOCALE EST-NORD-SU
 // --------------------------------------------------
@@ -79,13 +101,16 @@ const scratchNorth = new Cesium.Cartesian3();
 // Terra): le colonne sono Est, Nord, Su.
 //   Est  = Z × Su (orizzontale, verso cui ruota la Terra);
 //   Nord = Su × Est.
-// Ai poli (Su parallelo a Z) Est non è definito: si usa la stessa
-// convenzione di Cesium, Est = +Y.
-export function enuRotation(up, result) {
+// Ai poli (Su parallelo a Z) Est non è definito: si usa l'Est del
+// meridiano di longitudine "poleLongitudeDeg" [°], cioè il limite di
+// Est avvicinandosi al polo lungo quel meridiano. Con longitudine 0° è
+// la convenzione di Cesium, Est = +Y.
+export function enuRotation(up, result, poleLongitudeDeg = 0) {
     const C3 = Cesium.Cartesian3;
     const east = C3.cross(EARTH_ROTATION_AXIS, up, scratchEast);
     if (C3.magnitudeSquared(east) === 0) {
-        C3.clone(C3.UNIT_Y, east);
+        const lon = Cesium.Math.toRadians(poleLongitudeDeg);
+        C3.fromElements(-Math.sin(lon), Math.cos(lon), 0, east);
     }
     C3.normalize(east, east);
     const north = C3.cross(up, east, scratchNorth);

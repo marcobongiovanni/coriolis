@@ -66,8 +66,13 @@ function element(tag, properties, children) {
 }
 
 // Icona SVG del pulsante, con descrizione per tooltip e lettori di
-// schermo.
+// schermo. Un'icona già mostrata non viene riscritta: sostituire l'SVG
+// tra la pressione e il rilascio del mouse (es. un aggiornamento dovuto
+// alla perdita del focus di un campo) annullerebbe il clic.
 function setIcon(button, svg, label) {
+    if (button.title === label) {
+        return;
+    }
     button.innerHTML = svg;
     button.title = label;
     button.setAttribute("aria-label", label);
@@ -184,8 +189,9 @@ export class PanelView {
     //   il valore; valori incompleti (es. "" o "-") sono ignorati;
     // - "change": a modifica conclusa riscrive il campo con il valore
     //   normalizzato (o ripristina quello valido).
-    // Disattivato durante la simulazione.
-    #numberInput({ min, max, step, ariaLabel, read, write }) {
+    // Attivo quando "enabled()" è vero (di norma: non durante la
+    // simulazione).
+    #numberInput({ min, max, step, ariaLabel, read, write, enabled = () => this.#vm.editable }) {
         const input = element("input", { type: "number", step: String(step) });
         if (min !== undefined) {
             input.min = String(min);
@@ -208,7 +214,7 @@ export class PanelView {
             showNumber(input, read(), true);
         });
         this.#bind(() => {
-            input.disabled = !this.#vm.editable;
+            input.disabled = !enabled();
             showNumber(input, read(), false);
         });
         return input;
@@ -261,7 +267,8 @@ export class PanelView {
         section.append(element("div", { className: "sim-buttons" }, [play, stop]), this.#errorBox);
     }
 
-    // Selezione del punto sul globo, latitudine, longitudine e quota.
+    // Selezione del punto sul globo, latitudine, longitudine e quota:
+    // attivi solo a simulazione ferma a t = 0, la longitudine non ai poli.
     #buildStartSection() {
         const vm = this.#vm;
         const section = this.#section("Partenza");
@@ -274,22 +281,57 @@ export class PanelView {
         });
         section.append(element("div", { className: "sim-buttons" }, [pick]));
 
-        this.#field(section, "Latitudine [°]", this.#numberInput({
-            min: -90, max: 90, step: 1,
-            read: () => vm.latitudeDeg,
-            write: (value) => vm.setLatitude(value)
-        }));
-        // Senza min/max: la longitudine viene "avvolta" (ciclo continuo).
-        this.#field(section, "Longitudine [°]", this.#numberInput({
-            step: 1,
-            read: () => vm.longitudeDeg,
-            write: (value) => vm.setLongitude(value)
-        }));
-        this.#field(section, "Quota [km]", this.#numberInput({
-            min: 0, step: 10,
-            read: () => vm.altitudeKm,
-            write: (value) => vm.setAltitudeKm(value)
-        }));
+        const position = () => vm.positionEditable;
+        const inputs = {
+            latitude: this.#numberInput({
+                min: -90, max: 90, step: 1,
+                enabled: position,
+                read: () => vm.latitudeDeg,
+                write: (value) => vm.setLatitude(value)
+            }),
+            // Senza min/max: la longitudine viene "avvolta" (ciclo continuo).
+            longitude: this.#numberInput({
+                step: 1,
+                enabled: () => vm.longitudeEditable,
+                read: () => vm.longitudeDeg,
+                write: (value) => vm.setLongitude(value)
+            }),
+            altitude: this.#numberInput({
+                min: 0, step: 10,
+                enabled: position,
+                read: () => vm.altitudeKm,
+                write: (value) => vm.setAltitudeKm(value)
+            })
+        };
+        this.#field(section, "Latitudine [°]", inputs.latitude);
+        this.#field(section, "Longitudine [°]", inputs.longitude);
+        this.#field(section, "Quota [km]", inputs.altitude);
+        this.#linkPositionHandle(inputs);
+    }
+
+    // Collega i controlli della posizione ("inputs": { modalità: campo })
+    // alla maniglia di posizione:
+    // - il focus su un campo attiva la modalità corrispondente; il focus
+    //   fuori dai tre campi la disattiva;
+    // - una modalità scelta dalla scena (clic su un cilindro) porta il
+    //   focus sul suo campo.
+    #linkPositionHandle(inputs) {
+        const vm = this.#vm;
+        const fields = Object.values(inputs);
+        Object.entries(inputs).forEach(([mode, input]) => {
+            input.addEventListener("focus", () => vm.setPositionHandleMode(mode));
+            input.addEventListener("blur", (event) => {
+                if (!fields.includes(event.relatedTarget)) {
+                    vm.setPositionHandleMode(null);
+                }
+            });
+        });
+        this.#bind(() => {
+            const input = inputs[vm.positionHandleMode];
+            if (input && document.activeElement !== input) {
+                input.focus();
+            }
+        });
     }
 
     // Griglia della velocità iniziale: righe VELOCITY_ROWS, colonne

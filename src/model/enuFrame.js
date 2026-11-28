@@ -34,9 +34,10 @@ export class EnuFrame extends SceneNode {
     // Su, con Su lungo il versore "up" (la normale locale del modello di
     // Terra nel punto). "origin" e "up" sono nelle coordinate del nodo
     // "source" all'istante "seconds" (senza "source": già nel sistema
-    // del padre).
-    placeAt(origin, up, source, seconds = 0) {
-        const enu = enuRotation(up);
+    // del padre). Ai poli Est è quello del meridiano di longitudine
+    // "poleLongitudeDeg" (vedi enuRotation).
+    placeAt(origin, up, source, seconds = 0, poleLongitudeDeg = 0) {
+        const enu = enuRotation(up, undefined, poleLongitudeDeg);
         const axes = [0, 1, 2].map((i) => Cesium.Matrix3.getColumn(enu, i, new Cesium.Cartesian3()));
         if (source) {
             this.setPoseFrom(source, origin, axes, seconds);

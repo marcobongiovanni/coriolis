@@ -11,6 +11,7 @@
 // ============================================================
 
 import * as Cesium from "cesium";
+import { canvasPosition } from "./canvasPosition.js";
 
 // Soglie oltre le quali la posa è considerata mossa dall'utente.
 const MOVED_POSITION_TOLERANCE = 0.01; // [m]
@@ -251,8 +252,7 @@ export class CameraRig {
         const canvas = this.#viewer.scene.canvas;
         let cursor;
         canvas.addEventListener("pointermove", (event) => {
-            const rect = canvas.getBoundingClientRect();
-            cursor = new Cesium.Cartesian2(event.clientX - rect.left, event.clientY - rect.top);
+            cursor = canvasPosition(canvas, event);
         });
         this.#handler.setInputAction((delta) => {
             const center = new Cesium.Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2);

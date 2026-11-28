@@ -30,11 +30,12 @@
 //   - freccia della componente orizzontale dell'accelerazione di
 //     Coriolis;
 //   - terne locali assoluta e relativa nella posizione di partenza;
+//   - maniglia di posizione nella posizione di partenza;
 //   - traiettorie assoluta e relativa del centro della sfera.
-// Frecce, terne e traiettorie sono nodi della scena che Simulation
-// appende a World (assoluti, chiave "eci") o alla Terra (relativi,
-// chiave "ecef", e la freccia di Coriolis), non alla particella: la
-// particella li conserva come riferimenti.
+// Frecce, terne, maniglia e traiettorie sono nodi della scena che
+// Simulation appende a World (assoluti, chiave "eci") o alla Terra
+// (relativi, chiave "ecef", la freccia di Coriolis e la maniglia), non
+// alla particella: la particella li conserva come riferimenti.
 //
 // Ciò che è comune a tutte le particelle (modello di Terra, tempo,
 // integrazione) è in Simulation. Il modello di Terra viene passato ai
@@ -48,6 +49,7 @@ import * as Cesium from "cesium";
 import { bySystem, normalizeDegrees, tangentialComponent } from "../geometry/referenceFrames.js";
 import { Arrow } from "./arrow.js";
 import { EnuFrame } from "./enuFrame.js";
+import { PositionHandle } from "./positionHandle.js";
 import { SceneNode } from "./sceneNode.js";
 import { Trajectory } from "./trajectory.js";
 
@@ -115,6 +117,10 @@ export class Particle extends SceneNode {
     // centro della sfera a t = 0.
     startFrames;
 
+    // Maniglia di posizione, con origine nel centro della sfera a t = 0
+    // e assi paralleli a quelli della terna locale relativa.
+    positionHandle;
+
     // Traiettorie assoluta (eci) e relativa (ecef): posizioni del centro
     // della sfera dall'inizio della simulazione.
     trajectories;
@@ -140,6 +146,7 @@ export class Particle extends SceneNode {
             return tangentialComponent(coriolis, state.normal, coriolis);
         });
         this.startFrames = bySystem(() => new EnuFrame());
+        this.positionHandle = new PositionHandle();
         this.trajectories = bySystem(() => new Trajectory());
         this.setStartPosition(DEFAULT_START_POSITION);
     }
@@ -152,15 +159,24 @@ export class Particle extends SceneNode {
     // "changes" può contenere latitudeDeg [°], longitudeDeg [°] e
     // altitude [m]. Latitudine limitata a [-90°, +90°], longitudine
     // ricondotta a [0°, 360°), quota non negativa; il punto WGS84 di
-    // quota 0 segue latitudine e longitudine.
+    // quota 0 segue latitudine e longitudine. Ai poli la longitudine non
+    // cambia (vedi atPole).
     setStartPosition(changes) {
-        const start = Object.assign(this.startPosition, changes);
+        const start = this.startPosition;
+        const longitudeDeg = start.longitudeDeg;
+        Object.assign(start, changes);
         start.latitudeDeg = Cesium.Math.clamp(start.latitudeDeg, -90, 90);
-        start.longitudeDeg = normalizeDegrees(start.longitudeDeg);
+        start.longitudeDeg = this.atPole ? longitudeDeg : normalizeDegrees(start.longitudeDeg);
         start.altitude = Math.max(0, start.altitude);
         Cesium.Cartesian3.fromDegrees(
             start.longitudeDeg, start.latitudeDeg, 0, Cesium.Ellipsoid.WGS84, start.surfacePointECEF
         );
+    }
+
+    // Vero se la posizione di partenza è a uno dei poli (latitudine
+    // ±90°): lì la longitudine non si può modificare.
+    get atPole() {
+        return Math.abs(this.startPosition.latitudeDeg) === 90;
     }
 
     // Modifica una o più componenti della terna "frame", che diventa
@@ -194,10 +210,13 @@ export class Particle extends SceneNode {
         this.updateDerivedState(earthModel);
         C3.clone(this.state.sphereCenter, initial.sphereCenter);
 
-        // Terne con origine nel centro della sfera e asse Su lungo la
-        // normale locale del modello di Terra.
+        // Terne e maniglia con origine nel centro della sfera e asse Su
+        // lungo la normale locale del modello di Terra; ai poli Est è
+        // quello del meridiano della longitudine di partenza.
         C3.clone(this.state.normal, initial.normal);
-        Object.values(this.startFrames).forEach((frame) => frame.placeAt(initial.sphereCenter, initial.normal, this));
+        [...Object.values(this.startFrames), this.positionHandle].forEach((frame) => {
+            frame.placeAt(initial.sphereCenter, initial.normal, this, 0, start.longitudeDeg);
+        });
         this.#computeInitialVelocity();
         C3.clone(initial.velocity.eci, this.state.velocity);
 

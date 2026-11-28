@@ -710,3 +710,156 @@ test("modello di Terra: Sfera (predefinito) o Ellissoide", async ({ page }) => {
     expect(await useSpherical()).toBe(true);
     await expectNoErrors(page, errors);
 });
+
+// --------------------------------------------------
+// Maniglia di posizione
+// --------------------------------------------------
+
+// Visibilità e opacità dei cilindri: { modalità: { show, alpha } }.
+const handleState = (page) => page.evaluate(() => {
+    const cylinders = window.__coriolis.positionHandle;
+    const time = window.__coriolis.viewer.clock.currentTime;
+    return Object.fromEntries(Object.entries(cylinders).map(([mode, entity]) => [
+        mode, { show: entity.show, alpha: entity.cylinder.material.getValue(time).color.alpha }
+    ]));
+});
+
+// Avvicina la telecamera alla maniglia, vista da Sud-Ovest e dall'alto:
+// i tratti positivi dei tre cilindri sporgono dalla sfera.
+async function zoomOnHandle(page) {
+    await page.evaluate(() => {
+        const { viewer, particle } = window.__coriolis;
+        const range = new Cesium.HeadingPitchRange(Cesium.Math.toRadians(45), Cesium.Math.toRadians(-35), 1.5e6);
+        viewer.camera.lookAt(particle.positionHandle.position, range);
+        viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+    });
+    await page.waitForTimeout(300);
+}
+
+// Posizione nella pagina del punto a "radii" raggi della sfera dal
+// centro della maniglia lungo il suo asse "axis" (0 = X, 1 = Y, 2 = Z).
+async function handlePoint(page, axis, radii) {
+    const box = await page.locator("#cesiumContainer canvas").first().boundingBox();
+    const p = await page.evaluate(([axis, radii]) => {
+        const { viewer, particle } = window.__coriolis;
+        const handle = particle.positionHandle;
+        const direction = Cesium.Matrix3.getColumn(handle.orientation, axis, new Cesium.Cartesian3());
+        const offset = Cesium.Cartesian3.multiplyByScalar(direction, radii * particle.radius, direction);
+        const point = Cesium.Cartesian3.add(handle.position, offset, offset);
+        return Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, point);
+    }, [axis, radii]);
+    return { x: box.x + p.x, y: box.y + p.y };
+}
+
+// Trascina il mouse da "from" a "to" (posizioni nella pagina).
+async function drag(page, from, to) {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 10 });
+    await page.mouse.up();
+}
+
+// Posizione della telecamera di Cesium (ECEF).
+const cameraPosition = (page) => page.evaluate(() => {
+    const p = window.__coriolis.viewer.camera.positionWC;
+    return [p.x, p.y, p.z];
+});
+
+test("maniglia: compare con il focus su un controllo della posizione e il clic sulla scena non lo toglie", async ({ page }) => {
+    const errors = await openApp(page);
+    expect((await handleState(page)).latitude.show).toBe(false);
+
+    await page.getByLabel("Latitudine [°]").focus();
+    expect(await handleState(page)).toEqual({
+        longitude: { show: true, alpha: 0.3 },
+        latitude: { show: true, alpha: 1 },
+        altitude: { show: true, alpha: 0.3 }
+    });
+
+    // Clic nello spazio (angolo della vista): focus e maniglia restano.
+    const box = await page.locator("#cesiumContainer canvas").first().boundingBox();
+    await page.mouse.click(box.x + 20, box.y + 20);
+    await expect(page.getByLabel("Latitudine [°]")).toBeFocused();
+    expect((await handleState(page)).latitude.show).toBe(true);
+
+    // Focus su un altro controllo: la maniglia scompare.
+    await page.getByLabel("Modulo [km/h] relativa (ECEF)").focus();
+    expect((await handleState(page)).latitude.show).toBe(false);
+    await expectNoErrors(page, errors);
+});
+
+test("maniglia: il trascinamento del cilindro attivo cambia solo la latitudine e non muove la telecamera", async ({ page }) => {
+    const errors = await openApp(page);
+    const latitude = page.getByLabel("Latitudine [°]");
+    await latitude.focus();
+    await zoomOnHandle(page);
+    const before = await page.evaluate(() => ({ ...window.__coriolis.particle.startPosition }));
+    const camera = await cameraPosition(page);
+
+    await drag(page, await handlePoint(page, 1, 1.8), await handlePoint(page, 1, 3.5));
+
+    const after = await page.evaluate(() => ({ ...window.__coriolis.particle.startPosition }));
+    expect(after.latitudeDeg).toBeGreaterThan(before.latitudeDeg + 1);
+    expect(after.longitudeDeg).toBe(before.longitudeDeg);
+    expect(after.altitude).toBe(before.altitude);
+    expect(parseFloat(await latitude.inputValue())).toBeCloseTo(after.latitudeDeg, 2);
+    await expect(latitude).toBeFocused();
+    const moved = Math.hypot(...(await cameraPosition(page)).map((v, i) => v - camera[i]));
+    expect(moved).toBeLessThan(1);
+    await expectNoErrors(page, errors);
+});
+
+test("maniglia: il trascinamento in quota solleva la particella", async ({ page }) => {
+    const errors = await openApp(page);
+    await page.getByLabel("Quota [km]").focus();
+    await zoomOnHandle(page);
+
+    await drag(page, await handlePoint(page, 2, 1.8), await handlePoint(page, 2, 3.5));
+
+    expect(await statusValue(page, "Quota")).toBeGreaterThan(100);
+    expect(parseFloat(await page.getByLabel("Quota [km]").inputValue())).toBeGreaterThan(100);
+    await expectNoErrors(page, errors);
+});
+
+test("maniglia: il clic su un cilindro non attivo ne attiva la modalità e sposta il focus", async ({ page }) => {
+    const errors = await openApp(page);
+    await page.getByLabel("Latitudine [°]").focus();
+    await zoomOnHandle(page);
+
+    const east = await handlePoint(page, 0, 1.8);
+    await page.mouse.click(east.x, east.y);
+
+    await expect(page.getByLabel("Longitudine [°]")).toBeFocused();
+    const state = await handleState(page);
+    expect(state.longitude.alpha).toBe(1);
+    expect(state.latitude.alpha).toBe(0.3);
+    await expectNoErrors(page, errors);
+});
+
+test("in pausa la posizione non si modifica e la maniglia non si vede", async ({ page }) => {
+    const errors = await openApp(page);
+    await page.getByLabel("Latitudine [°]").focus();
+    await runFor(page, 500);
+
+    for (const label of ["Latitudine [°]", "Longitudine [°]", "Quota [km]"]) {
+        await expect(page.getByLabel(label)).toBeDisabled();
+    }
+    // Le altre condizioni iniziali restano modificabili.
+    await expect(page.getByLabel("Modulo [km/h] relativa (ECEF)")).toBeEnabled();
+    expect((await handleState(page)).latitude.show).toBe(false);
+
+    await stopButton(page).click();
+    await expect(page.getByLabel("Latitudine [°]")).toBeEnabled();
+    await expectNoErrors(page, errors);
+});
+
+test("ai poli la longitudine non si modifica", async ({ page }) => {
+    await openApp(page);
+    const latitude = page.getByLabel("Latitudine [°]");
+    await latitude.fill("90");
+    await latitude.press("Enter");
+    await expect(page.getByLabel("Longitudine [°]")).toBeDisabled();
+    await latitude.fill("80");
+    await latitude.press("Enter");
+    await expect(page.getByLabel("Longitudine [°]")).toBeEnabled();
+});

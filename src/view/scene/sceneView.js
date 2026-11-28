@@ -4,7 +4,8 @@
 // Solo presentazione: disegna ciò che il ViewModel fornisce (stato di
 // ogni istante e posa della telecamera attiva, già in coordinate ECEF)
 // e inoltra al ViewModel il punto scelto sul globo e gli spostamenti
-// della telecamera fatti dall'utente.
+// della telecamera fatti dall'utente. La maniglia di posizione è
+// disegnata e trascinata da PositionHandleView.
 //
 // Orologio di Cesium come unica sorgente del tempo: le entità sono
 // aggiornate da Cesium con il "time" del frame (CallbackProperty) e
@@ -17,6 +18,7 @@ import * as Cesium from "cesium";
 import { REFERENCE_SYSTEMS, bySystem } from "../../geometry/referenceFrames.js";
 import { PALETTE } from "../palette.js";
 import { CameraRig } from "./cameraRig.js";
+import { PositionHandleView } from "./positionHandleView.js";
 import { TrackLayer } from "./trackLayer.js";
 
 // Frecce: partono dalla superficie della sfera della particella e sono
@@ -64,6 +66,7 @@ export class SceneView {
     #coriolisArrow;
     #tracks;
     #framePolylines;
+    #positionHandle;
     #scratchPixelSphere = new Cesium.BoundingSphere();
 
     constructor(viewer, viewModel) {
@@ -81,6 +84,7 @@ export class SceneView {
         this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, color(PALETTE[system])));
         this.#addRotationAxis();
         this.#framePolylines = this.#addReferenceFrames();
+        this.#positionHandle = new PositionHandleView(viewer, viewModel, (time) => this.#frameAt(time));
         this.#installPicking();
 
         viewModel.on("change", () => this.#render());
@@ -97,7 +101,8 @@ export class SceneView {
         return {
             arrows: this.#arrows,
             coriolisArrow: this.#coriolisArrow,
-            frames: this.#framePolylines
+            frames: this.#framePolylines,
+            positionHandle: this.#positionHandle.entities
         };
     }
 
@@ -257,7 +262,7 @@ export class SceneView {
     }
 
     // --------------------------------------------------
-    // TERNE DI RIFERIMENTO NEL PUNTO DI PARTENZA
+    // TERNE DI RIFERIMENTO NELLA POSIZIONE DI PARTENZA
     // --------------------------------------------------
     //
     // X (rosso) Est, Y (verde) Nord, Z (blu) Su: una terna solidale con

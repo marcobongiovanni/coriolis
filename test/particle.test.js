@@ -29,12 +29,26 @@ describe("condizioni iniziali", function () {
 
     it("la latitudine è limitata a ±90° e la longitudine avvolta in [0°, 360°)", function () {
         const particle = new Particle(new RotationAxis());
-        particle.setStartPosition({ latitudeDeg: 120, longitudeDeg: -10 });
-        expect(particle.startPosition.latitudeDeg).toBe(90);
+        particle.setStartPosition({ latitudeDeg: 10, longitudeDeg: -10 });
         expect(particle.startPosition.longitudeDeg).toBe(350);
-        particle.setStartPosition({ latitudeDeg: -95, longitudeDeg: 370 });
+        particle.setStartPosition({ latitudeDeg: 120 });
+        expect(particle.startPosition.latitudeDeg).toBe(90);
+        particle.setStartPosition({ latitudeDeg: -95 });
         expect(particle.startPosition.latitudeDeg).toBe(-90);
+        particle.setStartPosition({ latitudeDeg: 0, longitudeDeg: 370 });
         expect(particle.startPosition.longitudeDeg).toBeCloseTo(10, 12);
+    });
+
+    it("ai poli la longitudine non cambia", function () {
+        const particle = new Particle(new RotationAxis());
+        particle.setStartPosition({ latitudeDeg: 90, longitudeDeg: 30 });
+        expect(particle.atPole).toBe(true);
+        expect(particle.startPosition.longitudeDeg).toBe(7.1);
+        particle.setStartPosition({ longitudeDeg: 50 });
+        expect(particle.startPosition.longitudeDeg).toBe(7.1);
+        particle.setStartPosition({ latitudeDeg: 89, longitudeDeg: 50 });
+        expect(particle.atPole).toBe(false);
+        expect(particle.startPosition.longitudeDeg).toBe(50);
     });
 
     it("il punto sulla superficie segue latitudine e longitudine", function () {
@@ -172,17 +186,28 @@ describe("frecce della velocità", function () {
     });
 });
 
-describe("terne nella posizione di partenza", function () {
+describe("terne e maniglia nella posizione di partenza", function () {
     it("hanno origine nel centro iniziale della sfera e assi Est, Nord, Su", function () {
         const { particle, earth } = createSimulation({ latitude: 30, longitude: 100 });
         const enu = enuRotation(particle.initial.normal);
-        Object.values(particle.startFrames).forEach((frame) => {
+        [...Object.values(particle.startFrames), particle.positionHandle].forEach((frame) => {
             const { position: origin, axes } = frame.poseIn(earth, 0);
             expect(Cesium.Cartesian3.distance(origin, particle.initial.sphereCenter)).toBeLessThan(1e-6);
             axes.forEach((axis, i) => {
                 const expected = Cesium.Matrix3.getColumn(enu, i, new Cesium.Cartesian3());
                 expect(Cesium.Cartesian3.distance(axis, expected)).toBeLessThan(1e-12);
             });
+        });
+    });
+
+    it("ai poli Est è quello del meridiano della longitudine di partenza", function () {
+        const { particle, earth } = createSimulation({ latitude: 89, longitude: 90 });
+        particle.setStartPosition({ latitudeDeg: 90 });
+        particle.reset(earth.model);
+        [...Object.values(particle.startFrames), particle.positionHandle].forEach((frame) => {
+            const [east, north] = frame.poseIn(earth, 0).axes;
+            expect(Cesium.Cartesian3.distance(east, new Cesium.Cartesian3(-1, 0, 0))).toBeLessThan(1e-12);
+            expect(Cesium.Cartesian3.distance(north, new Cesium.Cartesian3(0, -1, 0))).toBeLessThan(1e-12);
         });
     });
 
