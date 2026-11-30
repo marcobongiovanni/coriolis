@@ -16,16 +16,23 @@
 // Un clic nella scena non toglie il focus ai controlli della posizione
 // (vedi keepFocusDuringPress).
 //
-// Spostamento a partire dal punto in cui si è premuto:
-//   - latitudine e longitudine: del punto del globo sotto il mouse (se
-//     il mouse è fuori dal globo il valore resta fermo);
-//   - quota: del punto dell'asse Su della maniglia più vicino al raggio
-//     del mouse.
+// Il trascinamento segue il punto più vicino al raggio del mouse sulla
+// curva lungo cui si muove il centro della sfera nella modalità attiva,
+// fissata alla pressione: il mouse può stare ovunque, anche fuori dal
+// globo.
+//   - latitudine: meridiano (cerchio con centro nel centro della Terra);
+//   - longitudine: parallelo (cerchio con centro sull'asse di rotazione);
+//   - quota: asse Su (retta).
+// Lo spostamento dal punto in cui si è premuto è l'angolo percorso sul
+// cerchio, in gradi, o la distanza percorsa sulla retta, in km. Sui
+// cerchi lo spostamento non si attenua allontanandosi dalla Terra.
+// Sulla retta, se l'asse è visto di punta (raggio del mouse parallelo
+// all'asse) il valore resta fermo.
 // ============================================================
 
 import * as Cesium from "cesium";
-import { closestLineParameter, signedDegrees } from "../../geometry/referenceFrames.js";
-import { PALETTE } from "../palette.js";
+import { closestCircleAngle, closestLineParameter } from "../../geometry/referenceFrames.js";
+import { PALETTE, cesiumColor } from "../palette.js";
 import { canvasPosition } from "./canvasPosition.js";
 
 // Cilindri: lunghi CYLINDER_LENGTH raggi della sfera, con raggio
@@ -95,7 +102,7 @@ export class PositionHandleView {
         viewModel.positionHandleModes.forEach((mode, axis) => {
             this.#cylinders[mode] = {
                 entity: this.#addCylinder(CYLINDER_NAMES[mode], axis),
-                color: Cesium.Color.fromCssColorString(PALETTE.frameAxes[axis])
+                color: cesiumColor(PALETTE.frameAxes[axis])
             };
         });
         this.#installMouse();
@@ -220,22 +227,20 @@ export class PositionHandleView {
         if (!vm.beginPositionHandleDrag()) {
             return;
         }
-        const read = vm.positionHandleMode === "altitude" ? this.#altitudeReader() : this.#geographicReader(vm.positionHandleMode);
+        const read = this.#axisReader(vm.positionHandleMode);
         this.#drag = { read: read, last: read(position), offset: 0 };
     }
 
     // Somma allo spostamento la variazione della lettura dall'ultima
-    // posizione valida del mouse (la longitudine per la via più breve,
-    // così il trascinamento attraversa l'antimeridiano senza salti).
+    // posizione valida del mouse.
     #moveDrag(position) {
         const drag = this.#drag;
         const value = drag.read(position);
         if (value === undefined) {
-            return; // Fuori dal globo o asse visto di punta: valore fermo
+            return; // Asse visto di punta: valore fermo
         }
         if (drag.last !== undefined) {
-            const delta = value - drag.last;
-            drag.offset += this.#vm.positionHandleMode === "longitude" ? signedDegrees(delta) : delta;
+            drag.offset += value - drag.last;
             this.#vm.dragPositionHandle(drag.offset);
         }
         drag.last = value;
@@ -249,33 +254,46 @@ export class PositionHandleView {
         }
     }
 
-    // Lettura della latitudine o della longitudine [°] ("mode") del
-    // punto del globo (ellissoide WGS84) sotto il mouse; undefined fuori
-    // dal globo.
-    #geographicReader(mode) {
-        const camera = this.#viewer.camera;
-        return (position) => {
-            const picked = camera.pickEllipsoid(position, Cesium.Ellipsoid.WGS84);
-            if (!Cesium.defined(picked)) {
-                return undefined;
-            }
-            const cartographic = Cesium.Cartographic.fromCartesian(picked);
-            return Cesium.Math.toDegrees(mode === "latitude" ? cartographic.latitude : cartographic.longitude);
-        };
-    }
-
-    // Lettura [km] lungo l'asse Su della maniglia, fissato all'inizio del
-    // trascinamento, del punto più vicino al raggio del mouse; undefined
-    // se il raggio è quasi parallelo all'asse.
-    #altitudeReader() {
+    // Lettura della grandezza della modalità "mode" sotto il mouse:
+    // angolo [°] sul meridiano o sul parallelo, distanza [km] sull'asse
+    // Su (vedi l'intestazione del file). Curva e asse sono quelli
+    // all'inizio del trascinamento.
+    #axisReader(mode) {
+        const C3 = Cesium.Cartesian3;
         const camera = this.#viewer.camera;
         const pose = this.#frameAt(this.#viewer.clock.currentTime).positionHandle;
-        const origin = Cesium.Cartesian3.clone(pose.position);
-        const up = Cesium.Cartesian3.clone(pose.axes[2]);
+        const origin = C3.clone(pose.position);
+        const axis = C3.clone(pose.axes[this.#vm.positionHandleModes.indexOf(mode)]);
+
+        if (mode === "altitude") {
+            return (position) => {
+                const ray = camera.getPickRay(position);
+                const s = Cesium.defined(ray) ? closestLineParameter(ray.origin, ray.direction, origin, axis) : undefined;
+                return s === undefined ? undefined : s / 1000;
+            };
+        }
+
+        const circle = circleThrough(origin, axis, mode === "latitude" ? C3.ZERO : new C3(0, 0, origin.z));
+        let angle = 0; // Ultimo angolo trovato: punto di partenza della ricerca successiva
         return (position) => {
             const ray = camera.getPickRay(position);
-            const s = Cesium.defined(ray) ? closestLineParameter(ray.origin, ray.direction, origin, up) : undefined;
-            return s === undefined ? undefined : s / 1000;
+            if (!Cesium.defined(ray)) {
+                return undefined;
+            }
+            angle = closestCircleAngle(ray.origin, ray.direction, circle, angle);
+            return Cesium.Math.toDegrees(angle);
         };
     }
+}
+
+// Cerchio { center, u, v, radius } con centro "center" che passa per
+// "point" (angolo 0) con tangente "tangent" in quel punto (angoli
+// crescenti verso "tangent"; la tangente è resa ortogonale al raggio).
+function circleThrough(point, tangent, center) {
+    const C3 = Cesium.Cartesian3;
+    const radial = C3.subtract(point, center, new C3());
+    const radius = C3.magnitude(radial);
+    const u = C3.divideByScalar(radial, radius, radial);
+    const v = C3.subtract(tangent, C3.multiplyByScalar(u, C3.dot(tangent, u), new C3()), new C3());
+    return { center: C3.clone(center), u: u, v: C3.normalize(v, v), radius: radius };
 }

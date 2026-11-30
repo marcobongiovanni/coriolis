@@ -8,13 +8,13 @@ import * as Cesium from "cesium";
 import {
     REFERENCE_SYSTEMS,
     bySystem,
+    closestCircleAngle,
     closestLineParameter,
     coriolisAcceleration,
     dragVelocity,
     enuRotation,
     normalizeDegrees,
     relativeVelocity,
-    signedDegrees,
     tangentialComponent
 } from "../src/geometry/referenceFrames.js";
 import { OMEGA } from "../src/model/rotationAxis.js";
@@ -129,15 +129,6 @@ describe("angoli in [0°, 360°)", function () {
     });
 });
 
-describe("angoli con segno", function () {
-    it("riconduce a [-180°, +180°) per la via più breve", function () {
-        expect(signedDegrees(350)).toBe(-10);
-        expect(signedDegrees(-350)).toBe(10);
-        expect(signedDegrees(30)).toBe(30);
-        expect(signedDegrees(180)).toBe(-180);
-    });
-});
-
 describe("punto di una retta più vicino a un'altra", function () {
     const C3 = Cesium.Cartesian3;
 
@@ -149,5 +140,37 @@ describe("punto di una retta più vicino a un'altra", function () {
 
     it("con rette parallele non è definito", function () {
         expect(closestLineParameter(new C3(1, 0, 0), C3.UNIT_Z, C3.ZERO, C3.UNIT_Z)).toBeUndefined();
+    });
+});
+
+describe("punto di un cerchio più vicino a una retta", function () {
+    const C3 = Cesium.Cartesian3;
+    // Cerchio unitario nel piano XY, angolo 0 sull'asse X.
+    const circle = { center: C3.ZERO, u: C3.UNIT_X, v: C3.UNIT_Y, radius: 1 };
+    // Retta parallela a Z che passa per il punto del piano XY a distanza
+    // "distance" dal centro, nella direzione di angolo "angle".
+    const verticalRay = (angle, distance = 1) => [
+        new C3(distance * Math.cos(angle), distance * Math.sin(angle), 5),
+        new C3(0, 0, -1)
+    ];
+
+    it("trova l'angolo del punto attraversato dalla retta", function () {
+        expect(closestCircleAngle(...verticalRay(1), circle)).toBeCloseTo(1, 6);
+        expect(closestCircleAngle(...verticalRay(-2.5), circle)).toBeCloseTo(-2.5, 6);
+    });
+
+    it("con la retta lontana dal cerchio dà la direzione della retta (nessuna attenuazione)", function () {
+        expect(closestCircleAngle(...verticalRay(0.8, 50), circle)).toBeCloseTo(0.8, 6);
+    });
+
+    it("parte dall'angolo indicato e varia con continuità oltre un giro", function () {
+        expect(closestCircleAngle(...verticalRay(0.1), circle, 6)).toBeCloseTo(2 * Math.PI + 0.1, 6);
+    });
+
+    it("tra due minimi resta su quello vicino alla partenza", function () {
+        // Retta nel piano XY lungo Y, per x = 0.5: tocca il cerchio in due punti.
+        const ray = [new C3(0.5, -5, 0), C3.UNIT_Y];
+        expect(closestCircleAngle(...ray, circle, 1)).toBeCloseTo(Math.acos(0.5), 6);
+        expect(closestCircleAngle(...ray, circle, -1)).toBeCloseTo(-Math.acos(0.5), 6);
     });
 });

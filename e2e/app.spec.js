@@ -724,16 +724,24 @@ const handleState = (page) => page.evaluate(() => {
     ]));
 });
 
+// Telecamera puntata sul centro della maniglia da rotta e inclinazione
+// [°] date, alla distanza "range" [m]; attende qualche frame.
+async function lookAtHandle(page, headingDeg, pitchDeg, range) {
+    await page.evaluate(([headingDeg, pitchDeg, range]) => {
+        const { viewer, particle } = window.__coriolis;
+        const view = new Cesium.HeadingPitchRange(
+            Cesium.Math.toRadians(headingDeg), Cesium.Math.toRadians(pitchDeg), range
+        );
+        viewer.camera.lookAt(particle.positionHandle.position, view);
+        viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
+    }, [headingDeg, pitchDeg, range]);
+    await page.waitForTimeout(300);
+}
+
 // Avvicina la telecamera alla maniglia, vista da Sud-Ovest e dall'alto:
 // i tratti positivi dei tre cilindri sporgono dalla sfera.
 async function zoomOnHandle(page) {
-    await page.evaluate(() => {
-        const { viewer, particle } = window.__coriolis;
-        const range = new Cesium.HeadingPitchRange(Cesium.Math.toRadians(45), Cesium.Math.toRadians(-35), 1.5e6);
-        viewer.camera.lookAt(particle.positionHandle.position, range);
-        viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
-    });
-    await page.waitForTimeout(300);
+    await lookAtHandle(page, 45, -35, 1.5e6);
 }
 
 // Posizione nella pagina del punto a "radii" raggi della sfera dal
@@ -806,6 +814,67 @@ test("maniglia: il trascinamento del cilindro attivo cambia solo la latitudine e
     await expect(latitude).toBeFocused();
     const moved = Math.hypot(...(await cameraPosition(page)).map((v, i) => v - camera[i]));
     expect(moved).toBeLessThan(1);
+    await expectNoErrors(page, errors);
+});
+
+test("maniglia: lontano dalla Terra il trascinamento in latitudine non si attenua", async ({ page }) => {
+    const errors = await openApp(page);
+    // Quota 500 km: vista da lontano, il meridiano del centro della
+    // sfera passa fuori dal disco della Terra.
+    const altitude = page.getByLabel("Quota [km]");
+    await altitude.fill("500");
+    await altitude.press("Enter");
+    const latitude = page.getByLabel("Latitudine [°]");
+    await latitude.focus();
+
+    // Vista da Est, orizzontale: da vicino per afferrare il cilindro...
+    await lookAtHandle(page, 270, 0, 2e6);
+    const from = await handlePoint(page, 1, 1.8);
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+
+    // ...poi da lontano, durante il trascinamento.
+    await lookAtHandle(page, 270, 0, 2e7);
+
+    // Posizione nella pagina, e se è sul globo, del punto del meridiano
+    // della maniglia (centro nel centro della Terra) a "deg" gradi verso
+    // Nord dal centro della sfera.
+    const box = await page.locator("#cesiumContainer canvas").first().boundingBox();
+    const meridianPoint = (deg) => page.evaluate((deg) => {
+        const { viewer, particle } = window.__coriolis;
+        const handle = particle.positionHandle;
+        const C3 = Cesium.Cartesian3;
+        const radius = C3.magnitude(handle.position);
+        const u = C3.normalize(handle.position, new C3());
+        const north = Cesium.Matrix3.getColumn(handle.orientation, 1, new C3());
+        const v = C3.normalize(C3.subtract(north, C3.multiplyByScalar(u, C3.dot(north, u), new C3()), new C3()), new C3());
+        const angle = Cesium.Math.toRadians(deg);
+        const point = C3.add(
+            C3.multiplyByScalar(u, radius * Math.cos(angle), new C3()),
+            C3.multiplyByScalar(v, radius * Math.sin(angle), new C3()),
+            new C3()
+        );
+        const p = Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, point);
+        const onGlobe = Cesium.defined(viewer.camera.pickEllipsoid(p, Cesium.Ellipsoid.WGS84));
+        return { x: p.x, y: p.y, onGlobe: onGlobe };
+    }, deg);
+    // Il meridiano va calcolato con la maniglia ferma alla pressione.
+    const near = await meridianPoint(-10);
+    const far = await meridianPoint(-50);
+    expect(near.onGlobe).toBe(false);
+    expect(far.onGlobe).toBe(false);
+
+    const latitudeDeg = () => page.evaluate(() => window.__coriolis.particle.startPosition.latitudeDeg);
+    await page.mouse.move(box.x + near.x, box.y + near.y, { steps: 10 });
+    const latitudeNear = await latitudeDeg();
+    await page.mouse.move(box.x + far.x, box.y + far.y, { steps: 20 });
+    const latitudeFar = await latitudeDeg();
+    await page.mouse.up();
+
+    // Il mouse passa da un punto del meridiano a un altro 40° più a Sud:
+    // la latitudine diminuisce di 40°.
+    expect(latitudeNear).toBeLessThan(45);
+    expect(Math.abs(latitudeFar - latitudeNear + 40)).toBeLessThan(0.1);
     await expectNoErrors(page, errors);
 });
 

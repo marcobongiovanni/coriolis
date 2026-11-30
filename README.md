@@ -210,8 +210,8 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 
 **Unitari del modello**:
 - `test/geometry.test.js`: terna Est-Nord-Su (anche ai poli), velocità
-  in un sistema rotante, angoli, punto di una retta più vicino a
-  un'altra;
+  in un sistema rotante, angoli, punto di una retta o di un cerchio più
+  vicino a una retta;
 - `test/enuFrame.test.js`: conversioni della velocità tra componenti
   ENU e modulo/azimuth/elevazione;
 - `test/particle.test.js`: regole di validità delle condizioni
@@ -246,7 +246,8 @@ controlli disattivati, stop dopo una simulazione (regressione del bug
 "This object was destroyed"), pulsante *Punto iniziale*, longitudine
 ciclica, latitudine limitata, coerenza delle velocità nei campi,
 caselle di *Visualizzazione*, telecamere ECI ed ECEF indipendenti, pan,
-maniglia di posizione (focus, trascinamento in latitudine e quota, cambio
+maniglia di posizione (focus, trascinamento in latitudine e quota, anche
+lontano dalla Terra senza attenuazione, cambio
 di modalità con il clic), posizione bloccata in pausa e longitudine ai
 poli.
 

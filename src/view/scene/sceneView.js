@@ -16,7 +16,7 @@
 
 import * as Cesium from "cesium";
 import { REFERENCE_SYSTEMS, bySystem } from "../../geometry/referenceFrames.js";
-import { PALETTE } from "../palette.js";
+import { PALETTE, cesiumColor } from "../palette.js";
 import { CameraRig } from "./cameraRig.js";
 import { PositionHandleView } from "./positionHandleView.js";
 import { TrackLayer } from "./trackLayer.js";
@@ -53,11 +53,6 @@ const VELOCITY_ARROW_NAMES = {
     ecef: "Velocità relativa (ECEF)"
 };
 
-// Colore di Cesium dal nome CSS.
-function color(cssName) {
-    return Cesium.Color.fromCssColorString(cssName);
-}
-
 export class SceneView {
     #viewer;
     #vm;
@@ -81,7 +76,7 @@ export class SceneView {
         this.#coriolisArrow = this.#addArrow(
             "Accelerazione di Coriolis orizzontale (ECEF)", PALETTE.coriolis, (frame) => frame.coriolis, CORIOLIS_ARROW
         );
-        this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, color(PALETTE[system])));
+        this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, cesiumColor(PALETTE[system])));
         this.#addRotationAxis();
         this.#framePolylines = this.#addReferenceFrames();
         this.#positionHandle = new PositionHandleView(viewer, viewModel, (time) => this.#frameAt(time));
@@ -179,7 +174,7 @@ export class SceneView {
             }, false),
             ellipsoid: {
                 radii: new Cesium.Cartesian3(r, r, r),
-                material: color(PALETTE.particle).withAlpha(0.85)
+                material: cesiumColor(PALETTE.particle).withAlpha(0.85)
             }
         });
     }
@@ -216,7 +211,7 @@ export class SceneView {
                 width: ARROW_WIDTH,
                 // NONE: segmento rettilineo nello spazio.
                 arcType: Cesium.ArcType.NONE,
-                material: new Cesium.PolylineArrowMaterialProperty(color(cssColor))
+                material: new Cesium.PolylineArrowMaterialProperty(cesiumColor(cssColor))
             }
         });
     }
@@ -255,7 +250,7 @@ export class SceneView {
                     positions: [along(sign * polarRadius), along(sign * AXIS_HALF_LENGTH)],
                     arcType: Cesium.ArcType.NONE,
                     width: AXIS_WIDTH,
-                    material: color(PALETTE.rotationAxis)
+                    material: cesiumColor(PALETTE.rotationAxis)
                 }
             });
         });
@@ -275,7 +270,7 @@ export class SceneView {
         const createAxes = () => PALETTE.frameAxes.map((cssColor) => collection.add({
             positions: [new Cesium.Cartesian3(0, 0, 0), new Cesium.Cartesian3(1, 0, 0)],
             width: FRAME_LINE_WIDTH,
-            material: Cesium.Material.fromType("Color", { color: color(cssColor) })
+            material: Cesium.Material.fromType("Color", { color: cesiumColor(cssColor) })
         }));
         // La terna ECI è creata per ultima: a t = 0, quando le due
         // coincidono, è disegnata sopra.

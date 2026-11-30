@@ -281,54 +281,66 @@ corrispondente nel codice.
   **Modalità quota**. È rappresentata graficamente da tre cilindri
   semitrasparenti (opacità 0,3) di lunghezza pari al quadruplo del raggio
   della **Sfera** e raggio pari ad 1/5 di quello della **Sfera**. Il primo
-  (di colore rosso) è parallelo all'asse X della **Terna locale
-  relativa**, il secondo (di colore verde) è parallelo all'asse Y della
+  (di colore rosso) è parallelo all'asse X della **Terna locale relativa**, 
+  il secondo (di colore verde) è parallelo all'asse Y della
   **Terna locale relativa** ed il terzo (di colore blu) è parallelo
   all'asse Z della **Terna locale relativa**. Il centro di tutti i
   cilindri corrisponde al **Centro della sfera** a formare un unico
   incrocio. Compare quando almeno uno dei controlli facenti parte del
   **Controllo di posizione** riceve il focus e scompare quando nessuno di
   questi ha il focus; non si vede in pausa né durante la simulazione. Un
-  clic nella scena non toglie il focus al controllo.
+  click nella scena non toglie il focus al controllo.
   Il trascinamento con il tasto sinistro del mouse deve partire sul
-  cilindro della modalità attiva, altrimenti muove la telecamera; la
+  cilindro della modalità attiva, altrimenti muove la telecamera. La
   pressione su un cilindro non attivo ne attiva la modalità e porta il
   focus sul controllo corrispondente. Lo spostamento è continuo e
-  calcolato dal punto in cui si è premuto. Figlia della **Terra**.
+  calcolato dal punto in cui si è premuto. Il trascinamento segue il
+  punto più vicino al mouse della curva lungo cui si sposta il 
+  **Centro della sfera** nella modalità attiva, fissata alla pressione: 
+  il mouse può trovarsi ovunque, anche fuori dal globo. Figlia della 
+  **Terra**.
   Nel codice: `PositionHandle`, `particle.positionHandle`,
   `PositionHandleView`.
 
-- **Modalità latitudine**: modalità della **Maniglia di posizione** che si
-  attiva quando viene dato il focus al **Controllo di latitudine**.
+- **Modalità latitudine**: modalità della **Maniglia di posizione** che 
+  si attiva quando viene dato il focus al **Controllo di latitudine**.
   Permette di trascinare la **Particella** nella sola direzione della
-  latitudine, seguendo la latitudine del punto del globo sotto il mouse,
-  ed è collegata al **Controllo di latitudine**, che riflette il valore
-  angolare corrispondente alla latitudine della **Particella** durante il
-  trascinamento. In questa modalità il cilindro corrispondente all'asse Y
-  della **Maniglia di posizione** diventa di colore verde opaco, mentre
-  gli altri due sono semitrasparenti. I valori angolari ammessi come
-  limiti del trascinamento sono gli stessi del **Controllo di
-  latitudine**. Se il mouse esce dal globo il valore resta fermo.
+  latitudine, seguendo il punto più vicino al mouse di un cerchio con
+  centro nel centro della Terra che passa per il **Centro della sfera**
+  nella direzione dell'asse Y, ed è collegata al **Controllo di
+  latitudine**, che riflette il valore angolare corrispondente alla
+  latitudine della **Particella** durante il trascinamento. In questa 
+  modalità il cilindro corrispondente all'asse Y della **Maniglia di posizione** 
+  diventa di colore verde opaco, mentre gli altri due sono semitrasparenti. 
+  I valori angolari ammessi come limiti del trascinamento sono gli stessi 
+  del **Controllo di latitudine**. La variazione di latitudine è l'angolo 
+  percorso su quel cerchio, anche con il mouse lontano dalla Terra. 
+  L'angolo è geocentrico, mentre la latitudine è geodetica. La **Particella** 
+  segue il mouse in modo approssimato, con uno scarto dovuto alla differenza 
+  tra la forma del cerchio e del meridiano geodetico.
   Nel codice: `positionHandle.mode` = `"latitude"`.
 
 - **Modalità longitudine**: modalità della **Maniglia di posizione** che
   si attiva quando viene dato il focus al **Controllo di longitudine**.
   Permette di trascinare la **Particella** nella sola direzione della
-  longitudine, seguendo la longitudine del punto del globo sotto il
-  mouse, ed è collegata al **Controllo di longitudine**, che riflette il
+  longitudine, seguendo il punto del parallelo del **Centro della sfera**
+  (cerchio con centro sull'**Asse di rotazione**) più vicino al mouse, ed
+  è collegata al **Controllo di longitudine**, che riflette il
   valore angolare corrispondente alla longitudine della **Particella**
   durante il trascinamento. In questa modalità il cilindro corrispondente
   all'asse X della **Maniglia di posizione** diventa di colore rosso
   opaco, mentre gli altri due sono semitrasparenti. Superato uno dei due
   estremi si riparte dall'altro, come nel **Controllo di longitudine**.
-  Se il mouse esce dal globo il valore resta fermo. Ai poli non si
-  attiva.
+  La variazione di longitudine è l'angolo percorso sul parallelo, anche
+  con il mouse lontano dalla Terra e oltre un giro completo. Ai poli non
+  si attiva.
   Nel codice: `positionHandle.mode` = `"longitude"`.
 
 - **Modalità quota**: modalità della **Maniglia di posizione** che si
   attiva quando viene dato il focus al **Controllo di quota**. Permette di
   trascinare la **Particella** nella sola direzione della quota, seguendo
-  il punto dell'asse Z della maniglia più vicino al mouse, ed è collegata
+  il punto dell'asse Z della maniglia più vicino al mouse (se l'asse è
+  visto di punta il valore resta fermo), ed è collegata
   al **Controllo di quota**, che riflette il valore chilometrico
   corrispondente alla quota della **Particella** durante il
   trascinamento. In questa modalità il cilindro corrispondente all'asse Z
