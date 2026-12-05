@@ -252,12 +252,11 @@ corrispondente nel codice.
   partenza** cambia anche con la **Maniglia di posizione**; latitudine e
   longitudine anche con la scelta del punto sul globo e, all'avvio, con
   la posizione geografica del PC.
-  Nel codice: `PanelView.#buildStartSection`, `viewModel.positionEditable`.
+  Nel codice: `PanelView.#buildStartSection`, `viewModel.editableAtStart`.
 
 - **Controllo di latitudine**: campo numerico del pannello ("Latitudine
   [°]") che modifica la latitudine della **Posizione di partenza** della
-  **Particella**. I valori sono limitati all'intervallo [-90°, 90°], con
-  passo 1°.
+  **Particella**. I valori sono limitati all'intervallo [-90°, 90°], con passo 1°.
   Nel codice: `viewModel.setLatitude`, `particle.setStartPosition`.
 
 - **Controllo di longitudine**: campo numerico del pannello ("Longitudine
@@ -274,13 +273,62 @@ corrispondente nel codice.
   un valore negativo è portato a 0. Il passo è 10 km.
   Nel codice: `viewModel.setAltitudeKm`, `particle.setStartPosition`.
 
+- **Controllo di orientamento**: insieme dei campi numerici della
+  sezione "Velocità iniziale" del pannello che definiscono modulo ed  
+  orientamento del vettore della **Velocità iniziale** della **Particella**.
+  E' costituito da tre elementi: **Controllo di modulo**, **Controllo di azimuth** 
+  e **Controllo di elevazione**. Sono attivi solo a simulazione ferma a t = 0 
+  (non in pausa) ed ogni modifica riporta la simulazione a t = 0 (**Reset**).
+  Ogni controllo ha un campo nella colonna "Relativa (ECEF)", per la
+  **Velocità relativa**, e uno nella colonna "Assoluta (ECI)", per la
+  **Velocità assoluta**. Le due colonne sono legate: modificando un campo,
+  quella velocità diventa di riferimento e l'altra colonna viene
+  ricalcolata con *v_ECI = v_ECEF + ω × r*, dove *ω × r* è la **Velocità
+  di trascinamento** nella **Posizione di partenza**.
+  Nel codice: `PanelView.#buildVelocitySection`, `viewModel.editableAtStart`,
+  `particle.velocityMaster`.
+
+- **Controllo di modulo**: coppia di campi numerici del pannello
+  ("Modulo [km/h]") che modificano il modulo della **Velocità iniziale**
+  della **Particella**. Il campo nella colonna "Relativa (ECEF)" esprime
+  il modulo della **Velocità relativa**, cioè rispetto al sistema di
+  riferimento **ECEF**. Il campo nella colonna "Assoluta (ECI)" esprime il
+  modulo della **Velocità assoluta**, cioè rispetto al sistema di
+  riferimento **ECI**. Accetta valori nell'intervallo [0, +∞). I valori
+  negativi sono portati a 0. Passo 100 km/h.
+  Nel codice: `viewModel.setVelocity`, `particle.setVelocity`
+  (componente `speedKmh`).
+
+- **Controllo di azimuth**: coppia di campi numerici del pannello
+  ("Azimuth [°]") che modificano l'**Azimuth** del vettore della
+  **Velocità iniziale** della **Particella**. Il campo nella colonna
+  "Relativa (ECEF)" esprime l'**Azimuth** della **Velocità relativa**, 
+  mentre il campo nella colonna "Assoluta (ECI)" è relativo all'**Azimuth** 
+  della **Velocità assoluta**. Entrambi sono misurati nella 
+  **Terna locale** al **Centro della sfera** a t = 0. Accetta valori 
+  nell'intervallo circolare [0°, 360°). Superato uno dei due estremi si 
+  riparte dall'altro. Passo 1°.
+  Nel codice: `viewModel.setVelocity`, `particle.setVelocity`
+  (componente `azimuthDeg`).
+
+- **Controllo di elevazione**: coppia di campi numerici del pannello
+  ("Elevazione [°]") che modificano l'**Elevazione** del vettore della
+  **Velocità iniziale** della **Particella**. Il campo nella colonna
+  "Relativa (ECEF)" esprime l'**Elevazione** della **Velocità relativa**,
+  mentre il campo nella colonna "Assoluta (ECI)" è relativo all'**Elevazione** 
+  della **Velocità assoluta**. Entrambe sono misurate nella **Terna locale** 
+  al **Centro della sfera** a t = 0. Accetta valori nell'intervallo
+  [-90°, +90°]. Passo 1°.
+  Nel codice: `viewModel.setVelocity`, `particle.setVelocity`
+  (componente `elevationDeg`).
+
 - **Maniglia di posizione**: maniglia nella scena grafica che consente lo
   spostamento della **Particella** attraverso il trascinamento con il
   mouse, modificandone la **Posizione di partenza**. Opera in tre
   modalità: **Modalità latitudine**, **Modalità longitudine** e
   **Modalità quota**. È rappresentata graficamente da tre cilindri
-  semitrasparenti (opacità 0,3) di lunghezza pari al quadruplo del raggio
-  della **Sfera** e raggio pari ad 1/5 di quello della **Sfera**. Il primo
+  semitrasparenti (opacità 0.2) di lunghezza pari al quadruplo del raggio
+  della **Sfera** e raggio pari ad 1/6 di quello della **Sfera**. Il primo
   (di colore rosso) è parallelo all'asse X della **Terna locale relativa**, 
   il secondo (di colore verde) è parallelo all'asse Y della
   **Terna locale relativa** ed il terzo (di colore blu) è parallelo
@@ -349,6 +397,52 @@ corrispondente nel codice.
   limiti del trascinamento sono gli stessi del **Controllo di quota**.
   Nel codice: `positionHandle.mode` = `"altitude"`.
 
+- **Maniglia di orientamento**: maniglia nella scena grafica che consente 
+  la rotazione del vettore della **Velocità iniziale** attraverso il 
+  trascinamento con il mouse, modificando la **Velocità relativa**.
+  Opera in tre modalità: **Modalità azimuth**, **Modalità elevazione** 
+  e **Modalità modulo**. È rappresentata graficamente da tre figure
+  semitrasparenti (opacità 0.2) che si incrociano tutte in corrispondenza
+  dell'estremità del vettore della **Velocità relativa**.
+ 
+  1. **Modalità modulo**: si riferisce ad una figura di colore rosso a 
+  forma di cilindro, parallela al vettore della **Velocità relativa**. 
+  Il centro di una delle facce piane del cilindro coincide con il centro 
+  della **Sfera**, mentre la lunghezza del cilindro corrisponde a quella 
+  del vettore stesso. Il raggio del cilindro è pari ad 1/6 di quello 
+  della **Sfera**.
+  
+  2. **Modalità azimuth**: si riferisce ad una figura di colore verde a 
+  forma di toroide, perpendicolare all'asse Z della **Terna locale relativa** 
+  della **Particella**, che ne definisce l'asse di rivoluzione. La circonferenza 
+  direttrice del toroide passa per l'estremità del vettore della **Velocità relativa**. 
+  Il raggio minore del toroide è pari ad 1/6 del raggio della **Sfera**.
+
+  3. **Modalità elevazione**: si riferisce ad una figura di colore blu 
+  a forma di semitoro, la cui semi-circonferenza direttrice giace sul piano
+  definito dall'asse Z della **Terna locale relativa** della **Particella**
+  e del vettore della **Velocità relativa**. Il suo centro coincide con il 
+  centro della **Sfera** ed il suo raggio è pari alla lunghezza del vettore 
+  della **Velocità relativa**.
+  
+  Compare quando almeno uno dei controlli facenti parte del **Controllo di orientamento** 
+  riceve il focus e scompare quando nessuno di questi ha il focus. Non si vede 
+  né in pausa né durante la simulazione. Un click nella scena non toglie il focus 
+  al controllo. Il trascinamento con il tasto sinistro del mouse deve partire sulla 
+  figura corrispondente della modalità attiva, altrimenti si muove la telecamera. 
+  La pressione su di una figura non attiva ne attiva la modalità e porta il focus 
+  sul controllo corrispondente. Lo spostamento è continuo e calcolato dal punto in 
+  cui si è premuto il tasto sinistro del mouse. Il trascinamento segue il punto 
+  della curva più vicino al mouse lungo il quale si sposta l'estremità del vettore 
+  della **Velocità relativa** nella modalità attiva, fissata alla pressione. 
+  Il mouse può trovarsi ovunque, anche fuori dal globo. Figlia della **Terra**.
+
+- **Modalità azimuth**: Da completare.
+
+- **Modalità elevazione**: Da completare.
+
+- **Modalità modulo**: Da completare.
+
 ## Simulazione
 
 - **Tempo simulato**: secondi trascorsi da t = 0 nella simulazione.
@@ -357,10 +451,10 @@ corrispondente nel codice.
 
 - **Condizioni iniziali**: **Modello di Terra**, **Posizione di
   partenza** e **Velocità iniziale**. Si possono modificare solo a
-  simulazione in pausa o ferma; la **Posizione di partenza** solo a
-  simulazione ferma a t = 0. Ogni modifica ha effetto subito: la
-  simulazione torna a t = 0 (**Reset**).
-  Nel codice: `viewModel.editable`, `viewModel.positionEditable`.
+  simulazione in pausa o ferma; la **Posizione di partenza** e la
+  **Velocità iniziale** solo a simulazione ferma a t = 0. Ogni modifica
+  ha effetto subito: la simulazione torna a t = 0 (**Reset**).
+  Nel codice: `viewModel.editable`, `viewModel.editableAtStart`.
 
 - **Reset**: ritorno a t = 0 con le **Condizioni iniziali** correnti
   (pulsante Stop, oppure modifica di una delle **Condizioni iniziali**). 

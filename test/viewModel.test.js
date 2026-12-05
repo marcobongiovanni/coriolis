@@ -129,8 +129,8 @@ describe("condizioni iniziali", function () {
     it("ogni modifica fa ripartire la simulazione", function () {
         runAndPause();
         events.length = 0;
-        vm.setVelocity("ecef", "speedKmh", 1000);
-        expect(vm.velocity("ecef").speedKmh).toBe(1000);
+        vm.setSphericalEarth(false);
+        expect(vm.sphericalEarth).toBe(false);
         expect(clock.atStart).toBe(true);
         expect(vm.frame.seconds).toBe(0);
         expect(events).toEqual(["change"]);
@@ -142,15 +142,25 @@ describe("condizioni iniziali", function () {
         expect(vm.frame.status.altitudeKm).toBeCloseTo(225, 6);
     });
 
-    it("in pausa la posizione di partenza non si modifica", function () {
+    it("in pausa posizione di partenza e velocità iniziale non si modificano", function () {
         runAndPause();
+        const azimuthBefore = vm.velocity("eci").azimuthDeg;
         expect(vm.editable).toBe(true);
-        expect(vm.positionEditable).toBe(false);
+        expect(vm.editableAtStart).toBe(false);
         vm.setLatitude(10);
         vm.setLongitude(10);
         vm.setAltitudeKm(100);
+        vm.setVelocity("ecef", "speedKmh", 1000);
+        vm.setVelocity("eci", "azimuthDeg", 30);
         expect([vm.latitudeDeg, vm.longitudeDeg, vm.altitudeKm]).toEqual([45, 7.1, 0]);
+        expect(vm.velocity("ecef").speedKmh).toBe(0);
+        expect(vm.velocity("eci").azimuthDeg).toBe(azimuthBefore);
         expect(clock.atStart).toBe(false);
+    });
+
+    it("a t = 0 la velocità iniziale si modifica", function () {
+        vm.setVelocity("ecef", "speedKmh", 1000);
+        expect(vm.velocity("ecef").speedKmh).toBe(1000);
     });
 
     it("ai poli la longitudine non si modifica", function () {

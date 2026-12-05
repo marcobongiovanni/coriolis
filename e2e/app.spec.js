@@ -905,16 +905,19 @@ test("maniglia: il clic su un cilindro non attivo ne attiva la modalità e spost
     await expectNoErrors(page, errors);
 });
 
-test("in pausa la posizione non si modifica e la maniglia non si vede", async ({ page }) => {
+test("in pausa posizione e velocità non si modificano e la maniglia non si vede", async ({ page }) => {
     const errors = await openApp(page);
     await page.getByLabel("Latitudine [°]").focus();
     await runFor(page, 500);
 
-    for (const label of ["Latitudine [°]", "Longitudine [°]", "Quota [km]"]) {
+    for (const label of [
+        "Latitudine [°]", "Longitudine [°]", "Quota [km]",
+        "Modulo [km/h] relativa (ECEF)", "Azimuth [°] assoluta (ECI)", "Elevazione [°] relativa (ECEF)"
+    ]) {
         await expect(page.getByLabel(label)).toBeDisabled();
     }
-    // Le altre condizioni iniziali restano modificabili.
-    await expect(page.getByLabel("Modulo [km/h] relativa (ECEF)")).toBeEnabled();
+    // Il modello di Terra resta modificabile.
+    await expect(page.getByLabel("Ellissoide")).toBeEnabled();
     expect((await handleState(page)).latitude.show).toBe(false);
 
     await stopButton(page).click();

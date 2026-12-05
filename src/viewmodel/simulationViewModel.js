@@ -83,23 +83,23 @@ export class SimulationViewModel extends Observable {
         return this.#clock.running;
     }
 
-    // Le condizioni iniziali si modificano solo a simulazione ferma o in
-    // pausa (la posizione di partenza solo a t = 0, vedi
-    // positionEditable).
+    // Il modello di Terra si modifica solo a simulazione ferma o in
+    // pausa (posizione di partenza e velocità iniziale solo a t = 0, vedi
+    // editableAtStart).
     get editable() {
         return !this.running;
     }
 
-    // La posizione di partenza si modifica solo a simulazione ferma a
-    // t = 0: non in pausa né durante la simulazione.
-    get positionEditable() {
+    // Posizione di partenza e velocità iniziale si modificano solo a
+    // simulazione ferma a t = 0: non in pausa né durante la simulazione.
+    get editableAtStart() {
         return this.editable && this.#clock.isAtStart();
     }
 
     // La longitudine di partenza si modifica come il resto della
     // posizione, ma non ai poli.
     get longitudeEditable() {
-        return this.positionEditable && !this.#particle.atPole;
+        return this.editableAtStart && !this.#particle.atPole;
     }
 
     // Modalità della maniglia di posizione, nell'ordine degli assi X
@@ -118,7 +118,7 @@ export class SimulationViewModel extends Observable {
     // La maniglia si vede quando ha una modalità e la posizione di
     // partenza è modificabile.
     get positionHandleVisible() {
-        return this.positionHandleMode !== null && this.positionEditable;
+        return this.positionHandleMode !== null && this.editableAtStart;
     }
 
     // Modello di Terra: sfera (true) o ellissoide (false).
@@ -208,7 +208,7 @@ export class SimulationViewModel extends Observable {
         if (this.running) {
             return;
         }
-        if (!this.pickMode && !this.positionEditable) {
+        if (!this.pickMode && !this.editableAtStart) {
             this.emit("error", PICK_REQUIRES_RESET_MESSAGE);
             return;
         }
@@ -219,30 +219,30 @@ export class SimulationViewModel extends Observable {
 
     // Punto scelto sul globo. Restituisce true se è stato accettato.
     pickStartPosition(latitudeDeg, longitudeDeg) {
-        if (!this.pickMode || !this.positionEditable) {
+        if (!this.pickMode || !this.editableAtStart) {
             return false;
         }
         this.pickMode = false;
-        this.#editPosition({ latitudeDeg, longitudeDeg });
+        this.#editStartPosition({ latitudeDeg, longitudeDeg });
         return true;
     }
 
     // Comandi delle condizioni iniziali: il modello valida il valore e
-    // la simulazione riparte da t = 0 (vedi #editSetup e #editPosition).
+    // la simulazione riparte da t = 0 (vedi #editSetup e #editAtStart).
 
     // Latitudine di partenza [°].
     setLatitude(deg) {
-        this.#editPosition({ latitudeDeg: deg });
+        this.#editStartPosition({ latitudeDeg: deg });
     }
 
     // Longitudine di partenza [°].
     setLongitude(deg) {
-        this.#editPosition({ longitudeDeg: deg });
+        this.#editStartPosition({ longitudeDeg: deg });
     }
 
     // Quota della posizione di partenza [km].
     setAltitudeKm(km) {
-        this.#editPosition({ altitude: km * 1000 });
+        this.#editStartPosition({ altitude: km * 1000 });
     }
 
     // --- Maniglia di posizione ---
@@ -253,7 +253,7 @@ export class SimulationViewModel extends Observable {
     // true se la modalità richiesta è quella attiva.
     setPositionHandleMode(mode) {
         const allowed = mode === null ||
-            (mode === "longitude" ? this.longitudeEditable : this.positionEditable);
+            (mode === "longitude" ? this.longitudeEditable : this.editableAtStart);
         if (!allowed) {
             return false;
         }
@@ -288,8 +288,10 @@ export class SimulationViewModel extends Observable {
             latitude: { latitudeDeg: start.latitudeDeg + offset },
             longitude: { longitudeDeg: start.longitudeDeg + offset },
             altitude: { altitude: start.altitude + offset * 1000 }
-        };
-        this.#editPosition(changes[this.positionHandleMode]);
+        }[this.positionHandleMode];
+        if (changes) {
+            this.#editStartPosition(changes);
+        }
     }
 
     // Fine del trascinamento della maniglia.
@@ -300,7 +302,7 @@ export class SimulationViewModel extends Observable {
     // Una componente della terna di velocità iniziale "frame";
     // component: "speedKmh", "azimuthDeg" o "elevationDeg".
     setVelocity(frame, component, value) {
-        this.#editSetup(() => this.#particle.setVelocity(frame, { [component]: value }));
+        this.#editAtStart(() => this.#particle.setVelocity(frame, { [component]: value }));
     }
 
     // Modello di Terra: sfera (true) o ellissoide (false).
@@ -351,13 +353,13 @@ export class SimulationViewModel extends Observable {
         const position = await this.#geolocation.getCurrentPosition();
 
         const untouched =
-            this.positionEditable &&
+            this.editableAtStart &&
             this.latitudeDeg === fallbackLatitude &&
             this.longitudeDeg === fallbackLongitude;
         if (!position || !untouched) {
             return;
         }
-        this.#editPosition({
+        this.#editStartPosition({
             latitudeDeg: position.latitudeDeg,
             longitudeDeg: position.longitudeDeg
         });
@@ -441,15 +443,21 @@ export class SimulationViewModel extends Observable {
         this.emit("change");
     }
 
-    // Modifica della posizione di partenza ("changes", vedi
-    // Particle.setStartPosition): ignorata se la posizione non è
-    // modificabile (la notifica riallinea comunque le viste).
-    #editPosition(changes) {
-        if (!changes || !this.positionEditable) {
+    // Modifica "change" della posizione di partenza o della velocità
+    // iniziale: ignorata se non si è a t = 0 a simulazione ferma (la
+    // notifica riallinea comunque le viste).
+    #editAtStart(change) {
+        if (!this.editableAtStart) {
             this.emit("change");
             return;
         }
-        this.#editSetup(() => this.#particle.setStartPosition(changes));
+        this.#editSetup(change);
+    }
+
+    // Modifica della posizione di partenza: "changes" come in
+    // Particle.setStartPosition (vedi #editAtStart).
+    #editStartPosition(changes) {
+        this.#editAtStart(() => this.#particle.setStartPosition(changes));
     }
 
     // Chiede alle viste di nascondere il messaggio di errore.

@@ -189,9 +189,9 @@ export class PanelView {
     //   il valore; valori incompleti (es. "" o "-") sono ignorati;
     // - "change": a modifica conclusa riscrive il campo con il valore
     //   normalizzato (o ripristina quello valido).
-    // Attivo quando "enabled()" è vero (di norma: non durante la
-    // simulazione).
-    #numberInput({ min, max, step, ariaLabel, read, write, enabled = () => this.#vm.editable }) {
+    // Attivo quando "enabled()" è vero (di norma: solo a simulazione
+    // ferma a t = 0).
+    #numberInput({ min, max, step, ariaLabel, read, write, enabled = () => this.#vm.editableAtStart }) {
         const input = element("input", { type: "number", step: String(step) });
         if (min !== undefined) {
             input.min = String(min);
@@ -281,11 +281,9 @@ export class PanelView {
         });
         section.append(element("div", { className: "sim-buttons" }, [pick]));
 
-        const position = () => vm.positionEditable;
         const inputs = {
             latitude: this.#numberInput({
                 min: -90, max: 90, step: 1,
-                enabled: position,
                 read: () => vm.latitudeDeg,
                 write: (value) => vm.setLatitude(value)
             }),
@@ -298,7 +296,6 @@ export class PanelView {
             }),
             altitude: this.#numberInput({
                 min: 0, step: 10,
-                enabled: position,
                 read: () => vm.altitudeKm,
                 write: (value) => vm.setAltitudeKm(value)
             })
@@ -335,7 +332,7 @@ export class PanelView {
     }
 
     // Griglia della velocità iniziale: righe VELOCITY_ROWS, colonne
-    // VELOCITY_COLUMNS.
+    // VELOCITY_COLUMNS. Attiva solo a simulazione ferma a t = 0.
     #buildVelocitySection() {
         const vm = this.#vm;
         const grid = gridWithHeadings("sim-grid", ["Relativa (ECEF)", "Assoluta (ECI)"]);

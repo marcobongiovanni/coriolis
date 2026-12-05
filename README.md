@@ -235,7 +235,8 @@ minima della scena e configurare particelle e simulazioni.
 
 **Unitari del ViewModel** (`test/viewModel.test.js`, senza browser, con
 orologio e geolocalizzazione finti): play/pausa e blocco dei controlli,
-Reset, posizione di partenza bloccata in pausa e longitudine ai poli,
+Reset, posizione di partenza e velocità iniziale bloccate in pausa,
+longitudine ai poli,
 maniglia di posizione (modalità e trascinamento), selezione del punto,
 posizione del PC, stato di ogni istante, traiettorie, telecamere
 indipendenti.
@@ -248,7 +249,7 @@ ciclica, latitudine limitata, coerenza delle velocità nei campi,
 caselle di *Visualizzazione*, telecamere ECI ed ECEF indipendenti, pan,
 maniglia di posizione (focus, trascinamento in latitudine e quota, anche
 lontano dalla Terra senza attenuazione, cambio
-di modalità con il clic), posizione bloccata in pausa e longitudine ai
+di modalità con il clic), posizione e velocità bloccate in pausa e longitudine ai
 poli.
 
 I test end-to-end bloccano le richieste di rete (mappe di Cesium ion):
