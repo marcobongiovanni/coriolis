@@ -4670,7 +4670,12 @@ const TIME_SCALE = 600; // 1 secondo reale = 600 secondi simulati
 
 const viewer = new Cesium.Viewer("cesiumContainer", {
     animation: false,
-    timeline: false
+    timeline: false,
+    // Oggetti semitrasparenti (sfera, frecce, figure inattive delle
+    // maniglie) disegnati dal più lontano al più vicino. Il metodo
+    // predefinito di Cesium, indipendente dall'ordine, non li mostra su
+    // alcuni telefoni Android (visto su Ulefone Armor 8 Pro).
+    orderIndependentTranslucency: false
 });
 
 const simulation = new Simulation();

@@ -134,6 +134,13 @@ test("la pagina si carica senza errori", async ({ page }) => {
     await expectNoErrors(page, errors);
 });
 
+// Su alcuni telefoni Android la trasparenza indipendente dall'ordine di
+// Cesium nasconde la particella e le frecce.
+test("la trasparenza indipendente dall'ordine è disattivata", async ({ page }) => {
+    await openApp(page);
+    expect(await page.evaluate(() => window.__coriolis.viewer.scene.orderIndependentTranslucency)).toBe(false);
+});
+
 // Estensione della Terra sullo schermo: proietta molti punti del bordo
 // del disco visto dalla telecamera e verifica che il diametro sia la
 // frazione attesa della larghezza ("width") o dell'altezza ("height")
