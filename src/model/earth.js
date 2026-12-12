@@ -14,6 +14,9 @@
 //       undefined se non definita
 //   pointAboveSurface(surfacePoint, height, result)
 //       punto a "height" metri sopra "surfacePoint", lungo la normale
+//   ellipsoidPoint(position, result)     punto dell'ellissoide WGS84
+//       attraversato dalla normale locale di "position": ne dà la
+//       latitudine geodetica e la longitudine; undefined se non definito
 //
 // La Terra sceglie il modello e la simulazione non contiene "if" sul
 // tipo di Terra.
@@ -39,6 +42,7 @@
 // ============================================================
 
 import * as Cesium from "cesium";
+import { pointAlong } from "../geometry/vectors.js";
 import { SceneNode } from "./sceneNode.js";
 
 export const GM = 3.986004418e14;              // G·M terrestre [m³/s²]
@@ -88,6 +92,14 @@ export const SPHERICAL_EARTH = {
     pointAboveSurface(surfacePoint, height, result) {
         const up = Cesium.Cartesian3.normalize(surfacePoint, result);
         return Cesium.Cartesian3.multiplyByScalar(up, EARTH_RADIUS + height, result);
+    },
+
+    // Punto dell'ellissoide sulla verticale radiale di "position".
+    ellipsoidPoint(position, result) {
+        if (Cesium.Cartesian3.magnitudeSquared(position) === 0) {
+            return undefined;
+        }
+        return WGS84.scaleToGeocentricSurface(position, result);
     }
 };
 
@@ -137,8 +149,12 @@ export const ELLIPSOIDAL_EARTH = {
     pointAboveSurface(surfacePoint, height, result) {
         const surface = WGS84.scaleToGeodeticSurface(surfacePoint, scratchSurfacePoint);
         const normal = WGS84.geodeticSurfaceNormal(surface, result);
-        Cesium.Cartesian3.multiplyByScalar(normal, height, result);
-        return Cesium.Cartesian3.add(surface, result, result);
+        return pointAlong(surface, normal, height, result);
+    },
+
+    // Punto dell'ellissoide sulla normale geodetica di "position".
+    ellipsoidPoint(position, result) {
+        return WGS84.scaleToGeodeticSurface(position, result);
     }
 };
 

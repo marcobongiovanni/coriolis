@@ -77,7 +77,7 @@ describe("gravità", function () {
     });
 
     it("la velocità relativa usa la rotazione dell'asse della simulazione", function () {
-        const simulation = createSimulation({ ecef: { speedKmh: 1000, azimuthDeg: 90 } });
+        const simulation = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 90 } });
         const { particle, rotationAxis } = simulation;
         rotationAxis.angularVelocity = 2 * OMEGA;
         const { position, velocity } = particle.state;
@@ -88,7 +88,7 @@ describe("gravità", function () {
 
     it("la freccia di Coriolis rappresenta la componente orizzontale di -2 ω × v_rel", function () {
         const C3 = Cesium.Cartesian3;
-        const simulation = createSimulation({ ecef: { speedKmh: 1000, azimuthDeg: 0 } });
+        const simulation = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 0 } });
         simulation.advanceTo(1800);
         const { particle, earth } = simulation;
         const t = 1800;
@@ -138,6 +138,23 @@ describe("distanza dalla superficie", function () {
         const point = earth.pointAboveSurface(surface, 7000, new Cesium.Cartesian3());
         expect(earth.heightAboveSurface(point, new Cesium.Cartesian3())).toBeCloseTo(7000, 3);
     });
+
+    it.each([
+        ["sferica", SPHERICAL_EARTH],
+        ["ellissoidale", ELLIPSOIDAL_EARTH]
+    ])("Terra %s: ellipsoidPoint ritrova il punto WGS84 di partenza a ogni quota", function (name, earth) {
+        const surface = Cesium.Cartesian3.fromDegrees(-60, 45, 0);
+        [0, 500e3, 2000e3].forEach((height) => {
+            const point = earth.pointAboveSurface(surface, height, new Cesium.Cartesian3());
+            expect(Cesium.Cartesian3.distance(earth.ellipsoidPoint(point), surface)).toBeLessThan(1e-3);
+        });
+    });
+
+    it("ellipsoidPoint non è definito nel centro della Terra", function () {
+        [SPHERICAL_EARTH, ELLIPSOIDAL_EARTH].forEach((earth) => {
+            expect(earth.ellipsoidPoint(new Cesium.Cartesian3())).toBeUndefined();
+        });
+    });
 });
 
 // --------------------------------------------------
@@ -155,13 +172,13 @@ describe("simulazione", function () {
     it("le condizioni iniziali hanno effetto al reset, che riporta a t = 0", function () {
         const simulation = createSimulation();
         simulation.advanceTo(1000);
-        simulation.particle.setStartPosition({ altitude: 300000 });
+        simulation.particle.startPosition.change({ altitude: 300000 });
         simulation.reset();
         expect(simulation.time).toBe(0);
         expect(simulation.particle.state.altitude).toBeCloseTo(300000, 3);
     });
 
-    it("cambiare modello di Terra sposta la partenza sulla nuova superficie", function () {
+    it("cambiare modello di Terra sposta la posizione iniziale sulla nuova superficie", function () {
         const simulation = createSimulation({ latitude: 30 });
         simulation.earth.spherical = false;
         simulation.reset();
@@ -240,7 +257,7 @@ describe("dinamica", function () {
     it.each([true, false])("conserva l'energia meccanica (Terra sferica: %s)", function (spherical) {
         const simulation = createSimulation({
             spherical,
-            ecef: { speedKmh: 3000, azimuthDeg: 30, elevationDeg: 20 }
+            ecef: { magnitude: 3000, azimuthDeg: 30, elevationDeg: 20 }
         });
         const particle = simulation.particle;
         const e0 = particle.mechanicalEnergy(simulation.earth.model);
@@ -251,7 +268,7 @@ describe("dinamica", function () {
     });
 
     it("ferma in ECI su Terra sferica: resta sulla stessa verticale inerziale", function () {
-        const simulation = createSimulation({ eci: { speedKmh: 0 } });
+        const simulation = createSimulation({ eci: { magnitude: 0 } });
         const particle = simulation.particle;
         const start = Cesium.Cartesian3.clone(particle.initial.position);
         for (let t = 100; t <= 40000; t += 100) {

@@ -23,19 +23,13 @@ const ICON_STOP = '<svg viewBox="0 0 16 16"><path d="M2.5 2.5h11v11h-11z"/></svg
 const ERROR_DURATION_MS = 4000;
 const STATUS_LABEL_WIDTH = 16; // Colonna dei valori (testo monospaziato)
 
-// Righe della velocità iniziale: [etichetta, componente, limiti del campo].
-// Azimuth senza min/max: tenendo premuto su/giù supera 360° o scende
-// sotto 0° e viene "avvolto" dal ViewModel.
-const VELOCITY_ROWS = [
-    ["Modulo [km/h]", "speedKmh", { min: 0, step: 100 }],
-    ["Azimuth [°]", "azimuthDeg", { step: 1 }],
-    ["Elevazione [°]", "elevationDeg", { min: -90, max: 90, step: 1 }]
-];
-
-// Colonne della velocità iniziale: [terna, suffisso dell'etichetta].
+// Controlli della velocità iniziale, uno per colonna: sistema, titolo
+// della colonna, suffisso delle etichette per i lettori di schermo e se
+// la colonna mostra le etichette dei campi (la seconda usa quelle della
+// prima, sulla stessa riga).
 const VELOCITY_COLUMNS = [
-    ["ecef", "relativa (ECEF)"],
-    ["eci", "assoluta (ECI)"]
+    { system: "ecef", heading: "Relativa (ECEF)", suffix: "relativa (ECEF)", showLabels: true },
+    { system: "eci", heading: "Assoluta (ECI)", suffix: "assoluta (ECI)", showLabels: false }
 ];
 
 // Righe della sezione Visualizzazione: [etichetta, oggetto, sistemi in
@@ -95,13 +89,74 @@ function showNumber(input, value, force) {
     input.value = text;
 }
 
+// Titolo "text" di una colonna.
+function columnHeading(text) {
+    return element("span", { className: "sim-colhead", textContent: text });
+}
+
 // Griglia di classe "className" con la riga di intestazione: una cella
 // vuota sopra le etichette e i titoli "headings" delle colonne.
 function gridWithHeadings(className, headings) {
     return element("div", { className: className }, [
         element("span"),
-        ...headings.map((heading) => element("span", { className: "sim-colhead", textContent: heading }))
+        ...headings.map(columnHeading)
     ]);
+}
+
+// --------------------------------------------------
+// CAMPI DEI CONTROLLI CON MANIGLIA
+// --------------------------------------------------
+//
+// Descrizione dei campi di un controllo, per modalità della maniglia:
+// { modalità: { label, min, max, step, read, write } }. Longitudine e
+// azimuth sono senza min/max: il valore viene "avvolto" (ciclo continuo).
+
+// Campi del controllo cartesiano "control" (CartesianControl).
+function cartesianFields(control) {
+    return {
+        latitude: {
+            label: "Latitudine [°]",
+            min: -90, max: 90, step: 1,
+            read: () => control.latitudeDeg,
+            write: (value) => control.setLatitude(value)
+        },
+        longitude: {
+            label: "Longitudine [°]",
+            step: 1,
+            read: () => control.longitudeDeg,
+            write: (value) => control.setLongitude(value)
+        },
+        altitude: {
+            label: `Quota [${control.altitudeUnit.name}]`,
+            min: 0, step: control.altitudeStep,
+            read: () => control.altitude,
+            write: (value) => control.setAltitude(value)
+        }
+    };
+}
+
+// Campi del controllo sferico "control" (SphericalControl).
+function sphericalFields(control) {
+    return {
+        magnitude: {
+            label: `Modulo [${control.magnitudeUnit.name}]`,
+            min: 0, step: control.magnitudeStep,
+            read: () => control.magnitude,
+            write: (value) => control.setMagnitude(value)
+        },
+        azimuth: {
+            label: "Azimuth [°]",
+            step: 1,
+            read: () => control.azimuthDeg,
+            write: (value) => control.setAzimuth(value)
+        },
+        elevation: {
+            label: "Elevazione [°]",
+            min: -90, max: 90, step: 1,
+            read: () => control.elevationDeg,
+            write: (value) => control.setElevation(value)
+        }
+    };
 }
 
 // --------------------------------------------------
@@ -189,9 +244,8 @@ export class PanelView {
     //   il valore; valori incompleti (es. "" o "-") sono ignorati;
     // - "change": a modifica conclusa riscrive il campo con il valore
     //   normalizzato (o ripristina quello valido).
-    // Attivo quando "enabled()" è vero (di norma: solo a simulazione
-    // ferma a t = 0).
-    #numberInput({ min, max, step, ariaLabel, read, write, enabled = () => this.#vm.editableAtStart }) {
+    // Attivo quando "enabled()" è vero.
+    #numberInput({ min, max, step, ariaLabel, read, write, enabled }) {
         const input = element("input", { type: "number", step: String(step) });
         if (min !== undefined) {
             input.min = String(min);
@@ -267,87 +321,82 @@ export class PanelView {
         section.append(element("div", { className: "sim-buttons" }, [play, stop]), this.#errorBox);
     }
 
-    // Selezione del punto sul globo, latitudine, longitudine e quota:
-    // attivi solo a simulazione ferma a t = 0, la longitudine non ai poli.
+    // Selezione del punto sul globo e controllo della posizione
+    // iniziale.
     #buildStartSection() {
         const vm = this.#vm;
-        const section = this.#section("Partenza");
+        const section = this.#section("Posizione iniziale");
 
         const pick = this.#button(() => vm.togglePickMode(), { className: "sim-text-button" });
         this.#bind(() => {
-            pick.textContent = vm.pickMode ? "Annulla" : "Punto iniziale";
+            pick.textContent = vm.pickMode ? "Annulla" : "Posizione iniziale";
             pick.title = vm.pickMode ? "Clicca un punto sul globo, oppure premi qui per annullare" : "";
             pick.disabled = !vm.editable;
         });
         section.append(element("div", { className: "sim-buttons" }, [pick]));
 
-        const inputs = {
-            latitude: this.#numberInput({
-                min: -90, max: 90, step: 1,
-                read: () => vm.latitudeDeg,
-                write: (value) => vm.setLatitude(value)
-            }),
-            // Senza min/max: la longitudine viene "avvolta" (ciclo continuo).
-            longitude: this.#numberInput({
-                step: 1,
-                enabled: () => vm.longitudeEditable,
-                read: () => vm.longitudeDeg,
-                write: (value) => vm.setLongitude(value)
-            }),
-            altitude: this.#numberInput({
-                min: 0, step: 10,
-                read: () => vm.altitudeKm,
-                write: (value) => vm.setAltitudeKm(value)
-            })
-        };
-        this.#field(section, "Latitudine [°]", inputs.latitude);
-        this.#field(section, "Longitudine [°]", inputs.longitude);
-        this.#field(section, "Quota [km]", inputs.altitude);
-        this.#linkPositionHandle(inputs);
+        this.#controlFields(vm.startPositionControl, cartesianFields(vm.startPositionControl))
+            .forEach(({ label, input }) => this.#field(section, label, input));
     }
 
-    // Collega i controlli della posizione ("inputs": { modalità: campo })
-    // alla maniglia di posizione:
+    // Campi del controllo "control" (HandleControl), collegati alla sua
+    // maniglia: elenco di { label, input }. "fields" li descrive (vedi
+    // cartesianFields e sphericalFields). "suffix" distingue i campi di più
+    // istanze per i lettori di schermo.
+    #controlFields(control, fields, suffix) {
+        const inputs = {};
+        const list = Object.entries(fields).map(([mode, { label, ...field }]) => {
+            inputs[mode] = this.#numberInput({
+                ...field,
+                ariaLabel: suffix && `${label} ${suffix}`,
+                enabled: () => control.isFieldActive(mode)
+            });
+            return { label: label, input: inputs[mode] };
+        });
+        this.#linkHandle(inputs, control);
+        return list;
+    }
+
+    // Collega i campi "inputs" ({ modalità: campo }) del controllo
+    // "control" alla sua maniglia:
     // - il focus su un campo attiva la modalità corrispondente; il focus
     //   fuori dai tre campi la disattiva;
-    // - una modalità scelta dalla scena (clic su un cilindro) porta il
+    // - una modalità scelta dalla scena (clic su una figura) porta il
     //   focus sul suo campo.
-    #linkPositionHandle(inputs) {
-        const vm = this.#vm;
+    #linkHandle(inputs, control) {
         const fields = Object.values(inputs);
         Object.entries(inputs).forEach(([mode, input]) => {
-            input.addEventListener("focus", () => vm.setPositionHandleMode(mode));
+            input.addEventListener("focus", () => control.setHandleMode(mode));
             input.addEventListener("blur", (event) => {
                 if (!fields.includes(event.relatedTarget)) {
-                    vm.setPositionHandleMode(null);
+                    control.setHandleMode(null);
                 }
             });
         });
         this.#bind(() => {
-            const input = inputs[vm.positionHandleMode];
+            const input = inputs[control.handleMode];
             if (input && document.activeElement !== input) {
                 input.focus();
             }
         });
     }
 
-    // Griglia della velocità iniziale: righe VELOCITY_ROWS, colonne
-    // VELOCITY_COLUMNS. Attiva solo a simulazione ferma a t = 0.
+    // Controlli della velocità iniziale relativa e assoluta, affiancati in
+    // una griglia (riempita per righe): per ogni controllo la colonna dei
+    // campi, preceduta da quella delle etichette se previsto.
     #buildVelocitySection() {
-        const vm = this.#vm;
-        const grid = gridWithHeadings("sim-grid", ["Relativa (ECEF)", "Assoluta (ECI)"]);
-        VELOCITY_ROWS.forEach(([labelText, component, limits]) => {
-            grid.append(element("span", { textContent: labelText }));
-            VELOCITY_COLUMNS.forEach(([frame, suffix]) => {
-                grid.append(this.#numberInput({
-                    ...limits,
-                    ariaLabel: labelText + " " + suffix,
-                    read: () => vm.velocity(frame)[component],
-                    write: (value) => vm.setVelocity(frame, component, value)
-                }));
-            });
+        const columns = VELOCITY_COLUMNS.flatMap(({ system, heading, suffix, showLabels }) => {
+            const control = this.#vm.velocityControls[system];
+            const fields = this.#controlFields(control, sphericalFields(control), suffix);
+            const labels = fields.map(({ label }) => element("span", { textContent: label }));
+            const inputs = fields.map(({ input }) => input);
+            return [
+                ...(showLabels ? [[element("span"), ...labels]] : []),
+                [columnHeading(heading), ...inputs]
+            ];
         });
-        this.#section("Velocità iniziale").append(grid);
+        const cells = columns[0].flatMap((_, row) => columns.map((column) => column[row]));
+        this.#section("Velocità iniziale").append(element("div", { className: "sim-grid" }, cells));
     }
 
     // Scelta del modello di Terra.

@@ -25,12 +25,15 @@ classDiagram
         children
         position
         orientation
+        axes
         addChild(child)
         removeChild(child)
         setPose(position, axes)
         setPoseFrom(node, position, axes, seconds)
         localPosition(seconds)
         localOrientation(seconds)
+        localTransform(seconds)
+        worldTransform(seconds)
         transformTo(target, seconds)
         pointTo(target, seconds, point)
         vectorTo(target, seconds, vector)
@@ -62,6 +65,7 @@ classDiagram
         potential(position)
         heightAboveSurface(position, normal)
         pointAboveSurface(surfacePoint, height)
+        ellipsoidPoint(position)
     }
 
     class RotationAxis {
@@ -85,13 +89,13 @@ classDiagram
         coriolisArrow
         startFrames eci/ecef
         positionHandle
+        velocityHandles eci/ecef
         trajectories eci/ecef
-        atPole
-        setStartPosition(changes)
-        setVelocity(frame, changes)
         reset(earthModel)
         recordTrajectory(seconds)
+        clearance(earthModel, normal)
         updateDerivedState(earthModel)
+        mechanicalEnergy(earthModel)
     }
 
     class Arrow {
@@ -104,13 +108,56 @@ classDiagram
         placeAt(origin, up, source, seconds, poleLongitudeDeg)
         toCartesian(local)
         toLocal(vector)
-        fromSpherical(v)$
-        toSpherical(local, v)$
     }
 
-    class PositionHandle {
+    class ControlledQuantity {
+        coordinates
+        change(changes)
+        assign(changes)
+    }
+
+    class ControlledPoint {
+        latitudeDeg
+        longitudeDeg
+        altitude
+        surfacePointECEF
+        atPole
+        validated(coordinates)
+    }
+
+    class ControlledVector {
+        magnitude
+        azimuthDeg
+        elevationDeg
+        components
+        validated(coordinates)
+        setComponents(local)
+    }
+
+    class ControlHandle {
+        target
+        modes
+        size
         mode
+        hasExtent
+        dragging
+        isModeAllowed(mode)
         setMode(mode)
+        beginDrag()
+        drag(offset)
+        variation(offset)
+        endDrag()
+    }
+
+    class CartesianHandle {
+        isModeAllowed(mode)
+    }
+
+    class SphericalHandle {
+        scale
+        length
+        hasExtent
+        variation(offset)
     }
 
     class Trajectory {
@@ -134,7 +181,11 @@ classDiagram
     SceneNode <|-- Particle
     SceneNode <|-- Arrow
     SceneNode <|-- EnuFrame
-    EnuFrame <|-- PositionHandle
+    EnuFrame <|-- ControlHandle
+    ControlHandle <|-- CartesianHandle
+    ControlHandle <|-- SphericalHandle
+    ControlledQuantity <|-- ControlledPoint
+    ControlledQuantity <|-- ControlledVector
     SceneNode <|-- Trajectory
     SceneNode <|-- Camera
 
@@ -150,7 +201,11 @@ classDiagram
     Particle --> RotationAxis : velocità di trascinamento
     Particle *-- "3" Arrow : velocità e Coriolis
     Particle *-- "2" EnuFrame : terne locali
-    Particle *-- "1" PositionHandle : maniglia di posizione
+    Particle *-- "1" ControlledPoint : posizione iniziale
+    Particle *-- "1" CartesianHandle : maniglia della posizione
+    Particle *-- "2" ControlledVector : velocità iniziali
+    Particle *-- "2" SphericalHandle : maniglie della velocità
+    ControlHandle --> "1" ControlledQuantity : grandezza controllata
     Particle *-- "2" Trajectory
     Arrow --> Particle : grandezza e origine
 
@@ -173,11 +228,13 @@ flowchart TB
     world --> frameAbs["Terna locale assoluta (EnuFrame)"]
     world --> trajAbs["Traiettoria assoluta (Trajectory)"]
     world --> arrowAbs["Freccia della velocità assoluta (Arrow)"]
+    world --> handleAbs["Maniglia della velocità assoluta (SphericalHandle)"]
     world --> camEci["Telecamera ECI (Camera)"]
     earth --> frameRel["Terna locale relativa (EnuFrame)"]
     earth --> trajRel["Traiettoria relativa (Trajectory)"]
     earth --> arrowRel["Freccia della velocità relativa (Arrow)"]
     earth --> arrowCor["Freccia dell'accelerazione di Coriolis (Arrow)"]
-    earth --> handle["Maniglia di posizione (PositionHandle)"]
+    earth --> handle["Maniglia della posizione iniziale (CartesianHandle)"]
+    earth --> handleRel["Maniglia della velocità relativa (SphericalHandle)"]
     earth --> camEcef["Telecamera ECEF (Camera)"]
 ```

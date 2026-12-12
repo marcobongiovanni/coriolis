@@ -1,6 +1,6 @@
 // ============================================================
 // palette.js — Colori della scena e della legenda (nomi CSS),
-// condivisi da SceneView, PositionHandleView e PanelView.
+// condivisi da SceneView, HandleView e PanelView.
 // ============================================================
 
 import * as Cesium from "cesium";

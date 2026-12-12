@@ -226,9 +226,9 @@ export function build() {
     return OUTPUT;
 }
 
-// Testo da incollare in Sandcastle: senza il riferimento alla mappa
-// sorgente, che lì non esiste.
-function sandcastleText(file) {
+// Testo da pubblicare (Sandcastle, GitHub Pages): senza il riferimento
+// alla mappa sorgente, che esiste solo in locale.
+export function sandcastleText(file) {
     return fs.readFileSync(file, "utf8").replace(MAP_COMMENT + "\n", "");
 }
 

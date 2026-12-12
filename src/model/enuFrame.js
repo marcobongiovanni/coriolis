@@ -13,18 +13,12 @@
 //     Terra.
 //
 // toCartesian/toLocal convertono un vettore tra componenti nella terna
-// e coordinate cartesiane del sistema del padre; i metodi statici
-// convertono una velocità tra componenti nella terna e
-// modulo/azimuth/elevazione.
+// e coordinate cartesiane del sistema del padre.
 // ============================================================
 
 import * as Cesium from "cesium";
-import {
-    KMH_PER_MS,
-    directionEnu,
-    enuRotation,
-    normalizeDegrees
-} from "../geometry/referenceFrames.js";
+import { enuRotation } from "../geometry/referenceFrames.js";
+import { matrixAxes } from "../geometry/vectors.js";
 import { SceneNode } from "./sceneNode.js";
 
 export class EnuFrame extends SceneNode {
@@ -37,8 +31,7 @@ export class EnuFrame extends SceneNode {
     // del padre). Ai poli Est è quello del meridiano di longitudine
     // "poleLongitudeDeg" (vedi enuRotation).
     placeAt(origin, up, source, seconds = 0, poleLongitudeDeg = 0) {
-        const enu = enuRotation(up, undefined, poleLongitudeDeg);
-        const axes = [0, 1, 2].map((i) => Cesium.Matrix3.getColumn(enu, i, new Cesium.Cartesian3()));
+        const axes = matrixAxes(enuRotation(up, poleLongitudeDeg));
         if (source) {
             this.setPoseFrom(source, origin, axes, seconds);
         } else {
@@ -57,35 +50,5 @@ export class EnuFrame extends SceneNode {
     toLocal(vector, result = new Cesium.Cartesian3()) {
         const transpose = Cesium.Matrix3.transpose(this.orientation, this.#scratchTranspose);
         return Cesium.Matrix3.multiplyByVector(transpose, vector, result);
-    }
-
-    // --------------------------------------------------
-    // CONVERSIONI DELLA VELOCITÀ
-    // --------------------------------------------------
-
-    // { speedKmh, azimuthDeg, elevationDeg } -> componenti E, N, U [m/s].
-    static fromSpherical(v) {
-        const direction = directionEnu(v.azimuthDeg, v.elevationDeg);
-        return Cesium.Cartesian3.multiplyByScalar(direction, v.speedKmh / KMH_PER_MS, direction);
-    }
-
-    // Componenti E, N, U [m/s] -> modulo/azimuth/elevazione, scritti in
-    // "v". Se la direzione è indefinita (modulo nullo o velocità
-    // verticale) si conservano gli angoli precedenti.
-    static toSpherical(local, v) {
-        const speed = Cesium.Cartesian3.magnitude(local);
-        const horizontal = Math.hypot(local.x, local.y);
-
-        v.speedKmh = speed * KMH_PER_MS;
-
-        if (speed < 1e-9) {
-            return;
-        }
-        v.elevationDeg = Cesium.Math.toDegrees(Math.asin(
-            Cesium.Math.clamp(local.z / speed, -1, 1)
-        ));
-        if (horizontal > 1e-9) {
-            v.azimuthDeg = normalizeDegrees(Cesium.Math.toDegrees(Math.atan2(local.x, local.y)));
-        }
     }
 }

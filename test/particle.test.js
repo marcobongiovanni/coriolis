@@ -24,56 +24,56 @@ describe("condizioni iniziali", function () {
         expect(particle.startPosition.longitudeDeg).toBe(7.1);
         expect(particle.startPosition.altitude).toBe(0);
         expect(particle.velocityMaster).toBe("ecef");
-        expect(particle.velocity.ecef.speedKmh).toBe(0);
+        expect(particle.velocity.ecef.magnitude).toBe(0);
     });
 
     it("la latitudine è limitata a ±90° e la longitudine avvolta in [0°, 360°)", function () {
         const particle = new Particle(new RotationAxis());
-        particle.setStartPosition({ latitudeDeg: 10, longitudeDeg: -10 });
+        particle.startPosition.change({ latitudeDeg: 10, longitudeDeg: -10 });
         expect(particle.startPosition.longitudeDeg).toBe(350);
-        particle.setStartPosition({ latitudeDeg: 120 });
+        particle.startPosition.change({ latitudeDeg: 120 });
         expect(particle.startPosition.latitudeDeg).toBe(90);
-        particle.setStartPosition({ latitudeDeg: -95 });
+        particle.startPosition.change({ latitudeDeg: -95 });
         expect(particle.startPosition.latitudeDeg).toBe(-90);
-        particle.setStartPosition({ latitudeDeg: 0, longitudeDeg: 370 });
+        particle.startPosition.change({ latitudeDeg: 0, longitudeDeg: 370 });
         expect(particle.startPosition.longitudeDeg).toBeCloseTo(10, 12);
     });
 
     it("ai poli la longitudine non cambia", function () {
         const particle = new Particle(new RotationAxis());
-        particle.setStartPosition({ latitudeDeg: 90, longitudeDeg: 30 });
-        expect(particle.atPole).toBe(true);
+        particle.startPosition.change({ latitudeDeg: 90, longitudeDeg: 30 });
+        expect(particle.startPosition.atPole).toBe(true);
         expect(particle.startPosition.longitudeDeg).toBe(7.1);
-        particle.setStartPosition({ longitudeDeg: 50 });
+        particle.startPosition.change({ longitudeDeg: 50 });
         expect(particle.startPosition.longitudeDeg).toBe(7.1);
-        particle.setStartPosition({ latitudeDeg: 89, longitudeDeg: 50 });
-        expect(particle.atPole).toBe(false);
+        particle.startPosition.change({ latitudeDeg: 89, longitudeDeg: 50 });
+        expect(particle.startPosition.atPole).toBe(false);
         expect(particle.startPosition.longitudeDeg).toBe(50);
     });
 
     it("il punto sulla superficie segue latitudine e longitudine", function () {
         const particle = new Particle(new RotationAxis());
-        particle.setStartPosition({ latitudeDeg: 30, longitudeDeg: 100 });
+        particle.startPosition.change({ latitudeDeg: 30, longitudeDeg: 100 });
         const expected = Cesium.Cartesian3.fromDegrees(100, 30, 0);
         expect(Cesium.Cartesian3.distance(particle.startPosition.surfacePointECEF, expected)).toBeLessThan(1e-6);
     });
 
     it("la quota non è negativa", function () {
         const particle = new Particle(new RotationAxis());
-        particle.setStartPosition({ altitude: -5000 });
+        particle.startPosition.change({ altitude: -5000 });
         expect(particle.startPosition.altitude).toBe(0);
     });
 
     it("velocità: modulo non negativo, azimuth avvolto, elevazione limitata", function () {
         const particle = new Particle(new RotationAxis());
-        particle.setVelocity("eci",{ speedKmh: -10, azimuthDeg: -1, elevationDeg: 120 });
-        expect(particle.velocity.eci).toEqual({ speedKmh: 0, azimuthDeg: 359, elevationDeg: 90 });
+        particle.velocity.eci.change({ magnitude: -10, azimuthDeg: -1, elevationDeg: 120 });
+        expect(particle.velocity.eci.coordinates).toEqual({ magnitude: 0, azimuthDeg: 359, elevationDeg: 90 });
         expect(particle.velocityMaster).toBe("eci");
     });
 
     it("il raggio è solo quello della sfera disegnata: il baricentro sta sulla superficie", function () {
         const particle = new Particle(new RotationAxis(), 1000);
-        particle.setStartPosition({ altitude: 0 });
+        particle.startPosition.change({ altitude: 0 });
         particle.reset(SPHERICAL_EARTH);
         expect(Cesium.Cartesian3.magnitude(particle.initial.position)).toBeCloseTo(EARTH_RADIUS, 6);
         expect(Cesium.Cartesian3.magnitude(particle.initial.sphereCenter)).toBeCloseTo(EARTH_RADIUS + 1000, 6);
@@ -128,40 +128,40 @@ describe("velocità iniziale relativa (ECEF) e assoluta (ECI)", function () {
         const particle = createParticle();
         const r = particle.initial.position;
         const absolute = particle.velocity.eci;
-        expect(absolute.speedKmh).toBeCloseTo(OMEGA * Math.hypot(r.x, r.y) * 3.6, 6);
+        expect(absolute.magnitude).toBeCloseTo(OMEGA * Math.hypot(r.x, r.y) * 3.6, 6);
         expect(absolute.azimuthDeg).toBeCloseTo(90, 9);
         expect(absolute.elevationDeg).toBeCloseTo(0, 9);
         expectCoherent(particle);
     });
 
     it("assoluta nulla: la relativa ha lo stesso modulo verso Ovest", function () {
-        const particle = createParticle({ eci: { speedKmh: 0 } });
+        const particle = createParticle({ eci: { magnitude: 0 } });
         expect(Cesium.Cartesian3.magnitude(particle.initial.velocity.eci)).toBe(0);
         expect(particle.velocity.ecef.azimuthDeg).toBeCloseTo(270, 9);
         expectCoherent(particle);
     });
 
     it.each([
-        { speedKmh: 1000, azimuthDeg: 45, elevationDeg: 30 },
-        { speedKmh: 20000, azimuthDeg: 180, elevationDeg: -10 },
-        { speedKmh: 5, azimuthDeg: 300, elevationDeg: 80 }
+        { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 },
+        { magnitude: 20000, azimuthDeg: 180, elevationDeg: -10 },
+        { magnitude: 5, azimuthDeg: 300, elevationDeg: 80 }
     ])("v_ECI = v_ECEF + ω × r (relativa %o)", function (relative) {
         const particle = createParticle({ ecef: relative });
         expect(Cesium.Cartesian3.magnitude(particle.initial.velocity.ecef) * 3.6)
-            .toBeCloseTo(relative.speedKmh, 6);
+            .toBeCloseTo(relative.magnitude, 6);
         expectCoherent(particle);
     });
 
     it("partendo dall'assoluta calcolata si ritrova la relativa impostata", function () {
-        const first = createParticle({ ecef: {speedKmh: 1000, azimuthDeg: 45, elevationDeg: 30 } });
-        const second = createParticle({ eci: { ...first.velocity.eci } });
-        expect(second.velocity.ecef.speedKmh).toBeCloseTo(1000, 6);
+        const first = createParticle({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
+        const second = createParticle({ eci: first.velocity.eci.coordinates });
+        expect(second.velocity.ecef.magnitude).toBeCloseTo(1000, 6);
         expect(second.velocity.ecef.azimuthDeg).toBeCloseTo(45, 6);
         expect(second.velocity.ecef.elevationDeg).toBeCloseTo(30, 6);
     });
 
     it("la velocità relativa dello stato iniziale coincide con quella impostata", function () {
-        const particle = createParticle({ ecef: {speedKmh: 1000, azimuthDeg: 45, elevationDeg: 30 } });
+        const particle = createParticle({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
         const rel = particle.velocityArrows.ecef.value(0);
         expect(Cesium.Cartesian3.distance(rel, particle.initial.velocity.ecef)).toBeLessThan(1e-9);
     });
@@ -169,7 +169,7 @@ describe("velocità iniziale relativa (ECEF) e assoluta (ECI)", function () {
 
 describe("frecce della velocità", function () {
     it("assoluto = v, relativo = v - ω × r, e seguono lo stato corrente", function () {
-        const particle = createParticle({ ecef: {speedKmh: 1000, azimuthDeg: 45, elevationDeg: 30 } });
+        const particle = createParticle({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
         particle.state.velocity.z += 50;
         const { position, velocity } = particle.state;
         const expectedRelative = Cesium.Cartesian3.subtract(velocity, dragVelocity(position), new Cesium.Cartesian3());
@@ -178,7 +178,7 @@ describe("frecce della velocità", function () {
     });
 
     it("in ECEF: applicate nel centro della sfera e ruotate con la Terra", function () {
-        const { particle, earth } = createSimulation({ ecef: { speedKmh: 1000, azimuthDeg: 45, elevationDeg: 30 } });
+        const { particle, earth } = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
         const t = 1800;
         const { position: origin, vector } = particle.velocityArrows.eci.expressedIn(earth, t);
         expect(Cesium.Cartesian3.distance(origin, eciToEcef(particle.state.sphereCenter, OMEGA * t))).toBeLessThan(1e-6);
@@ -186,11 +186,17 @@ describe("frecce della velocità", function () {
     });
 });
 
-describe("terne e maniglia nella posizione di partenza", function () {
+// Nodi posti nella posizione iniziale: terne e maniglie.
+function startNodes(particle) {
+    const { startFrames, positionHandle, velocityHandles } = particle;
+    return [...Object.values(startFrames), positionHandle, ...Object.values(velocityHandles)];
+}
+
+describe("terne e maniglie nella posizione iniziale", function () {
     it("hanno origine nel centro iniziale della sfera e assi Est, Nord, Su", function () {
         const { particle, earth } = createSimulation({ latitude: 30, longitude: 100 });
         const enu = enuRotation(particle.initial.normal);
-        [...Object.values(particle.startFrames), particle.positionHandle].forEach((frame) => {
+        startNodes(particle).forEach((frame) => {
             const { position: origin, axes } = frame.poseIn(earth, 0);
             expect(Cesium.Cartesian3.distance(origin, particle.initial.sphereCenter)).toBeLessThan(1e-6);
             axes.forEach((axis, i) => {
@@ -200,11 +206,11 @@ describe("terne e maniglia nella posizione di partenza", function () {
         });
     });
 
-    it("ai poli Est è quello del meridiano della longitudine di partenza", function () {
+    it("ai poli Est è quello del meridiano della longitudine iniziale", function () {
         const { particle, earth } = createSimulation({ latitude: 89, longitude: 90 });
-        particle.setStartPosition({ latitudeDeg: 90 });
+        particle.startPosition.change({ latitudeDeg: 90 });
         particle.reset(earth.model);
-        [...Object.values(particle.startFrames), particle.positionHandle].forEach((frame) => {
+        startNodes(particle).forEach((frame) => {
             const [east, north] = frame.poseIn(earth, 0).axes;
             expect(Cesium.Cartesian3.distance(east, new Cesium.Cartesian3(-1, 0, 0))).toBeLessThan(1e-12);
             expect(Cesium.Cartesian3.distance(north, new Cesium.Cartesian3(0, -1, 0))).toBeLessThan(1e-12);
@@ -234,9 +240,9 @@ describe("terne e maniglia nella posizione di partenza", function () {
         expect(Cesium.Cartesian3.distance(eci.position, rotated)).toBeLessThan(1e-6);
     });
 
-    it("seguono la posizione di partenza al reset", function () {
+    it("seguono la posizione iniziale al reset", function () {
         const { particle, earth } = createSimulation();
-        particle.setStartPosition({ latitudeDeg: -20, longitudeDeg: 200 });
+        particle.startPosition.change({ latitudeDeg: -20, longitudeDeg: 200 });
         particle.reset(SPHERICAL_EARTH);
         const { position: origin } = particle.startFrames.ecef.poseIn(earth, 0);
         expect(Cesium.Cartesian3.distance(origin, particle.initial.sphereCenter)).toBeLessThan(1e-6);

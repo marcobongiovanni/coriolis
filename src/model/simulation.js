@@ -12,12 +12,13 @@
 //     -> Terra (coordinate ECEF, contiene il modello di Terra attivo)
 //          -> terna locale relativa, traiettoria relativa,
 //             freccia della velocità relativa,
-//             freccia dell'accelerazione di Coriolis, maniglia di
-//             posizione, Telecamera ECEF
+//             freccia dell'accelerazione di Coriolis, maniglia della
+//             posizione, maniglia della velocità relativa, Telecamera ECEF
 //     -> asse di rotazione
 //     -> particella
 //     -> terna locale assoluta, traiettoria assoluta,
-//        freccia della velocità assoluta, Telecamera ECI
+//        freccia della velocità assoluta, maniglia della velocità
+//        assoluta, Telecamera ECI
 // Le telecamere non partecipano alla dinamica.
 //
 // Non dipende dal livello di presentazione (né Viewer, né DOM, né
@@ -85,13 +86,15 @@ export class Simulation {
         world.addChild(particle.startFrames.eci);    // Terna locale assoluta
         world.addChild(particle.trajectories.eci);   // Traiettoria assoluta
         world.addChild(particle.velocityArrows.eci); // Freccia della velocità assoluta
+        world.addChild(particle.velocityHandles.eci); // Maniglia della velocità assoluta
         world.addChild(cameras.eci);
 
         earth.addChild(particle.startFrames.ecef);    // Terna locale relativa
         earth.addChild(particle.trajectories.ecef);   // Traiettoria relativa
         earth.addChild(particle.velocityArrows.ecef); // Freccia della velocità relativa
         earth.addChild(particle.coriolisArrow);       // Freccia dell'accelerazione di Coriolis
-        earth.addChild(particle.positionHandle);      // Maniglia di posizione
+        earth.addChild(particle.positionHandle);      // Maniglia della posizione
+        earth.addChild(particle.velocityHandles.ecef); // Maniglia della velocità relativa
         earth.addChild(cameras.ecef);
     }
 

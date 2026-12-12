@@ -22,6 +22,7 @@
 // ============================================================
 
 import * as Cesium from "cesium";
+import { matrixAxes } from "../geometry/vectors.js";
 
 const UNIT_AXES = [Cesium.Cartesian3.UNIT_X, Cesium.Cartesian3.UNIT_Y, Cesium.Cartesian3.UNIT_Z];
 
@@ -63,7 +64,7 @@ export class SceneNode {
 
     // Assi X, Y, Z del nodo nel sistema del padre (copie).
     get axes() {
-        return [0, 1, 2].map((i) => Cesium.Matrix3.getColumn(this.orientation, i, new Cesium.Cartesian3()));
+        return matrixAxes(this.orientation);
     }
 
     // Imposta la posa: origine "position" e assi "axes" ([X, Y, Z],

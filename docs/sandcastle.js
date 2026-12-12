@@ -45,18 +45,6 @@ function relativeVelocity(omega, position, velocity, result = new Cesium.Cartesi
     return Cesium.Cartesian3.subtract(velocity, drag, result);
 }
 
-const scratchAlongNormal = new Cesium.Cartesian3();
-
-// Componente di "vector" perpendicolare al versore "normal", cioè la
-// sua proiezione sul piano tangente: vector - (vector · normal) normal.
-// "result" può coincidere con "vector".
-function tangentialComponent(vector, normal, result = new Cesium.Cartesian3()) {
-    const along = Cesium.Cartesian3.dot(vector, normal);
-    return Cesium.Cartesian3.subtract(
-        vector, Cesium.Cartesian3.multiplyByScalar(normal, along, scratchAlongNormal), result
-    );
-}
-
 // Accelerazione di Coriolis -2 ω × v_rel di un punto con velocità
 // "relativeVelocity" rispetto al sistema rotante. "result" può
 // coincidere con "relativeVelocity".
@@ -71,84 +59,6 @@ function normalizeDegrees(deg) {
     const r = deg % 360;
     const wrapped = r < 0 ? r + 360 : r;
     return wrapped >= 360 ? 0 : wrapped + 0; // "+ 0" trasforma -0 in 0
-}
-
-const scratchOffset = new Cesium.Cartesian3();
-
-// Parametro s del punto lineOrigin + s · lineDirection della retta più
-// vicino alla retta rayOrigin + t · rayDirection (direzioni: versori).
-// undefined se le rette sono quasi parallele.
-function closestLineParameter(rayOrigin, rayDirection, lineOrigin, lineDirection) {
-    const C3 = Cesium.Cartesian3;
-    const offset = C3.subtract(rayOrigin, lineOrigin, scratchOffset);
-    const cosine = C3.dot(rayDirection, lineDirection);
-    const denominator = 1 - cosine * cosine;
-    if (denominator < 1e-9) {
-        return undefined;
-    }
-    return (C3.dot(lineDirection, offset) - cosine * C3.dot(rayDirection, offset)) / denominator;
-}
-
-// Ricerca del punto di un cerchio più vicino a una retta: passo della
-// discesa, numero massimo di passi (un giro) e iterazioni di
-// raffinamento.
-const CIRCLE_SEARCH_STEP = Cesium.Math.toRadians(0.5);
-const CIRCLE_SEARCH_MAX_STEPS = 720;
-const CIRCLE_REFINE_ITERATIONS = 40;
-
-const scratchCirclePoint = new Cesium.Cartesian3();
-
-// Angolo θ [rad] del punto center + radius · (u cos θ + v sin θ) del
-// cerchio "circle" ({ center, u, v, radius }, con u e v versori
-// ortogonali) più vicino alla retta rayOrigin + t · rayDirection
-// (direzione: versore).
-//
-// Non esiste una formula chiusa: partendo da "startAngle" si scende
-// lungo il cerchio, a passi di CIRCLE_SEARCH_STEP, finché la distanza
-// diminuisce, poi si raffina il minimo per trisezione. Il risultato è il
-// minimo più vicino a "startAngle" e non è ricondotto a un intervallo:
-// usando come partenza l'angolo precedente, l'angolo varia con
-// continuità (anche oltre un giro) e non salta sul tratto opposto del
-// cerchio.
-function closestCircleAngle(rayOrigin, rayDirection, circle, startAngle = 0) {
-    const C3 = Cesium.Cartesian3;
-    // Quadrato della distanza dalla retta del punto del cerchio di angolo θ.
-    const distanceSquared = (theta) => {
-        const point = scratchCirclePoint;
-        C3.multiplyByScalar(circle.u, circle.radius * Math.cos(theta), point);
-        C3.add(point, C3.multiplyByScalar(circle.v, circle.radius * Math.sin(theta), scratchOffset), point);
-        C3.add(point, circle.center, point);
-        const offset = C3.subtract(point, rayOrigin, point);
-        const along = C3.dot(offset, rayDirection);
-        return C3.magnitudeSquared(offset) - along * along;
-    };
-
-    // Discesa a passi nella direzione in cui la distanza diminuisce.
-    let theta = startAngle;
-    let value = distanceSquared(theta);
-    const direction = distanceSquared(theta + CIRCLE_SEARCH_STEP) < value ? 1 : -1;
-    for (let i = 0; i < CIRCLE_SEARCH_MAX_STEPS; i++) {
-        const next = distanceSquared(theta + direction * CIRCLE_SEARCH_STEP);
-        if (next >= value) {
-            break;
-        }
-        theta += direction * CIRCLE_SEARCH_STEP;
-        value = next;
-    }
-
-    // Il minimo è entro un passo da theta: trisezione dell'intervallo.
-    let low = theta - CIRCLE_SEARCH_STEP;
-    let high = theta + CIRCLE_SEARCH_STEP;
-    for (let i = 0; i < CIRCLE_REFINE_ITERATIONS; i++) {
-        const a = low + (high - low) / 3;
-        const b = high - (high - low) / 3;
-        if (distanceSquared(a) < distanceSquared(b)) {
-            high = b;
-        } else {
-            low = a;
-        }
-    }
-    return (low + high) / 2;
 }
 
 // --------------------------------------------------
@@ -167,7 +77,7 @@ const scratchNorth = new Cesium.Cartesian3();
 // meridiano di longitudine "poleLongitudeDeg" [°], cioè il limite di
 // Est avvicinandosi al polo lungo quel meridiano. Con longitudine 0° è
 // la convenzione di Cesium, Est = +Y.
-function enuRotation(up, result, poleLongitudeDeg = 0) {
+function enuRotation(up, poleLongitudeDeg = 0) {
     const C3 = Cesium.Cartesian3;
     const east = C3.cross(EARTH_ROTATION_AXIS, up, scratchEast);
     if (C3.magnitudeSquared(east) === 0) {
@@ -177,7 +87,7 @@ function enuRotation(up, result, poleLongitudeDeg = 0) {
     C3.normalize(east, east);
     const north = C3.cross(up, east, scratchNorth);
 
-    result = result || new Cesium.Matrix3();
+    const result = new Cesium.Matrix3();
     Cesium.Matrix3.setColumn(result, 0, east, result);
     Cesium.Matrix3.setColumn(result, 1, north, result);
     return Cesium.Matrix3.setColumn(result, 2, up, result);
@@ -195,6 +105,37 @@ function directionEnu(azimuthDeg, elevationDeg) {
     );
 }
 
+// ---------------------------------------------------- src/geometry/vectors.js
+// ============================================================
+// vectors.js — Operazioni sui vettori comuni a modello e vista, non
+// fornite da Cesium. Solo funzioni pure, senza stato.
+// ============================================================
+
+
+// Punto a distanza "distance" (con segno) da "origin" lungo il versore
+// "direction". "result" può coincidere con "direction", non con "origin".
+function pointAlong(origin, direction, distance, result = new Cesium.Cartesian3()) {
+    Cesium.Cartesian3.multiplyByScalar(direction, distance, result);
+    return Cesium.Cartesian3.add(origin, result, result);
+}
+
+const scratchAlongNormal = new Cesium.Cartesian3();
+
+// Componente di "vector" perpendicolare al versore "normal", cioè la
+// sua proiezione sul piano tangente: vector - (vector · normal) normal.
+// "result" può coincidere con "vector".
+function tangentialComponent(vector, normal, result = new Cesium.Cartesian3()) {
+    const along = Cesium.Cartesian3.dot(vector, normal);
+    return Cesium.Cartesian3.subtract(
+        vector, Cesium.Cartesian3.multiplyByScalar(normal, along, scratchAlongNormal), result
+    );
+}
+
+// Colonne della matrice di rotazione "matrix": assi X, Y, Z (copie).
+function matrixAxes(matrix) {
+    return [0, 1, 2].map((i) => Cesium.Matrix3.getColumn(matrix, i, new Cesium.Cartesian3()));
+}
+
 // ---------------------------------------------------- src/model/cameraFraming.js
 // ============================================================
 // cameraFraming.js — Inquadratura iniziale: particella vista da
@@ -204,7 +145,7 @@ function directionEnu(azimuthDeg, elevationDeg) {
 // del semiangolo del campo visivo lungo la larghezza.
 //
 // La telecamera guarda il centro della sfera della particella da una
-// direzione fissa nella terna locale Est-Nord-Su della posizione di partenza
+// direzione fissa nella terna locale Est-Nord-Su della posizione iniziale
 // (EnuFrame della particella):
 //   - azimuth CAMERA_AZIMUTH_DEG, in senso orario dal Nord;
 //   - elevazione CAMERA_ELEVATION_DEG sopra l'orizzonte locale.
@@ -253,14 +194,11 @@ function earthWidthFraction(position, direction, up, tanHalfFovWidth) {
 // (bisezione: allontanandosi la Terra rimpicciolisce).
 function positionForEarthWidth(target, offset, direction, up, tanHalfFovWidth) {
     const candidate = new Cesium.Cartesian3();
-    // Posizione della telecamera a "distance" da target.
-    function cameraAt(distance, result) {
-        Cesium.Cartesian3.multiplyByScalar(offset, distance, result);
-        return Cesium.Cartesian3.add(target, result, result);
-    }
     // Vero se a "distance" la Terra occupa più della frazione voluta.
     function tooLarge(distance) {
-        const fraction = earthWidthFraction(cameraAt(distance, candidate), direction, up, tanHalfFovWidth);
+        const fraction = earthWidthFraction(
+            pointAlong(target, offset, distance, candidate), direction, up, tanHalfFovWidth
+        );
         return fraction > EARTH_WIDTH_FRACTION;
     }
 
@@ -277,7 +215,7 @@ function positionForEarthWidth(target, offset, direction, up, tanHalfFovWidth) {
             far = mid;
         }
     }
-    return cameraAt(far, new Cesium.Cartesian3());
+    return pointAlong(target, offset, far);
 }
 
 // Posa { position, direction, up } che inquadra l'origine della terna
@@ -295,11 +233,7 @@ function startPositionFraming(frame, tanHalfFovWidth) {
     const direction = C3.negate(offset, new C3());
 
     // Up: componente della normale ortogonale alla direzione di vista.
-    const up = C3.subtract(
-        normal,
-        C3.multiplyByScalar(direction, C3.dot(normal, direction), new C3()),
-        new C3()
-    );
+    const up = tangentialComponent(normal, direction);
     C3.normalize(up, up);
 
     return {
@@ -374,7 +308,7 @@ class SceneNode {
 
     // Assi X, Y, Z del nodo nel sistema del padre (copie).
     get axes() {
-        return [0, 1, 2].map((i) => Cesium.Matrix3.getColumn(this.orientation, i, new Cesium.Cartesian3()));
+        return matrixAxes(this.orientation);
     }
 
     // Imposta la posa: origine "position" e assi "axes" ([X, Y, Z],
@@ -550,6 +484,9 @@ class Camera extends SceneNode {
 //       undefined se non definita
 //   pointAboveSurface(surfacePoint, height, result)
 //       punto a "height" metri sopra "surfacePoint", lungo la normale
+//   ellipsoidPoint(position, result)     punto dell'ellissoide WGS84
+//       attraversato dalla normale locale di "position": ne dà la
+//       latitudine geodetica e la longitudine; undefined se non definito
 //
 // La Terra sceglie il modello e la simulazione non contiene "if" sul
 // tipo di Terra.
@@ -622,6 +559,14 @@ const SPHERICAL_EARTH = {
     pointAboveSurface(surfacePoint, height, result) {
         const up = Cesium.Cartesian3.normalize(surfacePoint, result);
         return Cesium.Cartesian3.multiplyByScalar(up, EARTH_RADIUS + height, result);
+    },
+
+    // Punto dell'ellissoide sulla verticale radiale di "position".
+    ellipsoidPoint(position, result) {
+        if (Cesium.Cartesian3.magnitudeSquared(position) === 0) {
+            return undefined;
+        }
+        return WGS84.scaleToGeocentricSurface(position, result);
     }
 };
 
@@ -671,8 +616,12 @@ const ELLIPSOIDAL_EARTH = {
     pointAboveSurface(surfacePoint, height, result) {
         const surface = WGS84.scaleToGeodeticSurface(surfacePoint, scratchSurfacePoint);
         const normal = WGS84.geodeticSurfaceNormal(surface, result);
-        Cesium.Cartesian3.multiplyByScalar(normal, height, result);
-        return Cesium.Cartesian3.add(surface, result, result);
+        return pointAlong(surface, normal, height, result);
+    },
+
+    // Punto dell'ellissoide sulla normale geodetica di "position".
+    ellipsoidPoint(position, result) {
+        return WGS84.scaleToGeodeticSurface(position, result);
     }
 };
 
@@ -774,9 +723,7 @@ class Arrow extends SceneNode {
 //     Terra.
 //
 // toCartesian/toLocal convertono un vettore tra componenti nella terna
-// e coordinate cartesiane del sistema del padre; i metodi statici
-// convertono una velocità tra componenti nella terna e
-// modulo/azimuth/elevazione.
+// e coordinate cartesiane del sistema del padre.
 // ============================================================
 
 
@@ -790,8 +737,7 @@ class EnuFrame extends SceneNode {
     // del padre). Ai poli Est è quello del meridiano di longitudine
     // "poleLongitudeDeg" (vedi enuRotation).
     placeAt(origin, up, source, seconds = 0, poleLongitudeDeg = 0) {
-        const enu = enuRotation(up, undefined, poleLongitudeDeg);
-        const axes = [0, 1, 2].map((i) => Cesium.Matrix3.getColumn(enu, i, new Cesium.Cartesian3()));
+        const axes = matrixAxes(enuRotation(up, poleLongitudeDeg));
         if (source) {
             this.setPoseFrom(source, origin, axes, seconds);
         } else {
@@ -811,70 +757,356 @@ class EnuFrame extends SceneNode {
         const transpose = Cesium.Matrix3.transpose(this.orientation, this.#scratchTranspose);
         return Cesium.Matrix3.multiplyByVector(transpose, vector, result);
     }
+}
 
-    // --------------------------------------------------
-    // CONVERSIONI DELLA VELOCITÀ
-    // --------------------------------------------------
+// ---------------------------------------------------- src/model/controlHandle.js
+// ============================================================
+// controlHandle.js — Parte comune alle maniglie che modificano una
+// grandezza controllata trascinandole nella scena: CartesianHandle e
+// SphericalHandle (vedi HANDLE_CONTROL.md).
+//
+// È la terna di riferimento della grandezza (EnuFrame), posizionata con
+// placeAt() da chi possiede la maniglia. Opera in una modalità alla
+// volta, una per coordinata della grandezza; senza modalità (null) non è
+// in uso.
+//
+// Le sottoclassi danno la coordinata modificata da ogni modalità e possono
+// ridefinire isModeAllowed, hasExtent e variation.
+// ============================================================
 
-    // { speedKmh, azimuthDeg, elevationDeg } -> componenti E, N, U [m/s].
-    static fromSpherical(v) {
-        const direction = directionEnu(v.azimuthDeg, v.elevationDeg);
-        return Cesium.Cartesian3.multiplyByScalar(direction, v.speedKmh / KMH_PER_MS, direction);
+
+class ControlHandle extends EnuFrame {
+    target; // Grandezza controllata (ControlledQuantity)
+    modes;  // Modalità, nell'ordine delle figure rossa, verde e blu
+    size;   // Dimensione della maniglia [m]
+
+    #coordinateNames; // { modalità: nome della coordinata di "target" }
+    #mode = null;
+    #dragStart; // Coordinate all'inizio del trascinamento
+
+    // "coordinateNames": coordinata modificata da ogni modalità, nell'ordine
+    // delle figure rossa, verde e blu.
+    constructor(target, coordinateNames, size) {
+        super();
+        this.target = target;
+        this.modes = Object.keys(coordinateNames);
+        this.size = size;
+        this.#coordinateNames = coordinateNames;
     }
 
-    // Componenti E, N, U [m/s] -> modulo/azimuth/elevazione, scritti in
-    // "v". Se la direzione è indefinita (modulo nullo o velocità
-    // verticale) si conservano gli angoli precedenti.
-    static toSpherical(local, v) {
-        const speed = Cesium.Cartesian3.magnitude(local);
-        const horizontal = Math.hypot(local.x, local.y);
+    // Modalità attiva (una di "modes") o null.
+    get mode() {
+        return this.#mode;
+    }
 
-        v.speedKmh = speed * KMH_PER_MS;
+    // Vero se la modalità "mode" si può attivare; null (nessuna
+    // modalità) sempre.
+    isModeAllowed(mode) {
+        return mode === null || this.modes.includes(mode);
+    }
 
-        if (speed < 1e-9) {
-            return;
+    // Imposta la modalità "mode" (ignorata se non ammessa). Un cambio di
+    // modalità conclude il trascinamento in corso.
+    setMode(mode) {
+        if (mode !== this.#mode && this.isModeAllowed(mode)) {
+            this.#mode = mode;
+            this.endDrag();
         }
-        v.elevationDeg = Cesium.Math.toDegrees(Math.asin(
-            Cesium.Math.clamp(local.z / speed, -1, 1)
-        ));
-        if (horizontal > 1e-9) {
-            v.azimuthDeg = normalizeDegrees(Cesium.Math.toDegrees(Math.atan2(local.x, local.y)));
+    }
+
+    // Vero se le figure della maniglia hanno estensione, cioè si possono
+    // disegnare.
+    get hasExtent() {
+        return true;
+    }
+
+    // --------------------------------------------------
+    // TRASCINAMENTO
+    // --------------------------------------------------
+
+    // Vero durante un trascinamento.
+    get dragging() {
+        return this.#dragStart !== undefined;
+    }
+
+    // Inizia il trascinamento nella modalità attiva: memorizza le
+    // coordinate a cui si sommano gli spostamenti (vedi drag).
+    beginDrag() {
+        this.#dragStart = this.#mode === null ? undefined : this.target.coordinates;
+    }
+
+    // Sposta la grandezza di "offset" dall'inizio del trascinamento nella
+    // modalità attiva: gradi sugli angoli, metri sulle lunghezze.
+    drag(offset) {
+        if (this.dragging) {
+            const name = this.#coordinateNames[this.#mode];
+            this.target.change({ [name]: this.#dragStart[name] + this.variation(offset) });
         }
+    }
+
+    // Variazione della coordinata della modalità attiva, nella sua unità,
+    // per uno spostamento "offset" (vedi drag).
+    variation(offset) {
+        return offset;
+    }
+
+    // Conclude il trascinamento.
+    endDrag() {
+        this.#dragStart = undefined;
     }
 }
 
-// ---------------------------------------------------- src/model/positionHandle.js
+// ---------------------------------------------------- src/model/cartesianHandle.js
 // ============================================================
-// positionHandle.js — Maniglia di posizione: permette di modificare
-// la posizione di partenza della particella trascinandola nella scena.
+// cartesianHandle.js — Maniglia cartesiana: modifica un punto
+// controllato trascinandola nella scena (vedi CARTESIAN_CONTROL.md).
 //
-// È una terna Est-Nord-Su (EnuFrame) con origine nel centro della
-// sfera a t = 0 e assi paralleli a quelli della terna locale relativa:
-// figlia della Terra (vedi Simulation), è posizionata da
-// Particle.reset() insieme alle terne locali.
-//
-// Opera in una modalità alla volta, una per componente della posizione
-// di partenza:
-//   "latitude"  trascinamento lungo l'asse Y (Nord);
-//   "longitude" trascinamento lungo l'asse X (Est);
+// È la terna di riferimento del punto: la sua origine è il punto stesso
+// o un punto solidale con esso. Modalità (vedi ControlHandle):
+//   "longitude" trascinamento lungo il parallelo, non ai poli;
+//   "latitude"  trascinamento lungo il meridiano;
 //   "altitude"  trascinamento lungo l'asse Z (Su).
-// Senza modalità (null) la maniglia non è in uso.
 // ============================================================
 
 
-// Modalità, nell'ordine degli assi X, Y, Z della terna.
-const POSITION_HANDLE_MODES = ["longitude", "latitude", "altitude"];
+// Coordinata di ogni modalità, nell'ordine delle figure rossa, verde e blu
+// (assi X, Y, Z).
+const CARTESIAN_HANDLE_COORDINATES = {
+    longitude: "longitudeDeg",
+    latitude: "latitudeDeg",
+    altitude: "altitude"
+};
 
-class PositionHandle extends EnuFrame {
-    // Modalità attiva (una di POSITION_HANDLE_MODES) o null.
-    mode = null;
+class CartesianHandle extends ControlHandle {
+    // "point": punto controllato (ControlledPoint);
+    // "size": dimensione della maniglia [m].
+    constructor(point, size) {
+        super(point, CARTESIAN_HANDLE_COORDINATES, size);
+    }
 
-    // Imposta la modalità "mode" (una di POSITION_HANDLE_MODES o null);
-    // un valore non valido è ignorato.
-    setMode(mode) {
-        if (mode === null || POSITION_HANDLE_MODES.includes(mode)) {
-            this.mode = mode;
+    // La longitudine non si modifica ai poli.
+    isModeAllowed(mode) {
+        return super.isModeAllowed(mode) && !(mode === "longitude" && this.target.atPole);
+    }
+}
+
+// ---------------------------------------------------- src/model/controlledQuantity.js
+// ============================================================
+// controlledQuantity.js — Parte comune alle grandezze modificate da un
+// controllo con maniglia: ControlledPoint e ControlledVector (vedi
+// HANDLE_CONTROL.md).
+//
+// Conserva le coordinate della grandezza, sempre valide. Le regole di
+// validità, comuni ai campi del pannello e alla maniglia, sono definite
+// da ogni sottoclasse:
+//   validated(coordinates)  coordinate valide ricavate da "coordinates"
+//                           (complete); le coordinate precedenti si
+//                           leggono ancora dalla grandezza.
+// ============================================================
+
+class ControlledQuantity {
+    #coordinates;
+    #onChange;
+
+    // "defaults": valore predefinito di ogni coordinata;
+    // "coordinates": coordinate iniziali, anche solo alcune;
+    // "onChange()": chiamata a ogni successiva modifica fatta con change().
+    constructor(defaults, coordinates, onChange = () => {}) {
+        this.#coordinates = defaults;
+        this.assign(coordinates);
+        this.#onChange = onChange;
+    }
+
+    // Copia delle coordinate.
+    get coordinates() {
+        return { ...this.#coordinates };
+    }
+
+    // Modifica dell'utente di una o più coordinate: "changes" contiene
+    // quelle da cambiare.
+    change(changes) {
+        this.assign(changes);
+        this.#onChange();
+    }
+
+    // Come change(), ma senza chiamare onChange(): per i valori ricalcolati
+    // dal modello.
+    assign(changes) {
+        this.#coordinates = this.validated({ ...this.#coordinates, ...changes });
+    }
+}
+
+// ---------------------------------------------------- src/model/controlledPoint.js
+// ============================================================
+// controlledPoint.js — Punto controllato da un controllo cartesiano
+// (vedi CARTESIAN_CONTROL.md).
+//
+// È un punto geografico dato da latitudine e longitudine geodetiche
+// WGS84 e quota sopra la superficie terrestre.
+// ============================================================
+
+
+// Vero se "latitudeDeg" è la latitudine di un polo.
+function isPoleLatitude(latitudeDeg) {
+    return Math.abs(latitudeDeg) === 90;
+}
+
+class ControlledPoint extends ControlledQuantity {
+    // "coordinates" e "onChange": vedi ControlledQuantity.
+    constructor(coordinates = {}, onChange) {
+        super({ latitudeDeg: 0, longitudeDeg: 0, altitude: 0 }, coordinates, onChange);
+    }
+
+    // Latitudine limitata a [-90°, +90°], longitudine ricondotta a
+    // [0°, 360°), quota non negativa. Ai poli la longitudine non cambia.
+    validated({ latitudeDeg, longitudeDeg, altitude }) {
+        const latitude = Cesium.Math.clamp(latitudeDeg, -90, 90);
+        return {
+            latitudeDeg: latitude,
+            longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
+            altitude: Math.max(0, altitude)
+        };
+    }
+
+    // Latitudine [°], in [-90°, +90°].
+    get latitudeDeg() {
+        return this.coordinates.latitudeDeg;
+    }
+
+    // Longitudine [°], in [0°, 360°).
+    get longitudeDeg() {
+        return this.coordinates.longitudeDeg;
+    }
+
+    // Quota [m], non negativa.
+    get altitude() {
+        return this.coordinates.altitude;
+    }
+
+    // Vero se il punto è a uno dei poli: lì la longitudine non si può
+    // modificare.
+    get atPole() {
+        return isPoleLatitude(this.latitudeDeg);
+    }
+
+    // Punto dell'ellissoide WGS84 con questa latitudine e longitudine, in
+    // ECEF (copia).
+    get surfacePointECEF() {
+        return Cesium.Cartesian3.fromDegrees(this.longitudeDeg, this.latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
+    }
+}
+
+// ---------------------------------------------------- src/model/controlledVector.js
+// ============================================================
+// controlledVector.js — Vettore controllato da un controllo sferico
+// (vedi SPHERICAL_CONTROL.md).
+//
+// È dato da modulo, azimuth ed elevazione in una terna Est-Nord-Su.
+// L'unità del modulo è scelta da chi lo crea.
+// ============================================================
+
+
+// Componenti più piccole di così non definiscono una direzione.
+const MIN_DIRECTION_COMPONENT = 1e-9;
+
+class ControlledVector extends ControlledQuantity {
+    // "coordinates" e "onChange": vedi ControlledQuantity.
+    constructor(coordinates = {}, onChange) {
+        super({ magnitude: 0, azimuthDeg: 0, elevationDeg: 0 }, coordinates, onChange);
+    }
+
+    // Modulo non negativo, azimuth ricondotto a [0°, 360°), elevazione
+    // limitata a [-90°, +90°].
+    validated({ magnitude, azimuthDeg, elevationDeg }) {
+        return {
+            magnitude: Math.max(0, magnitude),
+            azimuthDeg: normalizeDegrees(azimuthDeg),
+            elevationDeg: Cesium.Math.clamp(elevationDeg, -90, 90)
+        };
+    }
+
+    // Modulo, non negativo.
+    get magnitude() {
+        return this.coordinates.magnitude;
+    }
+
+    // Azimuth [°], in senso orario dal Nord, in [0°, 360°).
+    get azimuthDeg() {
+        return this.coordinates.azimuthDeg;
+    }
+
+    // Elevazione sopra l'orizzonte locale [°], in [-90°, +90°].
+    get elevationDeg() {
+        return this.coordinates.elevationDeg;
+    }
+
+    // Componenti Est, Nord, Su del vettore, nell'unità del modulo.
+    get components() {
+        const direction = directionEnu(this.azimuthDeg, this.elevationDeg);
+        return Cesium.Cartesian3.multiplyByScalar(direction, this.magnitude, direction);
+    }
+
+    // Ricalcola le coordinate dalle componenti Est, Nord, Su "local". Non
+    // è una modifica dell'utente: non chiama onChange(). Se la direzione
+    // è indefinita (vettore nullo o verticale) si conservano gli angoli
+    // precedenti.
+    setComponents(local) {
+        const magnitude = Cesium.Cartesian3.magnitude(local);
+        const changes = { magnitude: magnitude };
+        if (magnitude >= MIN_DIRECTION_COMPONENT) {
+            changes.elevationDeg = Cesium.Math.toDegrees(Cesium.Math.asinClamped(local.z / magnitude));
+            if (Math.hypot(local.x, local.y) > MIN_DIRECTION_COMPONENT) {
+                changes.azimuthDeg = Cesium.Math.toDegrees(Math.atan2(local.x, local.y));
+            }
         }
+        this.assign(changes);
+    }
+}
+
+// ---------------------------------------------------- src/model/sphericalHandle.js
+// ============================================================
+// sphericalHandle.js — Maniglia sferica: modifica un vettore
+// controllato trascinandola nella scena (vedi SPHERICAL_CONTROL.md).
+//
+// È la terna di riferimento del vettore, che è rappresentato a partire
+// dalla sua origine. Modalità (vedi ControlHandle):
+//   "magnitude" trascinamento lungo la retta del vettore;
+//   "azimuth"   trascinamento attorno all'asse Z (Su);
+//   "elevation" trascinamento nel piano verticale del vettore.
+// ============================================================
+
+
+// Coordinata di ogni modalità, nell'ordine delle figure rossa, verde e blu.
+const SPHERICAL_HANDLE_COORDINATES = {
+    magnitude: "magnitude",
+    azimuth: "azimuthDeg",
+    elevation: "elevationDeg"
+};
+
+class SphericalHandle extends ControlHandle {
+    scale; // Scala del vettore: metri nella scena per unità del modulo
+
+    // "vector": vettore controllato (ControlledVector);
+    // "size": dimensione della maniglia [m].
+    constructor(vector, size, scale) {
+        super(vector, SPHERICAL_HANDLE_COORDINATES, size);
+        this.scale = scale;
+    }
+
+    // Lunghezza con cui il vettore è rappresentato nella scena [m].
+    get length() {
+        return this.target.magnitude * this.scale;
+    }
+
+    // Con modulo nullo le figure si riducono all'origine.
+    get hasExtent() {
+        return this.length > 0;
+    }
+
+    // Per il modulo "offset" sono i metri percorsi dall'estremità del
+    // vettore, da riportare nell'unità del modulo.
+    variation(offset) {
+        return this.mode === "magnitude" ? offset / this.scale : offset;
     }
 }
 
@@ -944,20 +1176,21 @@ class Trajectory extends SceneNode {
 //
 // Contiene ciò che appartiene alla singola particella:
 //   - raggio della sfera disegnata;
-//   - condizioni iniziali (posizione di partenza, velocità) con le loro
-//     regole di validità;
+//   - condizioni iniziali (posizione iniziale, velocità) con le loro
+//     regole di validità (ControlledPoint, ControlledVector);
 //   - stato iniziale e stato corrente, in ECI;
 //   - grandezze derivate (quota, centro della sfera, energia);
 //   - frecce della velocità assoluta e relativa;
 //   - freccia della componente orizzontale dell'accelerazione di
 //     Coriolis;
-//   - terne locali assoluta e relativa nella posizione di partenza;
-//   - maniglia di posizione nella posizione di partenza;
+//   - terne locali assoluta e relativa nella posizione iniziale;
+//   - maniglie della posizione iniziale e della velocità iniziale;
 //   - traiettorie assoluta e relativa del centro della sfera.
-// Frecce, terne, maniglia e traiettorie sono nodi della scena che
+// Frecce, terne, maniglie e traiettorie sono nodi della scena che
 // Simulation appende a World (assoluti, chiave "eci") o alla Terra
-// (relativi, chiave "ecef", la freccia di Coriolis e la maniglia), non
-// alla particella: la particella li conserva come riferimenti.
+// (relativi, chiave "ecef", la freccia di Coriolis e la maniglia della
+// posizione), non alla particella: la particella li conserva come
+// riferimenti.
 //
 // Ciò che è comune a tutte le particelle (modello di Terra, tempo,
 // integrazione) è in Simulation. Il modello di Terra viene passato ai
@@ -970,7 +1203,12 @@ class Trajectory extends SceneNode {
 
 const DEFAULT_PARTICLE_RADIUS = 125000; // [m] raggio della sfera disegnata
 
-// Posizione di partenza predefinita; latitudine e longitudine sono
+// Scala con cui le velocità sono rappresentate nella scena (frecce e
+// maniglie): lunghezza pari allo spazio percorso in 600 s a velocità
+// costante (es. 1 km/s -> 600 km).
+const VELOCITY_METERS_PER_MS = 600; // [m per m/s]
+
+// Posizione iniziale predefinita; latitudine e longitudine sono
 // usate finché il browser non fornisce la posizione geografica del PC.
 const DEFAULT_START_POSITION = { latitudeDeg: 45.0, longitudeDeg: 7.1, altitude: 0 };
 
@@ -979,27 +1217,22 @@ class Particle extends SceneNode {
     // entra nella dinamica.
     radius;
 
-    // Posizione di partenza del baricentro (condizione iniziale):
-    // latitudine e longitudine geodetiche WGS84 e quota lungo la normale
-    // locale del modello di Terra. Impostata dal costruttore con
-    // setStartPosition().
-    startPosition = {
-        latitudeDeg: 0,                           // [-90°, +90°]
-        longitudeDeg: 0,                          // [0°, 360°)
-        altitude: 0,                              // [m], non negativa
-        surfacePointECEF: new Cesium.Cartesian3() // Derivato: punto WGS84 di quota 0
-    };
+    // Posizione iniziale del baricentro (condizione iniziale): punto
+    // controllato dal controllo cartesiano della sezione "Posizione iniziale".
+    startPosition = new ControlledPoint(DEFAULT_START_POSITION);
 
-    // Terne di velocità iniziale (nella terna Est-Nord-Su della
-    // posizione di partenza: modulo [km/h], azimuth [°] dal Nord,
-    // elevazione [°]):
+    // Velocità iniziali, con modulo in km/h, nella terna Est-Nord-Su
+    // della posizione iniziale: vettori controllati dai controlli
+    // della sezione "Velocità iniziale".
     //   "eci":  velocità assoluta, rispetto allo spazio inerziale;
     //   "ecef": velocità relativa, rispetto alla Terra.
-    // L'ultima terna modificata è quella "di riferimento"
-    // (velocityMaster): l'altra viene ricalcolata da questa.
+    // L'ultima modificata è quella "di riferimento" (velocityMaster):
+    // l'altra viene ricalcolata da questa.
     velocityMaster = "ecef";
 
-    velocity = bySystem(() => ({ speedKmh: 0, azimuthDeg: 0, elevationDeg: 0 }));
+    velocity = bySystem((system) => new ControlledVector({}, () => {
+        this.velocityMaster = system;
+    }));
 
     // Stato iniziale del baricentro e centro iniziale della sfera
     // (a t = 0 ECI ed ECEF coincidono).
@@ -1007,7 +1240,7 @@ class Particle extends SceneNode {
         position: new Cesium.Cartesian3(),
         velocity: bySystem(() => new Cesium.Cartesian3()), // Assoluta (eci) e relativa (ecef), in ECI
         sphereCenter: new Cesium.Cartesian3(),
-        normal: new Cesium.Cartesian3() // Normale locale nella posizione di partenza
+        normal: new Cesium.Cartesian3() // Normale locale nella posizione iniziale
     };
 
     // Stato corrente, in ECI.
@@ -1032,9 +1265,14 @@ class Particle extends SceneNode {
     // centro della sfera a t = 0.
     startFrames;
 
-    // Maniglia di posizione, con origine nel centro della sfera a t = 0
-    // e assi paralleli a quelli della terna locale relativa.
+    // Maniglia della posizione iniziale: stessa posa della terna locale
+    // relativa, dimensione pari al raggio della sfera.
     positionHandle;
+
+    // Maniglie della velocità iniziale assoluta (eci) e relativa (ecef):
+    // stessa posa della terna locale corrispondente, dimensione pari al
+    // raggio della sfera.
+    velocityHandles;
 
     // Traiettorie assoluta (eci) e relativa (ecef): posizioni del centro
     // della sfera dall'inizio della simulazione.
@@ -1061,48 +1299,11 @@ class Particle extends SceneNode {
             return tangentialComponent(coriolis, state.normal, coriolis);
         });
         this.startFrames = bySystem(() => new EnuFrame());
-        this.positionHandle = new PositionHandle();
+        this.positionHandle = new CartesianHandle(this.startPosition, radius);
+        this.velocityHandles = bySystem((system) => new SphericalHandle(
+            this.velocity[system], radius, VELOCITY_METERS_PER_MS / KMH_PER_MS
+        ));
         this.trajectories = bySystem(() => new Trajectory());
-        this.setStartPosition(DEFAULT_START_POSITION);
-    }
-
-    // --------------------------------------------------
-    // CONDIZIONI INIZIALI (con le loro regole di validità)
-    // --------------------------------------------------
-
-    // Modifica una o più componenti della posizione di partenza:
-    // "changes" può contenere latitudeDeg [°], longitudeDeg [°] e
-    // altitude [m]. Latitudine limitata a [-90°, +90°], longitudine
-    // ricondotta a [0°, 360°), quota non negativa; il punto WGS84 di
-    // quota 0 segue latitudine e longitudine. Ai poli la longitudine non
-    // cambia (vedi atPole).
-    setStartPosition(changes) {
-        const start = this.startPosition;
-        const longitudeDeg = start.longitudeDeg;
-        Object.assign(start, changes);
-        start.latitudeDeg = Cesium.Math.clamp(start.latitudeDeg, -90, 90);
-        start.longitudeDeg = this.atPole ? longitudeDeg : normalizeDegrees(start.longitudeDeg);
-        start.altitude = Math.max(0, start.altitude);
-        Cesium.Cartesian3.fromDegrees(
-            start.longitudeDeg, start.latitudeDeg, 0, Cesium.Ellipsoid.WGS84, start.surfacePointECEF
-        );
-    }
-
-    // Vero se la posizione di partenza è a uno dei poli (latitudine
-    // ±90°): lì la longitudine non si può modificare.
-    get atPole() {
-        return Math.abs(this.startPosition.latitudeDeg) === 90;
-    }
-
-    // Modifica una o più componenti della terna "frame", che diventa
-    // quella di riferimento. Modulo non negativo, azimuth in [0°, 360°),
-    // elevazione in [-90°, +90°].
-    setVelocity(frame, changes) {
-        const v = Object.assign(this.velocity[frame], changes);
-        v.speedKmh = Math.max(0, v.speedKmh);
-        v.azimuthDeg = normalizeDegrees(v.azimuthDeg);
-        v.elevationDeg = Cesium.Math.clamp(v.elevationDeg, -90, 90);
-        this.velocityMaster = frame;
     }
 
     // --------------------------------------------------
@@ -1115,7 +1316,7 @@ class Particle extends SceneNode {
         const C3 = Cesium.Cartesian3;
         const initial = this.initial;
 
-        // Baricentro nella posizione di partenza: alla sua quota, lungo
+        // Baricentro nella posizione iniziale: alla sua quota, lungo
         // la normale alla superficie del modello sotto latitudine e
         // longitudine (a t = 0 le coordinate ECEF coincidono con quelle
         // ECI della particella).
@@ -1125,11 +1326,15 @@ class Particle extends SceneNode {
         this.updateDerivedState(earthModel);
         C3.clone(this.state.sphereCenter, initial.sphereCenter);
 
-        // Terne e maniglia con origine nel centro della sfera e asse Su
+        // Terne e maniglie con origine nel centro della sfera e asse Su
         // lungo la normale locale del modello di Terra; ai poli Est è
-        // quello del meridiano della longitudine di partenza.
+        // quello del meridiano della longitudine iniziale.
         C3.clone(this.state.normal, initial.normal);
-        [...Object.values(this.startFrames), this.positionHandle].forEach((frame) => {
+        [
+            ...Object.values(this.startFrames),
+            this.positionHandle,
+            ...Object.values(this.velocityHandles)
+        ].forEach((frame) => {
             frame.placeAt(initial.sphereCenter, initial.normal, this, 0, start.longitudeDeg);
         });
         this.#computeInitialVelocity();
@@ -1167,8 +1372,7 @@ class Particle extends SceneNode {
             Cesium.Cartesian3.clone(state.position, state.sphereCenter);
             return;
         }
-        Cesium.Cartesian3.multiplyByScalar(normal, this.radius, state.sphereCenter);
-        Cesium.Cartesian3.add(state.position, state.sphereCenter, state.sphereCenter);
+        pointAlong(state.position, normal, this.radius, state.sphereCenter);
     }
 
     // Energia meccanica specifica nel sistema ECI [J/kg]: si conserva
@@ -1178,11 +1382,11 @@ class Particle extends SceneNode {
             earthModel.potential(this.state.position);
     }
 
-    // A t = 0 le due terne di velocità sono legate da
+    // A t = 0 le due velocità sono legate da
     // v_ECI = v_ECEF + ω × r, con ω × r velocità di trascinamento nel
-    // baricentro. La terna di riferimento (velocityMaster) determina
+    // baricentro. La velocità di riferimento (velocityMaster) determina
     // l'altra. Richiede le terne già posizionate (placeAt): i loro assi
-    // Est, Nord, Su sono quelli della posizione di partenza.
+    // Est, Nord, Su sono quelli della posizione iniziale.
     #computeInitialVelocity() {
         const C3 = Cesium.Cartesian3;
         const frame = this.startFrames.eci; // Sistema del padre della terna = ECI
@@ -1191,13 +1395,15 @@ class Particle extends SceneNode {
         const other = master === "eci" ? "ecef" : "eci";
         const drag = this.#rotationAxis.dragVelocity(this.initial.position);
 
-        frame.toCartesian(EnuFrame.fromSpherical(this.velocity[master]), velocity[master]);
+        frame.toCartesian(this.velocity[master].components, velocity[master]);
+        C3.divideByScalar(velocity[master], KMH_PER_MS, velocity[master]);
         if (master === "ecef") {
             C3.add(velocity.ecef, drag, velocity.eci);
         } else {
             C3.subtract(velocity.eci, drag, velocity.ecef);
         }
-        EnuFrame.toSpherical(frame.toLocal(velocity[other]), this.velocity[other]);
+        const otherLocal = frame.toLocal(velocity[other]);
+        this.velocity[other].setComponents(C3.multiplyByScalar(otherLocal, KMH_PER_MS, otherLocal));
     }
 }
 
@@ -1207,8 +1413,9 @@ class Particle extends SceneNode {
 //
 // Unica definizione della rotazione terrestre: la Terra ruota attorno
 // a questo asse (vedi Earth); velocità di trascinamento, velocità
-// relativa e accelerazione di Coriolis si calcolano da qui. La direzione è l'asse Z del nodo (posa identità: asse Z di
-// World, verso il Polo Nord).
+// relativa e accelerazione di Coriolis si calcolano da qui. La direzione
+// è l'asse Z del nodo (posa identità: asse Z di World, verso il Polo
+// Nord).
 // ============================================================
 
 
@@ -1268,12 +1475,13 @@ class RotationAxis extends SceneNode {
 //     -> Terra (coordinate ECEF, contiene il modello di Terra attivo)
 //          -> terna locale relativa, traiettoria relativa,
 //             freccia della velocità relativa,
-//             freccia dell'accelerazione di Coriolis, maniglia di
-//             posizione, Telecamera ECEF
+//             freccia dell'accelerazione di Coriolis, maniglia della
+//             posizione, maniglia della velocità relativa, Telecamera ECEF
 //     -> asse di rotazione
 //     -> particella
 //     -> terna locale assoluta, traiettoria assoluta,
-//        freccia della velocità assoluta, Telecamera ECI
+//        freccia della velocità assoluta, maniglia della velocità
+//        assoluta, Telecamera ECI
 // Le telecamere non partecipano alla dinamica.
 //
 // Non dipende dal livello di presentazione (né Viewer, né DOM, né
@@ -1334,13 +1542,15 @@ class Simulation {
         world.addChild(particle.startFrames.eci);    // Terna locale assoluta
         world.addChild(particle.trajectories.eci);   // Traiettoria assoluta
         world.addChild(particle.velocityArrows.eci); // Freccia della velocità assoluta
+        world.addChild(particle.velocityHandles.eci); // Maniglia della velocità assoluta
         world.addChild(cameras.eci);
 
         earth.addChild(particle.startFrames.ecef);    // Terna locale relativa
         earth.addChild(particle.trajectories.ecef);   // Traiettoria relativa
         earth.addChild(particle.velocityArrows.ecef); // Freccia della velocità relativa
         earth.addChild(particle.coriolisArrow);       // Freccia dell'accelerazione di Coriolis
-        earth.addChild(particle.positionHandle);      // Maniglia di posizione
+        earth.addChild(particle.positionHandle);      // Maniglia della posizione
+        earth.addChild(particle.velocityHandles.ecef); // Maniglia della velocità relativa
         earth.addChild(cameras.ecef);
     }
 
@@ -1628,7 +1838,7 @@ class CesiumSimulationClock extends SimulationClock {
 // ---------------------------------------------------- src/view/palette.js
 // ============================================================
 // palette.js — Colori della scena e della legenda (nomi CSS),
-// condivisi da SceneView, PositionHandleView e PanelView.
+// condivisi da SceneView, HandleView e PanelView.
 // ============================================================
 
 
@@ -1825,19 +2035,13 @@ const ICON_STOP = '<svg viewBox="0 0 16 16"><path d="M2.5 2.5h11v11h-11z"/></svg
 const ERROR_DURATION_MS = 4000;
 const STATUS_LABEL_WIDTH = 16; // Colonna dei valori (testo monospaziato)
 
-// Righe della velocità iniziale: [etichetta, componente, limiti del campo].
-// Azimuth senza min/max: tenendo premuto su/giù supera 360° o scende
-// sotto 0° e viene "avvolto" dal ViewModel.
-const VELOCITY_ROWS = [
-    ["Modulo [km/h]", "speedKmh", { min: 0, step: 100 }],
-    ["Azimuth [°]", "azimuthDeg", { step: 1 }],
-    ["Elevazione [°]", "elevationDeg", { min: -90, max: 90, step: 1 }]
-];
-
-// Colonne della velocità iniziale: [terna, suffisso dell'etichetta].
+// Controlli della velocità iniziale, uno per colonna: sistema, titolo
+// della colonna, suffisso delle etichette per i lettori di schermo e se
+// la colonna mostra le etichette dei campi (la seconda usa quelle della
+// prima, sulla stessa riga).
 const VELOCITY_COLUMNS = [
-    ["ecef", "relativa (ECEF)"],
-    ["eci", "assoluta (ECI)"]
+    { system: "ecef", heading: "Relativa (ECEF)", suffix: "relativa (ECEF)", showLabels: true },
+    { system: "eci", heading: "Assoluta (ECI)", suffix: "assoluta (ECI)", showLabels: false }
 ];
 
 // Righe della sezione Visualizzazione: [etichetta, oggetto, sistemi in
@@ -1897,13 +2101,74 @@ function showNumber(input, value, force) {
     input.value = text;
 }
 
+// Titolo "text" di una colonna.
+function columnHeading(text) {
+    return element("span", { className: "sim-colhead", textContent: text });
+}
+
 // Griglia di classe "className" con la riga di intestazione: una cella
 // vuota sopra le etichette e i titoli "headings" delle colonne.
 function gridWithHeadings(className, headings) {
     return element("div", { className: className }, [
         element("span"),
-        ...headings.map((heading) => element("span", { className: "sim-colhead", textContent: heading }))
+        ...headings.map(columnHeading)
     ]);
+}
+
+// --------------------------------------------------
+// CAMPI DEI CONTROLLI CON MANIGLIA
+// --------------------------------------------------
+//
+// Descrizione dei campi di un controllo, per modalità della maniglia:
+// { modalità: { label, min, max, step, read, write } }. Longitudine e
+// azimuth sono senza min/max: il valore viene "avvolto" (ciclo continuo).
+
+// Campi del controllo cartesiano "control" (CartesianControl).
+function cartesianFields(control) {
+    return {
+        latitude: {
+            label: "Latitudine [°]",
+            min: -90, max: 90, step: 1,
+            read: () => control.latitudeDeg,
+            write: (value) => control.setLatitude(value)
+        },
+        longitude: {
+            label: "Longitudine [°]",
+            step: 1,
+            read: () => control.longitudeDeg,
+            write: (value) => control.setLongitude(value)
+        },
+        altitude: {
+            label: `Quota [${control.altitudeUnit.name}]`,
+            min: 0, step: control.altitudeStep,
+            read: () => control.altitude,
+            write: (value) => control.setAltitude(value)
+        }
+    };
+}
+
+// Campi del controllo sferico "control" (SphericalControl).
+function sphericalFields(control) {
+    return {
+        magnitude: {
+            label: `Modulo [${control.magnitudeUnit.name}]`,
+            min: 0, step: control.magnitudeStep,
+            read: () => control.magnitude,
+            write: (value) => control.setMagnitude(value)
+        },
+        azimuth: {
+            label: "Azimuth [°]",
+            step: 1,
+            read: () => control.azimuthDeg,
+            write: (value) => control.setAzimuth(value)
+        },
+        elevation: {
+            label: "Elevazione [°]",
+            min: -90, max: 90, step: 1,
+            read: () => control.elevationDeg,
+            write: (value) => control.setElevation(value)
+        }
+    };
 }
 
 // --------------------------------------------------
@@ -1991,9 +2256,8 @@ class PanelView {
     //   il valore; valori incompleti (es. "" o "-") sono ignorati;
     // - "change": a modifica conclusa riscrive il campo con il valore
     //   normalizzato (o ripristina quello valido).
-    // Attivo quando "enabled()" è vero (di norma: solo a simulazione
-    // ferma a t = 0).
-    #numberInput({ min, max, step, ariaLabel, read, write, enabled = () => this.#vm.editableAtStart }) {
+    // Attivo quando "enabled()" è vero.
+    #numberInput({ min, max, step, ariaLabel, read, write, enabled }) {
         const input = element("input", { type: "number", step: String(step) });
         if (min !== undefined) {
             input.min = String(min);
@@ -2069,87 +2333,82 @@ class PanelView {
         section.append(element("div", { className: "sim-buttons" }, [play, stop]), this.#errorBox);
     }
 
-    // Selezione del punto sul globo, latitudine, longitudine e quota:
-    // attivi solo a simulazione ferma a t = 0, la longitudine non ai poli.
+    // Selezione del punto sul globo e controllo della posizione
+    // iniziale.
     #buildStartSection() {
         const vm = this.#vm;
-        const section = this.#section("Partenza");
+        const section = this.#section("Posizione iniziale");
 
         const pick = this.#button(() => vm.togglePickMode(), { className: "sim-text-button" });
         this.#bind(() => {
-            pick.textContent = vm.pickMode ? "Annulla" : "Punto iniziale";
+            pick.textContent = vm.pickMode ? "Annulla" : "Posizione iniziale";
             pick.title = vm.pickMode ? "Clicca un punto sul globo, oppure premi qui per annullare" : "";
             pick.disabled = !vm.editable;
         });
         section.append(element("div", { className: "sim-buttons" }, [pick]));
 
-        const inputs = {
-            latitude: this.#numberInput({
-                min: -90, max: 90, step: 1,
-                read: () => vm.latitudeDeg,
-                write: (value) => vm.setLatitude(value)
-            }),
-            // Senza min/max: la longitudine viene "avvolta" (ciclo continuo).
-            longitude: this.#numberInput({
-                step: 1,
-                enabled: () => vm.longitudeEditable,
-                read: () => vm.longitudeDeg,
-                write: (value) => vm.setLongitude(value)
-            }),
-            altitude: this.#numberInput({
-                min: 0, step: 10,
-                read: () => vm.altitudeKm,
-                write: (value) => vm.setAltitudeKm(value)
-            })
-        };
-        this.#field(section, "Latitudine [°]", inputs.latitude);
-        this.#field(section, "Longitudine [°]", inputs.longitude);
-        this.#field(section, "Quota [km]", inputs.altitude);
-        this.#linkPositionHandle(inputs);
+        this.#controlFields(vm.startPositionControl, cartesianFields(vm.startPositionControl))
+            .forEach(({ label, input }) => this.#field(section, label, input));
     }
 
-    // Collega i controlli della posizione ("inputs": { modalità: campo })
-    // alla maniglia di posizione:
+    // Campi del controllo "control" (HandleControl), collegati alla sua
+    // maniglia: elenco di { label, input }. "fields" li descrive (vedi
+    // cartesianFields e sphericalFields). "suffix" distingue i campi di più
+    // istanze per i lettori di schermo.
+    #controlFields(control, fields, suffix) {
+        const inputs = {};
+        const list = Object.entries(fields).map(([mode, { label, ...field }]) => {
+            inputs[mode] = this.#numberInput({
+                ...field,
+                ariaLabel: suffix && `${label} ${suffix}`,
+                enabled: () => control.isFieldActive(mode)
+            });
+            return { label: label, input: inputs[mode] };
+        });
+        this.#linkHandle(inputs, control);
+        return list;
+    }
+
+    // Collega i campi "inputs" ({ modalità: campo }) del controllo
+    // "control" alla sua maniglia:
     // - il focus su un campo attiva la modalità corrispondente; il focus
     //   fuori dai tre campi la disattiva;
-    // - una modalità scelta dalla scena (clic su un cilindro) porta il
+    // - una modalità scelta dalla scena (clic su una figura) porta il
     //   focus sul suo campo.
-    #linkPositionHandle(inputs) {
-        const vm = this.#vm;
+    #linkHandle(inputs, control) {
         const fields = Object.values(inputs);
         Object.entries(inputs).forEach(([mode, input]) => {
-            input.addEventListener("focus", () => vm.setPositionHandleMode(mode));
+            input.addEventListener("focus", () => control.setHandleMode(mode));
             input.addEventListener("blur", (event) => {
                 if (!fields.includes(event.relatedTarget)) {
-                    vm.setPositionHandleMode(null);
+                    control.setHandleMode(null);
                 }
             });
         });
         this.#bind(() => {
-            const input = inputs[vm.positionHandleMode];
+            const input = inputs[control.handleMode];
             if (input && document.activeElement !== input) {
                 input.focus();
             }
         });
     }
 
-    // Griglia della velocità iniziale: righe VELOCITY_ROWS, colonne
-    // VELOCITY_COLUMNS. Attiva solo a simulazione ferma a t = 0.
+    // Controlli della velocità iniziale relativa e assoluta, affiancati in
+    // una griglia (riempita per righe): per ogni controllo la colonna dei
+    // campi, preceduta da quella delle etichette se previsto.
     #buildVelocitySection() {
-        const vm = this.#vm;
-        const grid = gridWithHeadings("sim-grid", ["Relativa (ECEF)", "Assoluta (ECI)"]);
-        VELOCITY_ROWS.forEach(([labelText, component, limits]) => {
-            grid.append(element("span", { textContent: labelText }));
-            VELOCITY_COLUMNS.forEach(([frame, suffix]) => {
-                grid.append(this.#numberInput({
-                    ...limits,
-                    ariaLabel: labelText + " " + suffix,
-                    read: () => vm.velocity(frame)[component],
-                    write: (value) => vm.setVelocity(frame, component, value)
-                }));
-            });
+        const columns = VELOCITY_COLUMNS.flatMap(({ system, heading, suffix, showLabels }) => {
+            const control = this.#vm.velocityControls[system];
+            const fields = this.#controlFields(control, sphericalFields(control), suffix);
+            const labels = fields.map(({ label }) => element("span", { textContent: label }));
+            const inputs = fields.map(({ input }) => input);
+            return [
+                ...(showLabels ? [[element("span"), ...labels]] : []),
+                [columnHeading(heading), ...inputs]
+            ];
         });
-        this.#section("Velocità iniziale").append(grid);
+        const cells = columns[0].flatMap((_, row) => columns.map((column) => column[row]));
+        this.#section("Velocità iniziale").append(element("div", { className: "sim-grid" }, cells));
     }
 
     // Scelta del modello di Terra.
@@ -2539,54 +2798,553 @@ class CameraRig {
     }
 }
 
-// ---------------------------------------------------- src/view/scene/positionHandleView.js
+// ---------------------------------------------------- src/geometry/curves.js
 // ============================================================
-// positionHandleView.js — Maniglia di posizione nella scena: disegno
-// e trascinamento con il mouse.
+// curves.js — Curve lungo cui si muovono le maniglie: retta e cerchio.
 //
-// Solo presentazione: la maniglia (posa e modalità) è nel ViewModel;
-// questa vista disegna i tre cilindri e trasforma il trascinamento in
-// spostamenti della posizione di partenza (vedi
-// SimulationViewModel.dragPositionHandle).
+// Servono sia a disegnare le figure (un tubo attorno alla curva) sia a
+// seguire il mouse (punto della curva più vicino al suo raggio). Un punto
+// della curva è individuato da un parametro:
+//   LineCurve    distanza dall'origine [m];
+//   CircleCurve  angolo [°].
+// Interfaccia comune:
+//   sectionAt(parameter)     { point, tangent, a, b }: punto, tangente e
+//                            due versori della sezione perpendicolare,
+//                            con a × b = tangente;
+//   parameterNear(point)     parametro del punto della curva più vicino a
+//                            "point";
+//   closestToRay(ray, start) parametro del punto più vicino alla retta
+//                            "ray" ({ origin, direction }), cercato da
+//                            "start"; undefined se non è definito;
+//   segmentCount(from, to)   numero di segmenti rettilinei con cui disegnare
+//                            il tratto tra i due parametri;
+//   isLoop(from, to)         vero se il tratto si richiude su se stesso;
+//   placedAt(pose)           la curva, data nella terna "pose"
+//                            ({ position, axes }), espressa nelle
+//                            coordinate in cui è data la posa.
+// ============================================================
+
+
+// Sotto questo raggio [m] un cerchio è trattato come un punto.
+const MIN_CIRCLE_RADIUS = 1;
+
+// Ampiezza [°] dei segmenti con cui si disegna un arco.
+const ARC_STEP_DEG = 3;
+
+// --------------------------------------------------
+// PUNTO PIÙ VICINO A UNA RETTA
+// --------------------------------------------------
+
+const scratchOffset = new Cesium.Cartesian3();
+
+// Parametro s del punto lineOrigin + s · lineDirection della retta più
+// vicino alla retta rayOrigin + t · rayDirection (direzioni: versori).
+// undefined se le rette sono quasi parallele.
+function closestLineParameter(rayOrigin, rayDirection, lineOrigin, lineDirection) {
+    const C3 = Cesium.Cartesian3;
+    const offset = C3.subtract(rayOrigin, lineOrigin, scratchOffset);
+    const cosine = C3.dot(rayDirection, lineDirection);
+    const denominator = 1 - cosine * cosine;
+    if (denominator < 1e-9) {
+        return undefined;
+    }
+    return (C3.dot(lineDirection, offset) - cosine * C3.dot(rayDirection, offset)) / denominator;
+}
+
+// Ricerca del punto di un cerchio più vicino a una retta: passo della
+// discesa, numero massimo di passi (un giro) e iterazioni di
+// raffinamento.
+const CIRCLE_SEARCH_STEP = Cesium.Math.toRadians(0.5);
+const CIRCLE_SEARCH_MAX_STEPS = 720;
+const CIRCLE_REFINE_ITERATIONS = 40;
+
+const scratchCirclePoint = new Cesium.Cartesian3();
+
+// Angolo θ [rad] del punto center + radius · (u cos θ + v sin θ) del
+// cerchio "circle" ({ center, u, v, radius }, con u e v versori
+// ortogonali) più vicino alla retta rayOrigin + t · rayDirection
+// (direzione: versore).
+//
+// Non esiste una formula chiusa: partendo da "startAngle" si scende
+// lungo il cerchio, a passi di CIRCLE_SEARCH_STEP, finché la distanza
+// diminuisce, poi si raffina il minimo per trisezione. Il risultato è il
+// minimo più vicino a "startAngle" e non è ricondotto a un intervallo:
+// usando come partenza l'angolo precedente, l'angolo varia con
+// continuità (anche oltre un giro) e non salta sul tratto opposto del
+// cerchio.
+function closestCircleAngle(rayOrigin, rayDirection, circle, startAngle = 0) {
+    const C3 = Cesium.Cartesian3;
+    // Quadrato della distanza dalla retta del punto del cerchio di angolo θ.
+    const distanceSquared = (theta) => {
+        const point = scratchCirclePoint;
+        C3.multiplyByScalar(circle.u, circle.radius * Math.cos(theta), point);
+        C3.add(point, C3.multiplyByScalar(circle.v, circle.radius * Math.sin(theta), scratchOffset), point);
+        C3.add(point, circle.center, point);
+        const offset = C3.subtract(point, rayOrigin, point);
+        const along = C3.dot(offset, rayDirection);
+        return C3.magnitudeSquared(offset) - along * along;
+    };
+
+    // Discesa a passi nella direzione in cui la distanza diminuisce.
+    let theta = startAngle;
+    let value = distanceSquared(theta);
+    const direction = distanceSquared(theta + CIRCLE_SEARCH_STEP) < value ? 1 : -1;
+    for (let i = 0; i < CIRCLE_SEARCH_MAX_STEPS; i++) {
+        const next = distanceSquared(theta + direction * CIRCLE_SEARCH_STEP);
+        if (next >= value) {
+            break;
+        }
+        theta += direction * CIRCLE_SEARCH_STEP;
+        value = next;
+    }
+
+    // Il minimo è entro un passo da theta: trisezione dell'intervallo.
+    let low = theta - CIRCLE_SEARCH_STEP;
+    let high = theta + CIRCLE_SEARCH_STEP;
+    for (let i = 0; i < CIRCLE_REFINE_ITERATIONS; i++) {
+        const a = low + (high - low) / 3;
+        const b = high - (high - low) / 3;
+        if (distanceSquared(a) < distanceSquared(b)) {
+            high = b;
+        } else {
+            low = a;
+        }
+    }
+    return (low + high) / 2;
+}
+
+// --------------------------------------------------
+// CAMBIO DI TERNA
+// --------------------------------------------------
+
+// Vettore di componenti "vector" nella terna di assi "axes".
+function vectorFromAxes(vector, axes) {
+    const C3 = Cesium.Cartesian3;
+    const result = C3.multiplyByScalar(axes[0], vector.x, new C3());
+    C3.add(result, C3.multiplyByScalar(axes[1], vector.y, new C3()), result);
+    return C3.add(result, C3.multiplyByScalar(axes[2], vector.z, new C3()), result);
+}
+
+// Punto di coordinate "point" nella terna "pose" ({ position, axes }).
+function pointFromPose(point, pose) {
+    const offset = vectorFromAxes(point, pose.axes);
+    return Cesium.Cartesian3.add(pose.position, offset, offset);
+}
+
+// --------------------------------------------------
+// CURVE
+// --------------------------------------------------
+
+// Retta per "origin" con direzione "direction" (versore).
+class LineCurve {
+    constructor(origin, direction) {
+        this.origin = origin;
+        this.direction = direction;
+    }
+
+    sectionAt(distance) {
+        const C3 = Cesium.Cartesian3;
+        const { origin, direction } = this;
+        // Primo versore: perpendicolare anche all'asse meno allineato con
+        // la retta.
+        const aside = C3.mostOrthogonalAxis(direction, new C3());
+        const a = C3.normalize(C3.cross(direction, aside, new C3()), new C3());
+        return {
+            point: pointAlong(origin, direction, distance),
+            tangent: direction,
+            a: a,
+            b: C3.cross(direction, a, new C3())
+        };
+    }
+
+    parameterNear(point) {
+        const C3 = Cesium.Cartesian3;
+        return C3.dot(C3.subtract(point, this.origin, new C3()), this.direction);
+    }
+
+    // undefined se la retta è vista di punta.
+    closestToRay(ray) {
+        return closestLineParameter(ray.origin, ray.direction, this.origin, this.direction);
+    }
+
+    segmentCount() {
+        return 1;
+    }
+
+    isLoop() {
+        return false;
+    }
+
+    placedAt(pose) {
+        return new LineCurve(pointFromPose(this.origin, pose), vectorFromAxes(this.direction, pose.axes));
+    }
+}
+
+// Cerchio di centro "center" e raggio "radius": l'angolo 0° è nella
+// direzione "u" e cresce verso "v" (versori ortogonali).
+class CircleCurve {
+    constructor(center, u, v, radius) {
+        this.center = center;
+        this.u = u;
+        this.v = v;
+        this.radius = radius;
+    }
+
+    // Cerchio con centro "center" che passa per "point" (angolo 0°), con
+    // angoli crescenti verso "tangent" (resa ortogonale al raggio).
+    static through(point, tangent, center) {
+        const C3 = Cesium.Cartesian3;
+        const radial = C3.subtract(point, center, new C3());
+        const radius = C3.magnitude(radial);
+        const u = C3.divideByScalar(radial, radius, radial);
+        const v = tangentialComponent(tangent, u);
+        return new CircleCurve(C3.clone(center), u, C3.normalize(v, v), radius);
+    }
+
+    sectionAt(deg) {
+        const C3 = Cesium.Cartesian3;
+        const { center, u, v, radius } = this;
+        const cos = Math.cos(Cesium.Math.toRadians(deg));
+        const sin = Math.sin(Cesium.Math.toRadians(deg));
+        // Vettore x·u + y·v.
+        const inPlane = (x, y) => C3.add(
+            C3.multiplyByScalar(u, x, new C3()), C3.multiplyByScalar(v, y, new C3()), new C3()
+        );
+        const radial = inPlane(cos, sin);
+        return {
+            point: pointAlong(center, radial, radius),
+            tangent: inPlane(-sin, cos),
+            a: C3.cross(u, v, new C3()),
+            b: radial
+        };
+    }
+
+    // Angolo in (-180°, 180°].
+    parameterNear(point) {
+        const C3 = Cesium.Cartesian3;
+        const offset = C3.subtract(point, this.center, new C3());
+        return Cesium.Math.toDegrees(Math.atan2(C3.dot(offset, this.v), C3.dot(offset, this.u)));
+    }
+
+    // L'angolo varia con continuità da "start", anche oltre un giro.
+    // undefined se il cerchio è ridotto a un punto.
+    closestToRay(ray, start) {
+        if (this.radius < MIN_CIRCLE_RADIUS) {
+            return undefined;
+        }
+        return Cesium.Math.toDegrees(
+            closestCircleAngle(ray.origin, ray.direction, this, Cesium.Math.toRadians(start))
+        );
+    }
+
+    segmentCount(from, to) {
+        return Math.ceil((to - from) / ARC_STEP_DEG);
+    }
+
+    isLoop(from, to) {
+        return to - from >= 360;
+    }
+
+    placedAt(pose) {
+        return new CircleCurve(
+            pointFromPose(this.center, pose),
+            vectorFromAxes(this.u, pose.axes),
+            vectorFromAxes(this.v, pose.axes),
+            this.radius
+        );
+    }
+}
+
+// ---------------------------------------------------- src/view/scene/handleShapes.js
+// ============================================================
+// handleShapes.js — Forma delle maniglie: figure e curve di
+// trascinamento di ogni modalità, usate da HandleView.
+//
+// Ogni forma è un oggetto con due funzioni:
+//   figure(mode)          figura della modalità, nella terna della
+//                         maniglia: tratto di "curve" tra i parametri
+//                         "from" e "to" (vedi curves.js);
+//   dragCurve(mode, pose) curva lungo cui si trascina, in ECEF, con la
+//                         maniglia nella posa "pose".
+// ============================================================
+
+
+// Semilunghezza dei cilindri della maniglia cartesiana, in dimensioni
+// della maniglia.
+const CYLINDER_HALF_LENGTH = 2;
+
+// Maniglia cartesiana del controllo "control" (CartesianControl): tre
+// cilindri lungo gli assi X (longitudine), Y (latitudine) e Z (quota).
+// Il trascinamento segue:
+//   - latitudine: il cerchio con centro nel centro della Terra;
+//   - longitudine: il parallelo (cerchio con centro sull'asse polare);
+//   - quota: l'asse Z.
+// Sui cerchi lo spostamento non si attenua allontanandosi dalla Terra.
+function cartesianHandleShape(control) {
+    const C3 = Cesium.Cartesian3;
+    const halfLength = CYLINDER_HALF_LENGTH * control.handleSize;
+    const axes = [C3.UNIT_X, C3.UNIT_Y, C3.UNIT_Z];
+    const axisOf = (mode) => control.handleModes.indexOf(mode);
+    const figure = (mode) => ({
+        curve: new LineCurve(C3.ZERO, axes[axisOf(mode)]), from: -halfLength, to: halfLength
+    });
+    return {
+        figure: figure,
+        dragCurve: (mode, pose) => {
+            if (mode === "altitude") {
+                return figure(mode).curve.placedAt(pose);
+            }
+            const { position } = pose;
+            const center = mode === "latitude" ? C3.ZERO : new C3(0, 0, position.z);
+            return CircleCurve.through(position, pose.axes[axisOf(mode)], center);
+        }
+    };
+}
+
+// Maniglia sferica del controllo "control" (SphericalControl): le tre
+// figure si incrociano nell'estremità del vettore e il trascinamento
+// segue la curva attorno a cui sono disegnate:
+//   - modulo: cilindro dall'origine all'estremità;
+//   - azimuth: toro attorno all'asse Z (angoli crescenti in senso orario,
+//     come l'azimuth);
+//   - elevazione: semitoro nel semipiano verticale del vettore.
+function sphericalHandleShape(control) {
+    const C3 = Cesium.Cartesian3;
+    const figures = {
+        magnitude: () => ({
+            curve: new LineCurve(C3.ZERO, directionEnu(control.azimuthDeg, control.elevationDeg)),
+            from: 0,
+            to: control.length
+        }),
+        azimuth: () => {
+            const elevation = Cesium.Math.toRadians(control.elevationDeg);
+            return {
+                curve: new CircleCurve(
+                    new C3(0, 0, control.length * Math.sin(elevation)),
+                    directionEnu(control.azimuthDeg, 0),
+                    directionEnu(control.azimuthDeg + 90, 0),
+                    control.length * Math.cos(elevation)
+                ),
+                from: 0,
+                to: 360
+            };
+        },
+        elevation: () => ({
+            curve: new CircleCurve(C3.ZERO, directionEnu(control.azimuthDeg, 0), C3.UNIT_Z, control.length),
+            from: -90,
+            to: 90
+        })
+    };
+    return {
+        figure: (mode) => figures[mode](),
+        dragCurve: (mode, pose) => figures[mode]().curve.placedAt(pose)
+    };
+}
+
+// ---------------------------------------------------- src/view/scene/tubeFigure.js
+// ============================================================
+// tubeFigure.js — Figura di una maniglia: tubo di raggio costante
+// attorno a una curva (vedi curves.js). Attorno a una retta è un
+// cilindro, attorno a un cerchio un toro, attorno a un arco un tratto
+// di toro.
+//
+// Cesium non ha una geometria per il toro: i triangoli sono calcolati
+// qui, direttamente in ECEF (senza modelMatrix, che Cesium applica solo
+// nella vista 3D e non in quelle 2D). La geometria è ricostruita solo
+// quando la figura cambia.
+// ============================================================
+
+
+const TUBE_SIDES = 24; // Lati della sezione
+
+class TubeFigure {
+    #primitives;
+    #color;
+    #primitive;
+    #drawnKey; // Descrizione di ciò che è disegnato
+    #show = false;
+    #alpha = 0;
+
+    // Aggiungerà la figura, di colore "color" (Cesium.Color), alla
+    // raccolta "primitives" quando sarà disegnata (vedi draw).
+    constructor(primitives, color) {
+        this.#primitives = primitives;
+        this.#color = color;
+    }
+
+    // Vero se la figura è mostrata.
+    get show() {
+        return this.#show;
+    }
+
+    // Opacità dell'ultimo disegno.
+    get alpha() {
+        return this.#alpha;
+    }
+
+    // Nasconde la figura.
+    hide() {
+        this.#setShow(false);
+    }
+
+    // Mostra la figura con opacità "alpha" e forma "shape":
+    // { curve, from, to, radius } è il tubo di raggio "radius" [m] attorno
+    // al tratto di "curve", in ECEF, tra i parametri "from" e "to".
+    draw(shape, alpha) {
+        const key = JSON.stringify([shape, alpha]);
+        if (key !== this.#drawnKey) {
+            this.#drawnKey = key;
+            this.#alpha = alpha;
+            this.#rebuild(shape);
+        }
+        this.#setShow(true);
+    }
+
+    // Vero se "picked" (risultato di un picking di Cesium) è la figura.
+    owns(picked) {
+        return picked.id === this;
+    }
+
+    #setShow(show) {
+        this.#show = show;
+        if (this.#primitive) {
+            this.#primitive.show = show;
+        }
+    }
+
+    // Sostituisce la primitiva disegnata con una di forma "shape".
+    #rebuild(shape) {
+        if (this.#primitive) {
+            this.#primitives.remove(this.#primitive); // La distrugge
+        }
+        this.#primitive = this.#primitives.add(new Cesium.Primitive({
+            geometryInstances: new Cesium.GeometryInstance({ id: this, geometry: tubeGeometry(shape) }),
+            appearance: new Cesium.MaterialAppearance({
+                material: Cesium.Material.fromType("Color", { color: this.#color.withAlpha(this.#alpha) }),
+                materialSupport: Cesium.MaterialAppearance.MaterialSupport.BASIC,
+                translucent: this.#alpha < 1,
+                closed: true
+            }),
+            asynchronous: false // Disegnata già nel frame successivo
+        }));
+    }
+}
+
+// Geometria (posizioni, normali e triangoli) della forma "shape" (vedi
+// TubeFigure.draw). Le estremità sono chiuse da un disco, tranne quando
+// la curva si richiude su se stessa.
+function tubeGeometry({ curve, from, to, radius }) {
+    const C3 = Cesium.Cartesian3;
+    const steps = curve.segmentCount(from, to);
+    const positions = [];
+    const normals = [];
+    const indices = [];
+
+    // Aggiunge un vertice e ne restituisce l'indice.
+    const addVertex = (position, normal) => {
+        positions.push(position.x, position.y, position.z);
+        normals.push(normal.x, normal.y, normal.z);
+        return positions.length / 3 - 1;
+    };
+    // Aggiunge la circonferenza di una sezione (vedi sectionAt), con la
+    // normale "flatNormal" o, se manca, verso l'esterno del tubo.
+    // Restituisce gli indici dei vertici.
+    const addRing = ({ point, a, b }, flatNormal) => Array.from({ length: TUBE_SIDES + 1 }, (_, side) => {
+        const angle = Cesium.Math.TWO_PI * side / TUBE_SIDES;
+        const outward = C3.add(
+            C3.multiplyByScalar(a, Math.cos(angle), new C3()),
+            C3.multiplyByScalar(b, Math.sin(angle), new C3()),
+            new C3()
+        );
+        return addVertex(pointAlong(point, outward, radius), flatNormal ?? outward);
+    });
+
+    // Superficie laterale: due triangoli per lato tra sezioni successive,
+    // in senso antiorario visti dall'esterno.
+    let previous;
+    for (let step = 0; step <= steps; step++) {
+        const ring = addRing(curve.sectionAt(from + (to - from) * step / steps));
+        for (let side = 0; previous && side < TUBE_SIDES; side++) {
+            indices.push(previous[side], previous[side + 1], ring[side + 1]);
+            indices.push(previous[side], ring[side + 1], ring[side]);
+        }
+        previous = ring;
+    }
+
+    // Dischi alle estremità, rivolti verso l'esterno del tubo.
+    if (!curve.isLoop(from, to)) {
+        [[from, -1], [to, 1]].forEach(([parameter, sign]) => {
+            const section = curve.sectionAt(parameter);
+            const normal = C3.multiplyByScalar(section.tangent, sign, new C3());
+            const center = addVertex(section.point, normal);
+            const ring = addRing(section, normal);
+            for (let side = 0; side < TUBE_SIDES; side++) {
+                const edge = [ring[side], ring[side + 1]];
+                indices.push(center, ...(sign > 0 ? edge : edge.reverse()));
+            }
+        });
+    }
+
+    return new Cesium.Geometry({
+        attributes: {
+            position: new Cesium.GeometryAttribute({
+                componentDatatype: Cesium.ComponentDatatype.DOUBLE,
+                componentsPerAttribute: 3,
+                values: new Float64Array(positions)
+            }),
+            normal: new Cesium.GeometryAttribute({
+                componentDatatype: Cesium.ComponentDatatype.FLOAT,
+                componentsPerAttribute: 3,
+                values: new Float32Array(normals)
+            })
+        },
+        indices: new Uint16Array(indices),
+        primitiveType: Cesium.PrimitiveType.TRIANGLES,
+        boundingSphere: Cesium.BoundingSphere.fromVertices(positions)
+    });
+}
+
+// ---------------------------------------------------- src/view/scene/handleView.js
+// ============================================================
+// handleView.js — Maniglia di un controllo nella scena: disegno e
+// trascinamento con il mouse.
+//
+// Solo presentazione, per qualsiasi controllo con una maniglia (vedi
+// HandleControl): disegna una figura per modalità e trasforma il
+// trascinamento in spostamenti della grandezza controllata. La forma
+// delle figure e le curve di trascinamento sono in handleShapes.js; il
+// comportamento è descritto in HANDLE_CONTROL.md.
 //
 // Comandi del mouse, con la maniglia visibile:
-//   - pressione del tasto sinistro sul cilindro attivo: inizia il
+//   - pressione del tasto sinistro sulla figura attiva: inizia il
 //     trascinamento nella modalità attiva;
-//   - pressione su un cilindro non attivo: ne attiva la modalità (il
-//     pannello sposta il focus sul controllo corrispondente);
+//   - pressione su una figura non attiva: ne attiva la modalità (il
+//     pannello sposta il focus sul campo corrispondente);
 //   - pressione altrove: comandi della telecamera, come sempre.
-// Un clic nella scena non toglie il focus ai controlli della posizione
-// (vedi keepFocusDuringPress).
+// Un clic nella scena non toglie il focus ai campi del controllo (vedi
+// keepFocusDuringPress).
 //
 // Il trascinamento segue il punto più vicino al raggio del mouse sulla
-// curva lungo cui si muove il centro della sfera nella modalità attiva,
-// fissata alla pressione: il mouse può stare ovunque, anche fuori dal
-// globo.
-//   - latitudine: meridiano (cerchio con centro nel centro della Terra);
-//   - longitudine: parallelo (cerchio con centro sull'asse di rotazione);
-//   - quota: asse Su (retta).
-// Lo spostamento dal punto in cui si è premuto è l'angolo percorso sul
-// cerchio, in gradi, o la distanza percorsa sulla retta, in km. Sui
-// cerchi lo spostamento non si attenua allontanandosi dalla Terra.
-// Sulla retta, se l'asse è visto di punta (raggio del mouse parallelo
-// all'asse) il valore resta fermo.
+// curva della modalità attiva, fissata alla pressione: il mouse può
+// stare ovunque, anche fuori dal globo. Lo spostamento dal punto in cui
+// si è premuto è l'angolo percorso sul cerchio, in gradi, o la distanza
+// percorsa sulla retta, in metri. Dove il punto non è definito (retta
+// vista di punta, cerchio ridotto a un punto) il valore resta fermo.
 // ============================================================
 
 
-// Cilindri: lunghi CYLINDER_LENGTH raggi della sfera, con raggio
-// CYLINDER_RADIUS volte quello della sfera.
-const CYLINDER_LENGTH = 4;
-const CYLINDER_RADIUS = 0.2;
+// Raggio delle figure, in dimensioni della maniglia.
+const FIGURE_RADIUS = 1 / 6;
 
-// Opacità del cilindro della modalità attiva e degli altri.
+// Opacità della figura della modalità attiva e delle altre.
 const ACTIVE_ALPHA = 1;
-const INACTIVE_ALPHA = 0.3;
+const INACTIVE_ALPHA = 0.2;
 
-// Oggetti esaminati sotto il mouse per trovare un cilindro.
+// Oggetti esaminati sotto il mouse per trovare una figura.
 const PICK_LIMIT = 5;
 
-// Il clic nella scena non toglie il focus al controllo che lo ha
-// (i controlli della posizione, che attivano la maniglia).
+// Il clic nella scena non toglie il focus al campo che lo ha (i campi
+// dei controlli, che attivano la maniglia).
 //
 // Cesium annulla il "pointerdown" sul canvas, quindi non si può
 // impedire il cambio di focus con preventDefault sul "mousedown" (che
@@ -2594,8 +3352,8 @@ const PICK_LIMIT = 5;
 // Durante la pressione il "blur" di un elemento che perde il focus
 // senza che un altro lo riceva viene fermato in fase di cattura (i
 // gestori del pannello non lo ricevono) e il focus gli viene restituito
-// subito dopo. Un passaggio di focus a un altro campo (clic su un
-// cilindro non attivo) non è toccato.
+// subito dopo. Un passaggio di focus a un altro campo (clic su una
+// figura non attiva) non è toccato.
 function keepFocusDuringPress() {
     let lost;
     const stopBlur = (event) => {
@@ -2614,85 +3372,64 @@ function keepFocusDuringPress() {
     }, 0);
 }
 
-// Nomi dei cilindri (mostrati da Cesium alla selezione).
-const CYLINDER_NAMES = {
-    longitude: "Maniglia di posizione: longitudine (X - Est)",
-    latitude: "Maniglia di posizione: latitudine (Y - Nord)",
-    altitude: "Maniglia di posizione: quota (Z - Su)"
-};
-
-class PositionHandleView {
+class HandleView {
     #viewer;
-    #vm;
-    #frameAt;
-    // Cilindri per modalità: { modalità: { entity, color } }.
-    #cylinders = {};
-    // Trascinamento in corso: { read, last, offset } (vedi #startDrag).
-    #drag;
+    #control;
+    #poseAt;
+    #shape;
+    #figures; // Figure per modalità: { modalità: TubeFigure }
+    #drag;    // Trascinamento in corso: { curve, first, last } (vedi #startDrag)
 
-    // "frameAt(time)": stato del ViewModel all'istante "time"
-    // dell'orologio di Cesium.
-    constructor(viewer, viewModel, frameAt) {
+    // "viewModel": notifica i cambiamenti di stato ("change");
+    // "control": controllo a cui appartiene la maniglia (HandleControl);
+    // "shape": forma della maniglia (vedi handleShapes.js);
+    // "poseAt(time)": posa { position, axes: [E, N, U] } della maniglia
+    // in ECEF all'istante "time" dell'orologio di Cesium.
+    constructor(viewer, viewModel, control, shape, poseAt) {
         this.#viewer = viewer;
-        this.#vm = viewModel;
-        this.#frameAt = frameAt;
-
-        viewModel.positionHandleModes.forEach((mode, axis) => {
-            this.#cylinders[mode] = {
-                entity: this.#addCylinder(CYLINDER_NAMES[mode], axis),
-                color: cesiumColor(PALETTE.frameAxes[axis])
-            };
-        });
+        this.#control = control;
+        this.#shape = shape;
+        this.#poseAt = poseAt;
+        this.#figures = Object.fromEntries(control.handleModes.map((mode, i) => [
+            mode, new TubeFigure(viewer.scene.primitives, cesiumColor(PALETTE.frameAxes[i]))
+        ]));
         this.#installMouse();
 
         viewModel.on("change", () => this.#render());
         this.#render();
     }
 
-    // Entità dei cilindri per i test end-to-end: { modalità: entità }.
-    get entities() {
-        return Object.fromEntries(Object.entries(this.#cylinders).map(([mode, { entity }]) => [mode, entity]));
+    // Figure per i test end-to-end: { modalità: TubeFigure }.
+    get figures() {
+        return this.#figures;
     }
 
     // --------------------------------------------------
     // DISEGNO
     // --------------------------------------------------
 
-    // Cilindro di nome "name" centrato nell'origine della maniglia e
-    // parallelo al suo asse "axis" (0 = Est, 1 = Nord, 2 = Su).
-    #addCylinder(name, axis) {
-        const r = this.#vm.particleRadius;
-        return this.#viewer.entities.add({
-            name: name,
-            position: new Cesium.CallbackProperty((time, result) => {
-                return Cesium.Cartesian3.clone(this.#frameAt(time).positionHandle.position, result);
-            }, false),
-            // Il cilindro di Cesium è lungo l'asse Z del proprio sistema:
-            // assi permutati in modo che Z sia l'asse "axis" (terna
-            // sempre destrorsa).
-            orientation: new Cesium.CallbackProperty((time, result) => {
-                const axes = this.#frameAt(time).positionHandle.axes;
-                const rotation = new Cesium.Matrix3();
-                [1, 2, 0].forEach((shift, column) => {
-                    Cesium.Matrix3.setColumn(rotation, column, axes[(axis + shift) % 3], rotation);
-                });
-                return Cesium.Quaternion.fromRotationMatrix(rotation, result);
-            }, false),
-            cylinder: {
-                length: CYLINDER_LENGTH * r,
-                topRadius: CYLINDER_RADIUS * r,
-                bottomRadius: CYLINDER_RADIUS * r
-            }
-        });
+    // Posa della maniglia nell'istante corrente.
+    get #pose() {
+        return this.#poseAt(this.#viewer.clock.currentTime);
     }
 
-    // Visibilità e opacità dei cilindri secondo lo stato del ViewModel.
+    // Visibilità, forma e opacità delle figure secondo lo stato del
+    // controllo. Basta aggiornarle quando lo stato cambia: la maniglia si
+    // vede solo quando il controllo è attivo, cioè a tempo fermo.
     #render() {
-        const vm = this.#vm;
-        Object.entries(this.#cylinders).forEach(([mode, { entity, color }]) => {
-            entity.show = vm.positionHandleVisible;
-            const alpha = mode === vm.positionHandleMode ? ACTIVE_ALPHA : INACTIVE_ALPHA;
-            entity.cylinder.material = color.withAlpha(alpha);
+        const control = this.#control;
+        if (!control.handleVisible) {
+            Object.values(this.#figures).forEach((figure) => figure.hide());
+            return;
+        }
+        const pose = this.#pose;
+        const radius = FIGURE_RADIUS * control.handleSize;
+        Object.entries(this.#figures).forEach(([mode, figure]) => {
+            const { curve, from, to } = this.#shape.figure(mode);
+            figure.draw(
+                { curve: curve.placedAt(pose), from, to, radius },
+                mode === control.handleMode ? ACTIVE_ALPHA : INACTIVE_ALPHA
+            );
         });
     }
 
@@ -2701,8 +3438,8 @@ class PositionHandleView {
     // --------------------------------------------------
     //
     // Gli eventi sono intercettati in fase di cattura sul contenitore del
-    // canvas, prima di Cesium: una pressione su un cilindro non arriva
-    // ai comandi della telecamera (né alla selezione delle entità).
+    // canvas, prima di Cesium: una pressione su una figura non arriva ai
+    // comandi della telecamera (né alla selezione delle entità).
 
     // Registra i gestori di pressione, movimento e rilascio.
     #installMouse() {
@@ -2710,24 +3447,24 @@ class PositionHandleView {
         const container = canvas.parentElement;
 
         container.addEventListener("pointerdown", (event) => {
-            if (this.#vm.positionHandleMode !== null) {
+            if (this.#control.handleMode !== null) {
                 keepFocusDuringPress();
             }
-            if (event.button !== 0 || !this.#vm.positionHandleVisible) {
+            if (event.button !== 0 || !this.#control.handleVisible) {
                 return;
             }
             const position = canvasPosition(canvas, event);
-            const mode = this.#cylinderAt(position);
+            const mode = this.#modeAt(position);
             if (!mode) {
                 return; // Comandi della telecamera
             }
             event.stopPropagation();
-            if (mode === this.#vm.positionHandleMode) {
+            if (mode === this.#control.handleMode) {
                 // Movimento e rilascio arrivano anche fuori dal canvas.
                 canvas.setPointerCapture(event.pointerId);
                 this.#startDrag(position);
             } else {
-                this.#vm.setPositionHandleMode(mode);
+                this.#control.setHandleMode(mode);
             }
         }, true);
 
@@ -2739,101 +3476,68 @@ class PositionHandleView {
         window.addEventListener("pointerup", () => this.#endDrag());
     }
 
-    // Modalità del cilindro sotto "position", o undefined. Tra gli
-    // oggetti davanti al primo che non è un cilindro (es. la sfera) è
-    // preferito il cilindro attivo.
-    #cylinderAt(position) {
+    // Modalità della figura sotto "position", o undefined. Tra gli
+    // oggetti davanti al primo che non è una figura (es. la sfera) è
+    // preferita la figura attiva.
+    #modeAt(position) {
         const modes = [];
         for (const picked of this.#viewer.scene.drillPick(position, PICK_LIMIT)) {
-            const mode = Object.keys(this.#cylinders).find((m) => this.#cylinders[m].entity === picked.id);
+            const mode = Object.keys(this.#figures).find((m) => this.#figures[m].owns(picked));
             if (!mode) {
                 break;
             }
             modes.push(mode);
         }
-        return modes.includes(this.#vm.positionHandleMode) ? this.#vm.positionHandleMode : modes[0];
+        return modes.includes(this.#control.handleMode) ? this.#control.handleMode : modes[0];
     }
 
     // --------------------------------------------------
     // TRASCINAMENTO
     // --------------------------------------------------
 
-    // Inizia il trascinamento con il mouse in "position": "read" è la
-    // lettura della grandezza della modalità sotto il mouse.
+    // Inizia il trascinamento con il mouse in "position", lungo la curva
+    // di questo istante. La ricerca parte dal punto premuto sulla figura:
+    // il raggio del mouse può passare vicino anche a un altro tratto
+    // dello stesso cerchio.
     #startDrag(position) {
-        const vm = this.#vm;
-        if (!vm.beginPositionHandleDrag()) {
+        const control = this.#control;
+        if (!control.beginDrag()) {
             return;
         }
-        const read = this.#axisReader(vm.positionHandleMode);
-        this.#drag = { read: read, last: read(position), offset: 0 };
+        const curve = this.#shape.dragCurve(control.handleMode, this.#pose);
+        const pressed = this.#viewer.scene.pickPosition(position);
+        this.#drag = { curve: curve, last: Cesium.defined(pressed) ? curve.parameterNear(pressed) : 0 };
+        this.#drag.first = this.#readDrag(position);
     }
 
-    // Somma allo spostamento la variazione della lettura dall'ultima
-    // posizione valida del mouse.
-    #moveDrag(position) {
+    // Parametro del punto della curva più vicino al mouse in "position",
+    // cercato dall'ultimo trovato; undefined se non è definito.
+    #readDrag(position) {
         const drag = this.#drag;
-        const value = drag.read(position);
+        const ray = this.#viewer.camera.getPickRay(position);
+        const value = Cesium.defined(ray) ? drag.curve.closestToRay(ray, drag.last) : undefined;
+        drag.last = value ?? drag.last;
+        return value;
+    }
+
+    // Sposta la grandezza di quanto il punto più vicino al mouse si è
+    // spostato dalla pressione (o dalla prima posizione in cui è definito).
+    #moveDrag(position) {
+        const value = this.#readDrag(position);
         if (value === undefined) {
-            return; // Asse visto di punta: valore fermo
+            return;
         }
-        if (drag.last !== undefined) {
-            drag.offset += value - drag.last;
-            this.#vm.dragPositionHandle(drag.offset);
-        }
-        drag.last = value;
+        this.#drag.first ??= value;
+        this.#control.drag(value - this.#drag.first);
     }
 
     // Fine del trascinamento (rilascio del tasto, anche fuori dal canvas).
     #endDrag() {
         if (this.#drag) {
             this.#drag = undefined;
-            this.#vm.endPositionHandleDrag();
+            this.#control.endDrag();
         }
     }
-
-    // Lettura della grandezza della modalità "mode" sotto il mouse:
-    // angolo [°] sul meridiano o sul parallelo, distanza [km] sull'asse
-    // Su (vedi l'intestazione del file). Curva e asse sono quelli
-    // all'inizio del trascinamento.
-    #axisReader(mode) {
-        const C3 = Cesium.Cartesian3;
-        const camera = this.#viewer.camera;
-        const pose = this.#frameAt(this.#viewer.clock.currentTime).positionHandle;
-        const origin = C3.clone(pose.position);
-        const axis = C3.clone(pose.axes[this.#vm.positionHandleModes.indexOf(mode)]);
-
-        if (mode === "altitude") {
-            return (position) => {
-                const ray = camera.getPickRay(position);
-                const s = Cesium.defined(ray) ? closestLineParameter(ray.origin, ray.direction, origin, axis) : undefined;
-                return s === undefined ? undefined : s / 1000;
-            };
-        }
-
-        const circle = circleThrough(origin, axis, mode === "latitude" ? C3.ZERO : new C3(0, 0, origin.z));
-        let angle = 0; // Ultimo angolo trovato: punto di partenza della ricerca successiva
-        return (position) => {
-            const ray = camera.getPickRay(position);
-            if (!Cesium.defined(ray)) {
-                return undefined;
-            }
-            angle = closestCircleAngle(ray.origin, ray.direction, circle, angle);
-            return Cesium.Math.toDegrees(angle);
-        };
-    }
-}
-
-// Cerchio { center, u, v, radius } con centro "center" che passa per
-// "point" (angolo 0) con tangente "tangent" in quel punto (angoli
-// crescenti verso "tangent"; la tangente è resa ortogonale al raggio).
-function circleThrough(point, tangent, center) {
-    const C3 = Cesium.Cartesian3;
-    const radial = C3.subtract(point, center, new C3());
-    const radius = C3.magnitude(radial);
-    const u = C3.divideByScalar(radial, radius, radial);
-    const v = C3.subtract(tangent, C3.multiplyByScalar(u, C3.dot(tangent, u), new C3()), new C3());
-    return { center: C3.clone(center), u: u, v: C3.normalize(v, v), radius: radius };
 }
 
 // ---------------------------------------------------- src/view/scene/trackLayer.js
@@ -2977,8 +3681,8 @@ class TrackLayer {
 // Solo presentazione: disegna ciò che il ViewModel fornisce (stato di
 // ogni istante e posa della telecamera attiva, già in coordinate ECEF)
 // e inoltra al ViewModel il punto scelto sul globo e gli spostamenti
-// della telecamera fatti dall'utente. La maniglia di posizione è
-// disegnata e trascinata da PositionHandleView.
+// della telecamera fatti dall'utente. Le maniglie della posizione e della
+// velocità sono disegnate e trascinate da HandleView.
 //
 // Orologio di Cesium come unica sorgente del tempo: le entità sono
 // aggiornate da Cesium con il "time" del frame (CallbackProperty) e
@@ -2993,9 +3697,8 @@ class TrackLayer {
 // "minMagnitude" sono nascoste.
 const ARROW_WIDTH = 12; // [px] (serve per la punta)
 
-// Velocità: lunghezza pari allo spazio percorso in 600 s a velocità
-// costante (es. 1 km/s -> 600 km).
-const VELOCITY_ARROW = { metersPerUnit: 600, minMagnitude: 1 }; // [m per m/s], [m/s]
+// Velocità: la scala è quella delle maniglie (viewModel.velocityScale).
+const VELOCITY_ARROW_MIN_MAGNITUDE = 1; // [m/s]
 
 // Componente orizzontale dell'accelerazione di Coriolis (2ω·v·sin φ per
 // velocità relativa orizzontale alla latitudine φ): scala scelta perché
@@ -3029,6 +3732,7 @@ class SceneView {
     #tracks;
     #framePolylines;
     #positionHandle;
+    #velocityHandles;
     #scratchPixelSphere = new Cesium.BoundingSphere();
 
     constructor(viewer, viewModel) {
@@ -3037,8 +3741,9 @@ class SceneView {
         this.#camera = new CameraRig(viewer);
 
         this.#addParticle();
+        const velocityArrow = { metersPerUnit: viewModel.velocityScale, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
         this.#arrows = bySystem((system) => this.#addArrow(
-            VELOCITY_ARROW_NAMES[system], PALETTE[system], (frame) => frame.velocities[system], VELOCITY_ARROW
+            VELOCITY_ARROW_NAMES[system], PALETTE[system], (frame) => frame.velocities[system], velocityArrow
         ));
         this.#coriolisArrow = this.#addArrow(
             "Accelerazione di Coriolis orizzontale (ECEF)", PALETTE.coriolis, (frame) => frame.coriolis, CORIOLIS_ARROW
@@ -3046,7 +3751,12 @@ class SceneView {
         this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, cesiumColor(PALETTE[system])));
         this.#addRotationAxis();
         this.#framePolylines = this.#addReferenceFrames();
-        this.#positionHandle = new PositionHandleView(viewer, viewModel, (time) => this.#frameAt(time));
+        this.#positionHandle = this.#addHandle(
+            viewModel.startPositionControl, cartesianHandleShape, (frame) => frame.positionHandle
+        );
+        this.#velocityHandles = bySystem((system) => this.#addHandle(
+            viewModel.velocityControls[system], sphericalHandleShape, (frame) => frame.velocityHandles[system]
+        ));
         this.#installPicking();
 
         viewModel.on("change", () => this.#render());
@@ -3064,7 +3774,8 @@ class SceneView {
             arrows: this.#arrows,
             coriolisArrow: this.#coriolisArrow,
             frames: this.#framePolylines,
-            positionHandle: this.#positionHandle.entities
+            positionHandle: this.#positionHandle.figures,
+            velocityHandles: bySystem((system) => this.#velocityHandles[system].figures)
         };
     }
 
@@ -3083,7 +3794,7 @@ class SceneView {
         return this.#vm.frameAt(this.#secondsAt(time));
     }
 
-    // Inquadratura iniziale sulla posizione di partenza, mostrata subito.
+    // Inquadratura iniziale sulla posizione iniziale, mostrata subito.
     #frameStartPosition() {
         this.#vm.frameStartPosition(this.#camera.tanHalfFovWidth);
         this.#showCamera(this.#secondsAt());
@@ -3159,13 +3870,8 @@ class SceneView {
                 return [Cesium.Cartesian3.clone(center), Cesium.Cartesian3.clone(center)];
             }
             const direction = Cesium.Cartesian3.normalize(vector, new Cesium.Cartesian3());
-            const along = (origin, length) => Cesium.Cartesian3.add(
-                origin,
-                Cesium.Cartesian3.multiplyByScalar(direction, length, new Cesium.Cartesian3()),
-                new Cesium.Cartesian3()
-            );
-            const tail = along(center, this.#vm.particleRadius);
-            return [tail, along(tail, magnitude * scale.metersPerUnit)];
+            const tail = pointAlong(center, direction, this.#vm.particleRadius);
+            return [tail, pointAlong(tail, direction, magnitude * scale.metersPerUnit)];
         };
 
         return this.#viewer.entities.add({
@@ -3181,6 +3887,15 @@ class SceneView {
                 material: new Cesium.PolylineArrowMaterialProperty(cesiumColor(cssColor))
             }
         });
+    }
+
+    // Maniglia del controllo "control", con la forma data da
+    // "shapeOf(control)" (vedi handleShapes.js). "poseOf(frame)" ricava la
+    // sua posa dallo stato dell'istante.
+    #addHandle(control, shapeOf, poseOf) {
+        return new HandleView(
+            this.#viewer, this.#vm, control, shapeOf(control), (time) => poseOf(this.#frameAt(time))
+        );
     }
 
     // --------------------------------------------------
@@ -3224,7 +3939,7 @@ class SceneView {
     }
 
     // --------------------------------------------------
-    // TERNE DI RIFERIMENTO NELLA POSIZIONE DI PARTENZA
+    // TERNE DI RIFERIMENTO NELLA POSIZIONE INIZIALE
     // --------------------------------------------------
     //
     // X (rosso) Est, Y (verde) Nord, Z (blu) Su: una terna solidale con
@@ -3251,11 +3966,7 @@ class SceneView {
             const { position: origin, axes } = frame.referenceFrames[system];
             const length = FRAME_AXIS_PIXELS * this.#metersPerPixelAt(origin);
             this.#framePolylines[system].forEach((polyline, i) => {
-                const tip = Cesium.Cartesian3.multiplyByScalar(axes[i], length, new Cesium.Cartesian3());
-                polyline.positions = [
-                    Cesium.Cartesian3.clone(origin),
-                    Cesium.Cartesian3.add(origin, tip, tip)
-                ];
+                polyline.positions = [Cesium.Cartesian3.clone(origin), pointAlong(origin, axes[i], length)];
             });
         });
     }
@@ -3304,6 +4015,178 @@ class SceneView {
     }
 }
 
+// ---------------------------------------------------- src/viewmodel/handleControl.js
+// ============================================================
+// handleControl.js — Parte comune ai controlli che modificano una
+// grandezza sia dai campi del pannello sia da una maniglia nella scena:
+// CartesianControl e SphericalControl (vedi HANDLE_CONTROL.md).
+//
+// Parametri comuni di un'istanza:
+//   terna di riferimento e dimensione della maniglia
+//                              -> ControlHandle (modello)
+//   condizione di attivazione  -> isActive()
+//   effetto della modifica     -> edit(change)
+// La sezione del pannello e le etichette dei campi sono scelte da
+// PanelView. Le sottoclassi aggiungono le singole coordinate della
+// grandezza e le loro unità.
+// ============================================================
+
+class HandleControl {
+    #handle;
+    #isActive;
+    #edit;
+    #notify;
+
+    // "handle": maniglia con la grandezza che modifica (ControlHandle);
+    // "isActive()": vero se la grandezza si può modificare;
+    // "edit(change)": esegue la modifica change() con i suoi effetti
+    //   sull'applicazione, oppure la ignora se il controllo non è attivo;
+    // "notify()": avvisa le viste che lo stato del controllo è cambiato.
+    constructor(handle, { isActive, edit, notify }) {
+        this.#handle = handle;
+        this.#isActive = isActive;
+        this.#edit = edit;
+        this.#notify = notify;
+    }
+
+    // Vero se il controllo è attivo.
+    get active() {
+        return this.#isActive();
+    }
+
+    // --------------------------------------------------
+    // COORDINATE
+    // --------------------------------------------------
+
+    // Copia delle coordinate della grandezza controllata.
+    get coordinates() {
+        return this.#handle.target.coordinates;
+    }
+
+    // Modifica una o più coordinate ("changes" come nel metodo change
+    // della grandezza controllata, che le valida).
+    change(changes) {
+        this.#edit(() => this.#handle.target.change(changes));
+    }
+
+    // Vero se il campo della modalità "mode" è attivo.
+    isFieldActive(mode) {
+        return this.active && this.#handle.isModeAllowed(mode);
+    }
+
+    // --------------------------------------------------
+    // MANIGLIA
+    // --------------------------------------------------
+
+    // Modalità della maniglia, nell'ordine delle figure rossa, verde e
+    // blu.
+    get handleModes() {
+        return this.#handle.modes;
+    }
+
+    // Modalità attiva (una di handleModes) o null.
+    get handleMode() {
+        return this.#handle.mode;
+    }
+
+    // Dimensione della maniglia [m].
+    get handleSize() {
+        return this.#handle.size;
+    }
+
+    // La maniglia si vede quando ha una modalità, il controllo è attivo e
+    // le sue figure hanno estensione.
+    get handleVisible() {
+        return this.handleMode !== null && this.active && this.#handle.hasExtent;
+    }
+
+    // Imposta la modalità della maniglia (una di handleModes o null). Una
+    // modalità è accettata solo se il controllo è attivo e la maniglia la
+    // ammette. Restituisce true se la modalità richiesta è quella attiva.
+    setHandleMode(mode) {
+        if (mode !== this.handleMode && (mode === null || this.active) && this.#handle.isModeAllowed(mode)) {
+            this.#handle.setMode(mode);
+            this.#notify();
+        }
+        return this.handleMode === mode && (mode === null || this.active);
+    }
+
+    // Inizio del trascinamento della maniglia. Restituisce true se il
+    // trascinamento è possibile.
+    beginDrag() {
+        if (this.handleVisible) {
+            this.#handle.beginDrag();
+        }
+        return this.#handle.dragging;
+    }
+
+    // Trascinamento: "offset" è lo spostamento dall'inizio nella modalità
+    // attiva, in gradi sugli angoli e in metri sulle lunghezze.
+    drag(offset) {
+        if (this.#handle.dragging) {
+            this.#edit(() => this.#handle.drag(offset));
+        }
+    }
+
+    // Fine del trascinamento.
+    endDrag() {
+        this.#handle.endDrag();
+    }
+}
+
+// ---------------------------------------------------- src/viewmodel/cartesianControl.js
+// ============================================================
+// cartesianControl.js — Controllo cartesiano generico: stato e comandi
+// dei tre campi del pannello e della maniglia nella scena che modificano
+// un punto controllato (vedi CARTESIAN_CONTROL.md).
+//
+// Parametri di un'istanza, oltre a quelli comuni (vedi HandleControl):
+//   punto controllato          -> CartesianHandle (modello)
+//   unità e passo della quota  -> altitudeUnit, altitudeStep
+// ============================================================
+
+
+class CartesianControl extends HandleControl {
+    altitudeUnit; // Unità della quota: { name, meters } (es. "km", 1000)
+    altitudeStep; // Passo della quota, in quella unità
+
+    // "handle": maniglia con il suo punto controllato (CartesianHandle);
+    // "options": unità e passo della quota, oltre a quelle di
+    // HandleControl.
+    constructor(handle, { altitudeUnit, altitudeStep, ...options }) {
+        super(handle, options);
+        this.altitudeUnit = altitudeUnit;
+        this.altitudeStep = altitudeStep;
+    }
+
+    // Latitudine del punto controllato [°], in [-90°, +90°].
+    get latitudeDeg() {
+        return this.coordinates.latitudeDeg;
+    }
+
+    // Longitudine del punto controllato [°], in [0°, 360°).
+    get longitudeDeg() {
+        return this.coordinates.longitudeDeg;
+    }
+
+    // Quota del punto controllato, nella sua unità.
+    get altitude() {
+        return this.coordinates.altitude / this.altitudeUnit.meters;
+    }
+
+    setLatitude(deg) {
+        this.change({ latitudeDeg: deg });
+    }
+
+    setLongitude(deg) {
+        this.change({ longitudeDeg: deg });
+    }
+
+    setAltitude(altitude) {
+        this.change({ altitude: altitude * this.altitudeUnit.meters });
+    }
+}
+
 // ---------------------------------------------------- src/viewmodel/observable.js
 // ============================================================
 // observable.js — Notifica di eventi con nome, base del ViewModel.
@@ -3327,6 +4210,68 @@ class Observable {
     }
 }
 
+// ---------------------------------------------------- src/viewmodel/sphericalControl.js
+// ============================================================
+// sphericalControl.js — Controllo sferico generico: stato e comandi dei
+// tre campi del pannello e della maniglia nella scena che modificano un
+// vettore controllato (vedi SPHERICAL_CONTROL.md).
+//
+// Parametri di un'istanza, oltre a quelli comuni (vedi HandleControl):
+//   vettore controllato e scala del vettore -> SphericalHandle (modello)
+//   unità e passo del modulo   -> magnitudeUnit, magnitudeStep
+// ============================================================
+
+
+class SphericalControl extends HandleControl {
+    magnitudeUnit; // Unità del modulo: { name } (es. "km/h")
+    magnitudeStep; // Passo del modulo, in quella unità
+
+    #handle;
+
+    // "handle": maniglia con il suo vettore controllato (SphericalHandle);
+    // "options": unità e passo del modulo, oltre a quelle di
+    // HandleControl.
+    constructor(handle, { magnitudeUnit, magnitudeStep, ...options }) {
+        super(handle, options);
+        this.#handle = handle;
+        this.magnitudeUnit = magnitudeUnit;
+        this.magnitudeStep = magnitudeStep;
+    }
+
+    // Modulo del vettore controllato, nella sua unità.
+    get magnitude() {
+        return this.coordinates.magnitude;
+    }
+
+    // Azimuth del vettore controllato [°], in [0°, 360°).
+    get azimuthDeg() {
+        return this.coordinates.azimuthDeg;
+    }
+
+    // Elevazione del vettore controllato [°], in [-90°, +90°].
+    get elevationDeg() {
+        return this.coordinates.elevationDeg;
+    }
+
+    // Distanza dell'estremità del vettore dall'origine della terna di
+    // riferimento, nella scena [m].
+    get length() {
+        return this.#handle.length;
+    }
+
+    setMagnitude(magnitude) {
+        this.change({ magnitude: magnitude });
+    }
+
+    setAzimuth(deg) {
+        this.change({ azimuthDeg: deg });
+    }
+
+    setElevation(deg) {
+        this.change({ elevationDeg: deg });
+    }
+}
+
 // ---------------------------------------------------- src/viewmodel/simulationViewModel.js
 // ============================================================
 // simulationViewModel.js — Stato e comandi dell'interfaccia.
@@ -3341,8 +4286,9 @@ class Observable {
 //   particella                                          -> Particle
 //   frecce della velocità e dell'accelerazione di Coriolis -> Arrow
 //   traiettorie                                         -> Trajectory
-//   terne nella posizione di partenza                   -> EnuFrame
-//   maniglia di posizione                               -> PositionHandle
+//   terne nella posizione iniziale                      -> EnuFrame
+//   maniglia della posizione iniziale                   -> CartesianHandle
+//   maniglie della velocità iniziale                    -> SphericalHandle
 //   asse di rotazione                                   -> RotationAxis
 //   telecamere ECI ed ECEF                              -> Camera
 // Cesium disegna nel sistema ECEF: il ViewModel esprime ogni elemento
@@ -3352,13 +4298,13 @@ class Observable {
 //   "change"            lo stato mostrato dalle viste è cambiato
 //   "frame" (frame)     calcolato lo stato di un nuovo istante
 //   "error" (message)   messaggio per l'utente (undefined = nascondi)
-//   "startPositionLocated" latitudine e longitudine di partenza prese
+//   "startPositionLocated" latitudine e longitudine iniziali prese
 //                         dalla posizione del PC
 // ============================================================
 
 
 const PICK_REQUIRES_RESET_MESSAGE =
-    "Per selezionare un nuovo punto premi prima il pulsante Reset.";
+    "Per selezionare un nuovo punto premi prima il pulsante Stop.";
 
 class SimulationViewModel extends Observable {
     // Telecamera attiva: quella ferma in "eci" oppure quella ferma in
@@ -3376,12 +4322,18 @@ class SimulationViewModel extends Observable {
         coriolis: { ecef: true } // Solo relativa alla Terra
     };
 
+    // Controllo della posizione iniziale (CartesianControl).
+    startPositionControl;
+
+    // Controlli della velocità iniziale assoluta (eci) e relativa (ecef)
+    // (SphericalControl): l'ultima velocità modificata determina l'altra.
+    velocityControls;
+
     #simulation;
     #particle;
     #clock;
     #geolocation;
     #frame;
-    #dragStart; // Posizione di partenza all'inizio del trascinamento della maniglia
 
     // "clock" e "geolocation" devono implementare SimulationClock e
     // GeolocationService. Parte da t = 0.
@@ -3391,6 +4343,21 @@ class SimulationViewModel extends Observable {
         this.#particle = simulation.particle;
         this.#clock = requireImplementation(clock, SimulationClock);
         this.#geolocation = requireImplementation(geolocation, GeolocationService);
+        // Attivazione ed effetto delle modifiche comuni ai controlli
+        // delle condizioni a t = 0.
+        const atStart = {
+            isActive: () => this.editableAtStart,
+            edit: (change) => this.#editAtStart(change),
+            notify: () => this.emit("change")
+        };
+        this.startPositionControl = new CartesianControl(
+            this.#particle.positionHandle,
+            { altitudeUnit: { name: "km", meters: 1000 }, altitudeStep: 10, ...atStart }
+        );
+        this.velocityControls = bySystem((system) => new SphericalControl(
+            this.#particle.velocityHandles[system],
+            { magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart }
+        ));
         this.#restarted();
     }
 
@@ -3404,41 +4371,16 @@ class SimulationViewModel extends Observable {
     }
 
     // Il modello di Terra si modifica solo a simulazione ferma o in
-    // pausa (posizione di partenza e velocità iniziale solo a t = 0, vedi
+    // pausa (posizione iniziale e velocità iniziale solo a t = 0, vedi
     // editableAtStart).
     get editable() {
         return !this.running;
     }
 
-    // Posizione di partenza e velocità iniziale si modificano solo a
+    // Posizione iniziale e velocità iniziale si modificano solo a
     // simulazione ferma a t = 0: non in pausa né durante la simulazione.
     get editableAtStart() {
         return this.editable && this.#clock.isAtStart();
-    }
-
-    // La longitudine di partenza si modifica come il resto della
-    // posizione, ma non ai poli.
-    get longitudeEditable() {
-        return this.editableAtStart && !this.#particle.atPole;
-    }
-
-    // Modalità della maniglia di posizione, nell'ordine degli assi X
-    // (Est), Y (Nord), Z (Su) della terna: "longitude", "latitude",
-    // "altitude".
-    get positionHandleModes() {
-        return POSITION_HANDLE_MODES;
-    }
-
-    // Modalità attiva della maniglia di posizione (una di
-    // positionHandleModes) o null.
-    get positionHandleMode() {
-        return this.#particle.positionHandle.mode;
-    }
-
-    // La maniglia si vede quando ha una modalità e la posizione di
-    // partenza è modificabile.
-    get positionHandleVisible() {
-        return this.positionHandleMode !== null && this.editableAtStart;
     }
 
     // Modello di Terra: sfera (true) o ellissoide (false).
@@ -3451,30 +4393,15 @@ class SimulationViewModel extends Observable {
         return this.#particle.radius;
     }
 
-    // Latitudine della posizione di partenza [°], in [-90°, +90°].
-    get latitudeDeg() {
-        return this.#particle.startPosition.latitudeDeg;
-    }
-
-    // Longitudine della posizione di partenza [°], in [0°, 360°).
-    get longitudeDeg() {
-        return this.#particle.startPosition.longitudeDeg;
-    }
-
-    // Quota della posizione di partenza [km].
-    get altitudeKm() {
-        return this.#particle.startPosition.altitude / 1000;
-    }
-
     // Posa { position, direction, up } della telecamera attiva in ECEF
     // all'istante "seconds" [s simulati].
     cameraPose(seconds) {
         return this.#simulation.cameras[this.cameraMode].expressedIn(this.#simulation.earth, seconds);
     }
 
-    // Terna di velocità iniziale: "ecef" (relativa) o "eci" (assoluta).
-    velocity(frame) {
-        return this.#particle.velocity[frame];
+    // Scala con cui le velocità sono rappresentate nella scena [m per m/s].
+    get velocityScale() {
+        return VELOCITY_METERS_PER_MS;
     }
 
     // Direzione dell'asse di rotazione terrestre (verso il Polo Nord), in
@@ -3504,14 +4431,15 @@ class SimulationViewModel extends Observable {
     // --------------------------------------------------
 
     // Avvia o mette in pausa la simulazione; l'avvio chiude la
-    // selezione del punto e disattiva la maniglia di posizione (i
-    // controlli della posizione perdono il focus).
+    // selezione del punto e disattiva le maniglie (i controlli di
+    // posizione e velocità perdono il focus).
     togglePlay() {
         this.#clock.running = !this.#clock.running;
         if (this.running) {
             this.pickMode = false;
-            this.#particle.positionHandle.setMode(null);
-            this.#dragStart = undefined;
+            [this.startPositionControl, ...Object.values(this.velocityControls)].forEach((control) => {
+                control.setHandleMode(null);
+            });
         }
         this.emit("change");
     }
@@ -3543,89 +4471,12 @@ class SimulationViewModel extends Observable {
             return false;
         }
         this.pickMode = false;
-        this.#editStartPosition({ latitudeDeg, longitudeDeg });
+        this.startPositionControl.change({ latitudeDeg, longitudeDeg });
         return true;
     }
 
-    // Comandi delle condizioni iniziali: il modello valida il valore e
-    // la simulazione riparte da t = 0 (vedi #editSetup e #editAtStart).
-
-    // Latitudine di partenza [°].
-    setLatitude(deg) {
-        this.#editStartPosition({ latitudeDeg: deg });
-    }
-
-    // Longitudine di partenza [°].
-    setLongitude(deg) {
-        this.#editStartPosition({ longitudeDeg: deg });
-    }
-
-    // Quota della posizione di partenza [km].
-    setAltitudeKm(km) {
-        this.#editStartPosition({ altitude: km * 1000 });
-    }
-
-    // --- Maniglia di posizione ---
-
-    // Imposta la modalità della maniglia ("latitude", "longitude",
-    // "altitude" o null). Una modalità è accettata solo se la posizione
-    // è modificabile, la longitudine solo fuori dai poli. Restituisce
-    // true se la modalità richiesta è quella attiva.
-    setPositionHandleMode(mode) {
-        const allowed = mode === null ||
-            (mode === "longitude" ? this.longitudeEditable : this.editableAtStart);
-        if (!allowed) {
-            return false;
-        }
-        if (mode !== this.positionHandleMode) {
-            this.#particle.positionHandle.setMode(mode);
-            this.emit("change");
-        }
-        return this.positionHandleMode === mode;
-    }
-
-    // Inizio del trascinamento della maniglia: memorizza la posizione di
-    // partenza a cui si sommano gli spostamenti (vedi dragPositionHandle).
-    // Restituisce true se il trascinamento è possibile.
-    beginPositionHandleDrag() {
-        if (!this.positionHandleVisible) {
-            return false;
-        }
-        const { latitudeDeg, longitudeDeg, altitude } = this.#particle.startPosition;
-        this.#dragStart = { latitudeDeg, longitudeDeg, altitude };
-        return true;
-    }
-
-    // Trascinamento della maniglia: "offset" è lo spostamento dall'inizio
-    // del trascinamento nella modalità attiva, in gradi (latitudine e
-    // longitudine) o in km (quota).
-    dragPositionHandle(offset) {
-        const start = this.#dragStart;
-        if (!start) {
-            return;
-        }
-        const changes = {
-            latitude: { latitudeDeg: start.latitudeDeg + offset },
-            longitude: { longitudeDeg: start.longitudeDeg + offset },
-            altitude: { altitude: start.altitude + offset * 1000 }
-        }[this.positionHandleMode];
-        if (changes) {
-            this.#editStartPosition(changes);
-        }
-    }
-
-    // Fine del trascinamento della maniglia.
-    endPositionHandleDrag() {
-        this.#dragStart = undefined;
-    }
-
-    // Una componente della terna di velocità iniziale "frame";
-    // component: "speedKmh", "azimuthDeg" o "elevationDeg".
-    setVelocity(frame, component, value) {
-        this.#editAtStart(() => this.#particle.setVelocity(frame, { [component]: value }));
-    }
-
-    // Modello di Terra: sfera (true) o ellissoide (false).
+    // Modello di Terra: sfera (true) o ellissoide (false). La simulazione
+    // riparte da t = 0 (vedi #editSetup).
     setSphericalEarth(spherical) {
         this.#editSetup(() => {
             this.#simulation.earth.spherical = spherical;
@@ -3647,7 +4498,7 @@ class SimulationViewModel extends Observable {
         camera.movedByUser = true;
     }
 
-    // Inquadra la posizione di partenza con le telecamere che l'utente non
+    // Inquadra la posizione iniziale con le telecamere che l'utente non
     // ha ancora spostato. "tanHalfFovWidth": tangente del semiangolo
     // del campo visivo lungo la larghezza della vista.
     frameStartPosition(tanHalfFovWidth) {
@@ -3664,22 +4515,23 @@ class SimulationViewModel extends Observable {
         this.emit("change");
     }
 
-    // Usa la posizione del PC come latitudine e longitudine di partenza,
-    // se nel frattempo
-    // l'utente non ha già scelto un punto o avviato la simulazione.
+    // Usa la posizione del PC come latitudine e longitudine iniziali,
+    // se nel frattempo l'utente non ha già scelto un punto o avviato la
+    // simulazione.
     async locateStartPosition() {
-        const fallbackLatitude = this.latitudeDeg;
-        const fallbackLongitude = this.longitudeDeg;
+        const control = this.startPositionControl;
+        const fallbackLatitude = control.latitudeDeg;
+        const fallbackLongitude = control.longitudeDeg;
         const position = await this.#geolocation.getCurrentPosition();
 
         const untouched =
-            this.editableAtStart &&
-            this.latitudeDeg === fallbackLatitude &&
-            this.longitudeDeg === fallbackLongitude;
+            control.active &&
+            control.latitudeDeg === fallbackLatitude &&
+            control.longitudeDeg === fallbackLongitude;
         if (!position || !untouched) {
             return;
         }
-        this.#editStartPosition({
+        control.change({
             latitudeDeg: position.latitudeDeg,
             longitudeDeg: position.longitudeDeg
         });
@@ -3718,15 +4570,17 @@ class SimulationViewModel extends Observable {
             // Componente orizzontale dell'accelerazione di Coriolis:
             // { position, vector }.
             coriolis: coriolis,
-            // Terne nella posizione di partenza: { position, axes: [E, N, U] }.
+            // Terne nella posizione iniziale: { position, axes: [E, N, U] }.
             referenceFrames: bySystem((system) => particle.startFrames[system].poseIn(earth, seconds)),
-            // Maniglia di posizione: { position, axes: [E, N, U] }.
+            // Maniglia della posizione iniziale: { position, axes: [E, N, U] }.
             positionHandle: particle.positionHandle.poseIn(earth, seconds),
+            // Maniglie della velocità iniziale, assoluta e relativa.
+            velocityHandles: bySystem((system) => particle.velocityHandles[system].poseIn(earth, seconds)),
             // Matrici dalle coordinate delle traiettorie (vedi
             // trajectory()) a ECEF.
             trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),
             status: {
-                ...geographicPosition(particlePositionEcef),
+                ...geographicPosition(earth.model, particlePositionEcef),
                 timeSeconds: seconds,
                 altitudeKm: state.altitude / 1000,
                 speedEcefKmh: speedKmh("ecef"),
@@ -3763,7 +4617,7 @@ class SimulationViewModel extends Observable {
         this.emit("change");
     }
 
-    // Modifica "change" della posizione di partenza o della velocità
+    // Modifica "change" della posizione iniziale o della velocità
     // iniziale: ignorata se non si è a t = 0 a simulazione ferma (la
     // notifica riallinea comunque le viste).
     #editAtStart(change) {
@@ -3774,24 +4628,22 @@ class SimulationViewModel extends Observable {
         this.#editSetup(change);
     }
 
-    // Modifica della posizione di partenza: "changes" come in
-    // Particle.setStartPosition (vedi #editAtStart).
-    #editStartPosition(changes) {
-        this.#editAtStart(() => this.#particle.setStartPosition(changes));
-    }
-
     // Chiede alle viste di nascondere il messaggio di errore.
     #hideError() {
         this.emit("error", undefined);
     }
 }
 
-// Latitudine geodetica e longitudine in [0°, 360°) di un punto ECEF.
-function geographicPosition(pointEcef) {
-    const cartographic = Cesium.Cartographic.fromCartesian(pointEcef, WGS84);
-    if (!Cesium.defined(cartographic)) {
+// Latitudine geodetica WGS84 e longitudine in [0°, 360°) di un punto
+// ECEF: quelle del punto dell'ellissoide attraversato dalla normale
+// locale del modello di Terra "earthModel". Sono le stesse coordinate
+// della posizione iniziale, con entrambi i modelli.
+function geographicPosition(earthModel, pointEcef) {
+    const ellipsoidPoint = earthModel.ellipsoidPoint(pointEcef);
+    if (!Cesium.defined(ellipsoidPoint)) {
         return { latitudeDeg: undefined, longitudeDeg: undefined };
     }
+    const cartographic = Cesium.Cartographic.fromCartesian(ellipsoidPoint, WGS84);
     return {
         latitudeDeg: Cesium.Math.toDegrees(cartographic.latitude),
         longitudeDeg: normalizeDegrees(Cesium.Math.toDegrees(cartographic.longitude))

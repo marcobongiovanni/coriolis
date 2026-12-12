@@ -6,7 +6,7 @@
 // del semiangolo del campo visivo lungo la larghezza.
 //
 // La telecamera guarda il centro della sfera della particella da una
-// direzione fissa nella terna locale Est-Nord-Su della posizione di partenza
+// direzione fissa nella terna locale Est-Nord-Su della posizione iniziale
 // (EnuFrame della particella):
 //   - azimuth CAMERA_AZIMUTH_DEG, in senso orario dal Nord;
 //   - elevazione CAMERA_ELEVATION_DEG sopra l'orizzonte locale.
@@ -20,6 +20,7 @@
 
 import * as Cesium from "cesium";
 import { directionEnu } from "../geometry/referenceFrames.js";
+import { pointAlong, tangentialComponent } from "../geometry/vectors.js";
 
 const CAMERA_AZIMUTH_DEG = 150;    // Dal Nord, in senso orario [°]
 const CAMERA_ELEVATION_DEG = 45;   // Sopra l'orizzonte locale [°]
@@ -57,14 +58,11 @@ function earthWidthFraction(position, direction, up, tanHalfFovWidth) {
 // (bisezione: allontanandosi la Terra rimpicciolisce).
 function positionForEarthWidth(target, offset, direction, up, tanHalfFovWidth) {
     const candidate = new Cesium.Cartesian3();
-    // Posizione della telecamera a "distance" da target.
-    function cameraAt(distance, result) {
-        Cesium.Cartesian3.multiplyByScalar(offset, distance, result);
-        return Cesium.Cartesian3.add(target, result, result);
-    }
     // Vero se a "distance" la Terra occupa più della frazione voluta.
     function tooLarge(distance) {
-        const fraction = earthWidthFraction(cameraAt(distance, candidate), direction, up, tanHalfFovWidth);
+        const fraction = earthWidthFraction(
+            pointAlong(target, offset, distance, candidate), direction, up, tanHalfFovWidth
+        );
         return fraction > EARTH_WIDTH_FRACTION;
     }
 
@@ -81,7 +79,7 @@ function positionForEarthWidth(target, offset, direction, up, tanHalfFovWidth) {
             far = mid;
         }
     }
-    return cameraAt(far, new Cesium.Cartesian3());
+    return pointAlong(target, offset, far);
 }
 
 // Posa { position, direction, up } che inquadra l'origine della terna
@@ -99,11 +97,7 @@ export function startPositionFraming(frame, tanHalfFovWidth) {
     const direction = C3.negate(offset, new C3());
 
     // Up: componente della normale ortogonale alla direzione di vista.
-    const up = C3.subtract(
-        normal,
-        C3.multiplyByScalar(direction, C3.dot(normal, direction), new C3()),
-        new C3()
-    );
+    const up = tangentialComponent(normal, direction);
     C3.normalize(up, up);
 
     return {

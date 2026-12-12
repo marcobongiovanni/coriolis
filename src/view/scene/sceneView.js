@@ -4,8 +4,8 @@
 // Solo presentazione: disegna ciò che il ViewModel fornisce (stato di
 // ogni istante e posa della telecamera attiva, già in coordinate ECEF)
 // e inoltra al ViewModel il punto scelto sul globo e gli spostamenti
-// della telecamera fatti dall'utente. La maniglia di posizione è
-// disegnata e trascinata da PositionHandleView.
+// della telecamera fatti dall'utente. Le maniglie della posizione e della
+// velocità sono disegnate e trascinate da HandleView.
 //
 // Orologio di Cesium come unica sorgente del tempo: le entità sono
 // aggiornate da Cesium con il "time" del frame (CallbackProperty) e
@@ -16,9 +16,11 @@
 
 import * as Cesium from "cesium";
 import { REFERENCE_SYSTEMS, bySystem } from "../../geometry/referenceFrames.js";
+import { pointAlong } from "../../geometry/vectors.js";
 import { PALETTE, cesiumColor } from "../palette.js";
 import { CameraRig } from "./cameraRig.js";
-import { PositionHandleView } from "./positionHandleView.js";
+import { cartesianHandleShape, sphericalHandleShape } from "./handleShapes.js";
+import { HandleView } from "./handleView.js";
 import { TrackLayer } from "./trackLayer.js";
 
 // Frecce: partono dalla superficie della sfera della particella e sono
@@ -26,9 +28,8 @@ import { TrackLayer } from "./trackLayer.js";
 // "minMagnitude" sono nascoste.
 const ARROW_WIDTH = 12; // [px] (serve per la punta)
 
-// Velocità: lunghezza pari allo spazio percorso in 600 s a velocità
-// costante (es. 1 km/s -> 600 km).
-const VELOCITY_ARROW = { metersPerUnit: 600, minMagnitude: 1 }; // [m per m/s], [m/s]
+// Velocità: la scala è quella delle maniglie (viewModel.velocityScale).
+const VELOCITY_ARROW_MIN_MAGNITUDE = 1; // [m/s]
 
 // Componente orizzontale dell'accelerazione di Coriolis (2ω·v·sin φ per
 // velocità relativa orizzontale alla latitudine φ): scala scelta perché
@@ -62,6 +63,7 @@ export class SceneView {
     #tracks;
     #framePolylines;
     #positionHandle;
+    #velocityHandles;
     #scratchPixelSphere = new Cesium.BoundingSphere();
 
     constructor(viewer, viewModel) {
@@ -70,8 +72,9 @@ export class SceneView {
         this.#camera = new CameraRig(viewer);
 
         this.#addParticle();
+        const velocityArrow = { metersPerUnit: viewModel.velocityScale, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
         this.#arrows = bySystem((system) => this.#addArrow(
-            VELOCITY_ARROW_NAMES[system], PALETTE[system], (frame) => frame.velocities[system], VELOCITY_ARROW
+            VELOCITY_ARROW_NAMES[system], PALETTE[system], (frame) => frame.velocities[system], velocityArrow
         ));
         this.#coriolisArrow = this.#addArrow(
             "Accelerazione di Coriolis orizzontale (ECEF)", PALETTE.coriolis, (frame) => frame.coriolis, CORIOLIS_ARROW
@@ -79,7 +82,12 @@ export class SceneView {
         this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, cesiumColor(PALETTE[system])));
         this.#addRotationAxis();
         this.#framePolylines = this.#addReferenceFrames();
-        this.#positionHandle = new PositionHandleView(viewer, viewModel, (time) => this.#frameAt(time));
+        this.#positionHandle = this.#addHandle(
+            viewModel.startPositionControl, cartesianHandleShape, (frame) => frame.positionHandle
+        );
+        this.#velocityHandles = bySystem((system) => this.#addHandle(
+            viewModel.velocityControls[system], sphericalHandleShape, (frame) => frame.velocityHandles[system]
+        ));
         this.#installPicking();
 
         viewModel.on("change", () => this.#render());
@@ -97,7 +105,8 @@ export class SceneView {
             arrows: this.#arrows,
             coriolisArrow: this.#coriolisArrow,
             frames: this.#framePolylines,
-            positionHandle: this.#positionHandle.entities
+            positionHandle: this.#positionHandle.figures,
+            velocityHandles: bySystem((system) => this.#velocityHandles[system].figures)
         };
     }
 
@@ -116,7 +125,7 @@ export class SceneView {
         return this.#vm.frameAt(this.#secondsAt(time));
     }
 
-    // Inquadratura iniziale sulla posizione di partenza, mostrata subito.
+    // Inquadratura iniziale sulla posizione iniziale, mostrata subito.
     #frameStartPosition() {
         this.#vm.frameStartPosition(this.#camera.tanHalfFovWidth);
         this.#showCamera(this.#secondsAt());
@@ -192,13 +201,8 @@ export class SceneView {
                 return [Cesium.Cartesian3.clone(center), Cesium.Cartesian3.clone(center)];
             }
             const direction = Cesium.Cartesian3.normalize(vector, new Cesium.Cartesian3());
-            const along = (origin, length) => Cesium.Cartesian3.add(
-                origin,
-                Cesium.Cartesian3.multiplyByScalar(direction, length, new Cesium.Cartesian3()),
-                new Cesium.Cartesian3()
-            );
-            const tail = along(center, this.#vm.particleRadius);
-            return [tail, along(tail, magnitude * scale.metersPerUnit)];
+            const tail = pointAlong(center, direction, this.#vm.particleRadius);
+            return [tail, pointAlong(tail, direction, magnitude * scale.metersPerUnit)];
         };
 
         return this.#viewer.entities.add({
@@ -214,6 +218,15 @@ export class SceneView {
                 material: new Cesium.PolylineArrowMaterialProperty(cesiumColor(cssColor))
             }
         });
+    }
+
+    // Maniglia del controllo "control", con la forma data da
+    // "shapeOf(control)" (vedi handleShapes.js). "poseOf(frame)" ricava la
+    // sua posa dallo stato dell'istante.
+    #addHandle(control, shapeOf, poseOf) {
+        return new HandleView(
+            this.#viewer, this.#vm, control, shapeOf(control), (time) => poseOf(this.#frameAt(time))
+        );
     }
 
     // --------------------------------------------------
@@ -257,7 +270,7 @@ export class SceneView {
     }
 
     // --------------------------------------------------
-    // TERNE DI RIFERIMENTO NELLA POSIZIONE DI PARTENZA
+    // TERNE DI RIFERIMENTO NELLA POSIZIONE INIZIALE
     // --------------------------------------------------
     //
     // X (rosso) Est, Y (verde) Nord, Z (blu) Su: una terna solidale con
@@ -284,11 +297,7 @@ export class SceneView {
             const { position: origin, axes } = frame.referenceFrames[system];
             const length = FRAME_AXIS_PIXELS * this.#metersPerPixelAt(origin);
             this.#framePolylines[system].forEach((polyline, i) => {
-                const tip = Cesium.Cartesian3.multiplyByScalar(axes[i], length, new Cesium.Cartesian3());
-                polyline.positions = [
-                    Cesium.Cartesian3.clone(origin),
-                    Cesium.Cartesian3.add(origin, tip, tip)
-                ];
+                polyline.positions = [Cesium.Cartesian3.clone(origin), pointAlong(origin, axes[i], length)];
             });
         });
     }

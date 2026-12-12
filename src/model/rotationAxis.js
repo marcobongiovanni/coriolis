@@ -3,8 +3,9 @@
 //
 // Unica definizione della rotazione terrestre: la Terra ruota attorno
 // a questo asse (vedi Earth); velocità di trascinamento, velocità
-// relativa e accelerazione di Coriolis si calcolano da qui. La direzione è l'asse Z del nodo (posa identità: asse Z di
-// World, verso il Polo Nord).
+// relativa e accelerazione di Coriolis si calcolano da qui. La direzione
+// è l'asse Z del nodo (posa identità: asse Z di World, verso il Polo
+// Nord).
 // ============================================================
 
 import * as Cesium from "cesium";

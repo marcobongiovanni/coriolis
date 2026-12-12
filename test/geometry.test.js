@@ -1,6 +1,6 @@
 // ============================================================
-// Test unitari della geometria: terna ENU, velocità in un sistema
-// rotante, angoli.
+// Test unitari della geometria: terna ENU, operazioni sui vettori,
+// velocità in un sistema rotante, angoli.
 // ============================================================
 
 import { describe, it, expect } from "vitest";
@@ -8,15 +8,13 @@ import * as Cesium from "cesium";
 import {
     REFERENCE_SYSTEMS,
     bySystem,
-    closestCircleAngle,
-    closestLineParameter,
     coriolisAcceleration,
     dragVelocity,
     enuRotation,
     normalizeDegrees,
-    relativeVelocity,
-    tangentialComponent
+    relativeVelocity
 } from "../src/geometry/referenceFrames.js";
+import { matrixAxes, pointAlong, tangentialComponent } from "../src/geometry/vectors.js";
 import { OMEGA } from "../src/model/rotationAxis.js";
 
 // Velocità angolare terrestre di prova (asse Z).
@@ -24,7 +22,7 @@ const OMEGA_Z = new Cesium.Cartesian3(0, 0, OMEGA);
 
 describe("terna Est-Nord-Su da una verticale", function () {
     const C3 = Cesium.Cartesian3;
-    const column = (matrix, i) => Cesium.Matrix3.getColumn(matrix, i, new C3());
+    const column = (matrix, i) => matrixAxes(matrix)[i];
 
     it("con la normale geodetica coincide con la terna ENU di Cesium", function () {
         const point = C3.fromDegrees(100, 30, 1000);
@@ -41,7 +39,7 @@ describe("terna Est-Nord-Su da una verticale", function () {
     it("è ortonormale destrorsa con Su uguale alla verticale data", function () {
         const up = C3.normalize(new C3(1, -2, 3), new C3());
         const enu = enuRotation(up);
-        const [east, north, z] = [0, 1, 2].map((i) => column(enu, i));
+        const [east, north, z] = matrixAxes(enu);
         expect(C3.distance(z, up)).toBeLessThan(1e-15);
         expect(C3.dot(east, north)).toBeCloseTo(0, 15);
         expect(east.z).toBeCloseTo(0, 15); // Est orizzontale
@@ -58,10 +56,19 @@ describe("terna Est-Nord-Su da una verticale", function () {
     it("ai poli con una longitudine usa l'Est del suo meridiano", function () {
         // Limite della terna avvicinandosi al polo Nord lungo il meridiano 90°.
         const nearPole = enuRotation(C3.normalize(C3.fromDegrees(90, 89.9999999), new C3()));
-        const enu = enuRotation(C3.UNIT_Z, undefined, 90);
+        const enu = enuRotation(C3.UNIT_Z, 90);
         [0, 1].forEach((i) => {
             expect(C3.distance(column(enu, i), column(nearPole, i))).toBeLessThan(1e-6);
         });
+    });
+});
+
+describe("punto lungo una direzione", function () {
+    it("sta alla distanza indicata, con segno, e si può scrivere sulla direzione", function () {
+        const origin = new Cesium.Cartesian3(1, 2, 3);
+        const direction = new Cesium.Cartesian3(0, 1, 0);
+        expect(pointAlong(origin, direction, -5)).toEqual(new Cesium.Cartesian3(1, -3, 3));
+        expect(pointAlong(origin, direction, 4, direction)).toEqual(new Cesium.Cartesian3(1, 6, 3));
     });
 });
 
@@ -126,51 +133,5 @@ describe("angoli in [0°, 360°)", function () {
     it("gli angoli già nell'intervallo restano identici", function () {
         expect(normalizeDegrees(7.1)).toBe(7.1);
         expect(Object.is(normalizeDegrees(-360), 0)).toBe(true);
-    });
-});
-
-describe("punto di una retta più vicino a un'altra", function () {
-    const C3 = Cesium.Cartesian3;
-
-    it("dà il parametro lungo la retta del punto più vicino al raggio", function () {
-        // Retta: asse Z dall'origine; raggio parallelo a X che passa per z = 5.
-        const s = closestLineParameter(new C3(-10, 3, 5), C3.UNIT_X, C3.ZERO, C3.UNIT_Z);
-        expect(s).toBeCloseTo(5, 12);
-    });
-
-    it("con rette parallele non è definito", function () {
-        expect(closestLineParameter(new C3(1, 0, 0), C3.UNIT_Z, C3.ZERO, C3.UNIT_Z)).toBeUndefined();
-    });
-});
-
-describe("punto di un cerchio più vicino a una retta", function () {
-    const C3 = Cesium.Cartesian3;
-    // Cerchio unitario nel piano XY, angolo 0 sull'asse X.
-    const circle = { center: C3.ZERO, u: C3.UNIT_X, v: C3.UNIT_Y, radius: 1 };
-    // Retta parallela a Z che passa per il punto del piano XY a distanza
-    // "distance" dal centro, nella direzione di angolo "angle".
-    const verticalRay = (angle, distance = 1) => [
-        new C3(distance * Math.cos(angle), distance * Math.sin(angle), 5),
-        new C3(0, 0, -1)
-    ];
-
-    it("trova l'angolo del punto attraversato dalla retta", function () {
-        expect(closestCircleAngle(...verticalRay(1), circle)).toBeCloseTo(1, 6);
-        expect(closestCircleAngle(...verticalRay(-2.5), circle)).toBeCloseTo(-2.5, 6);
-    });
-
-    it("con la retta lontana dal cerchio dà la direzione della retta (nessuna attenuazione)", function () {
-        expect(closestCircleAngle(...verticalRay(0.8, 50), circle)).toBeCloseTo(0.8, 6);
-    });
-
-    it("parte dall'angolo indicato e varia con continuità oltre un giro", function () {
-        expect(closestCircleAngle(...verticalRay(0.1), circle, 6)).toBeCloseTo(2 * Math.PI + 0.1, 6);
-    });
-
-    it("tra due minimi resta su quello vicino alla partenza", function () {
-        // Retta nel piano XY lungo Y, per x = 0.5: tocca il cerchio in due punti.
-        const ray = [new C3(0.5, -5, 0), C3.UNIT_Y];
-        expect(closestCircleAngle(...ray, circle, 1)).toBeCloseTo(Math.acos(0.5), 6);
-        expect(closestCircleAngle(...ray, circle, -1)).toBeCloseTo(-Math.acos(0.5), 6);
     });
 });

@@ -17,7 +17,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { ROOT, build } from "./build.mjs";
+import { ROOT, build, sandcastleText } from "./build.mjs";
 
 const DOCS = path.join(ROOT, "docs");
 const require = createRequire(import.meta.url);
@@ -90,10 +90,7 @@ function main() {
     const config = readConfig();
     const cesiumVersion = require("cesium/package.json").version;
 
-    // Script della simulazione, senza il riferimento alla mappa
-    // sorgente (che serve solo in locale).
-    const script = fs.readFileSync(build(), "utf8")
-        .replace(/^\/\/# sourceMappingURL=.*\r?\n?/m, "");
+    const script = sandcastleText(build());
 
     fs.mkdirSync(DOCS, { recursive: true });
     fs.writeFileSync(path.join(DOCS, "index.html"), pageHtml(config, cesiumVersion), "utf8");

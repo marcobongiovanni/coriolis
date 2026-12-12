@@ -1,0 +1,33 @@
+// ============================================================
+// cartesianHandle.js — Maniglia cartesiana: modifica un punto
+// controllato trascinandola nella scena (vedi CARTESIAN_CONTROL.md).
+//
+// È la terna di riferimento del punto: la sua origine è il punto stesso
+// o un punto solidale con esso. Modalità (vedi ControlHandle):
+//   "longitude" trascinamento lungo il parallelo, non ai poli;
+//   "latitude"  trascinamento lungo il meridiano;
+//   "altitude"  trascinamento lungo l'asse Z (Su).
+// ============================================================
+
+import { ControlHandle } from "./controlHandle.js";
+
+// Coordinata di ogni modalità, nell'ordine delle figure rossa, verde e blu
+// (assi X, Y, Z).
+const CARTESIAN_HANDLE_COORDINATES = {
+    longitude: "longitudeDeg",
+    latitude: "latitudeDeg",
+    altitude: "altitude"
+};
+
+export class CartesianHandle extends ControlHandle {
+    // "point": punto controllato (ControlledPoint);
+    // "size": dimensione della maniglia [m].
+    constructor(point, size) {
+        super(point, CARTESIAN_HANDLE_COORDINATES, size);
+    }
+
+    // La longitudine non si modifica ai poli.
+    isModeAllowed(mode) {
+        return super.isModeAllowed(mode) && !(mode === "longitude" && this.target.atPole);
+    }
+}

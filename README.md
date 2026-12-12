@@ -38,21 +38,32 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | Percorso | Livello | Contenuto |
 |---|---|---|
 | `src/geometry/referenceFrames.js` | condiviso | Funzioni pure: rotazione e direzioni della terna Est-Nord-Su, velocità in un sistema rotante, angoli. |
+| `src/geometry/vectors.js` | condiviso | Operazioni sui vettori: punto lungo una direzione, componente tangenziale, assi di una rotazione. |
+| `src/geometry/curves.js` | condiviso | Retta e cerchio lungo cui si muovono le maniglie: punti, sezioni e punto più vicino al raggio del mouse. |
 | `src/model/sceneNode.js` | Model | `SceneNode`: nodo della gerarchia della scena (padre-figlio), da cui discendono tutti gli elementi del modello che corrispondono a oggetti della scena; posa di ogni nodo (origine e assi nel sistema del padre) e trasformazioni tra i sistemi dei nodi. |
 | `src/model/earth.js` | Model | `Earth`: nodo "Terra" (sistema ECEF) con il modello di Terra attivo; modelli di Terra (sfera, ellissoide WGS84 con J2 e J4): gravità, potenziale, superficie. |
-| `src/model/rotationAxis.js` | Model | `RotationAxis`: asse di rotazione terrestre e velocità angolare (unica definizione della rotazione terrestre), velocità di trascinamento e relativa. |
-| `src/model/particle.js` | Model | `Particle`: punto materiale (baricentro nel punto di contatto) disegnato come sfera; condizioni iniziali e loro regole di validità, stato iniziale e corrente, frecce della velocità, terne, maniglia di posizione e traiettorie. |
+| `src/model/rotationAxis.js` | Model | `RotationAxis`: asse di rotazione terrestre e velocità angolare (unica definizione della rotazione terrestre), velocità di trascinamento e relativa, accelerazione di Coriolis. |
+| `src/model/particle.js` | Model | `Particle`: punto materiale (baricentro nel punto di contatto) disegnato come sfera; condizioni iniziali (le regole di validità sono in `ControlledPoint` e `ControlledVector`), stato iniziale e corrente, frecce della velocità, terne, maniglie della posizione e della velocità, traiettorie. |
 | `src/model/arrow.js` | Model | `Arrow`: grandezza vettoriale della particella, disegnata nel centro della sua sfera (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
-| `src/model/enuFrame.js` | Model | `EnuFrame`: terna Est-Nord-Su nella posizione di partenza, ferma nel sistema del padre (World o Terra); conversioni della velocità tra componenti ENU e modulo/azimuth/elevazione. |
-| `src/model/positionHandle.js` | Model | `PositionHandle`: maniglia di posizione (terna Est-Nord-Su nel centro della sfera a t = 0, figlia della Terra) e sua modalità (latitudine, longitudine o quota). |
+| `src/model/enuFrame.js` | Model | `EnuFrame`: terna Est-Nord-Su con origine in un punto (per le terne locali il centro della sfera a t = 0), ferma nel sistema del padre (World o Terra); conversioni dei vettori tra componenti ENU e coordinate cartesiane. |
+| `src/model/controlledQuantity.js` | Model | `ControlledQuantity`: parte comune alle grandezze modificate da un controllo con maniglia: coordinate sempre valide e loro modifica. |
+| `src/model/controlledPoint.js` | Model | `ControlledPoint`: punto controllato da un controllo cartesiano (latitudine, longitudine, quota) e regole di validità delle coordinate. |
+| `src/model/controlledVector.js` | Model | `ControlledVector`: vettore controllato da un controllo sferico (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
+| `src/model/controlHandle.js` | Model | `ControlHandle`: parte comune alle maniglie (terna Est-Nord-Su): modalità, dimensione e trascinamento. |
+| `src/model/cartesianHandle.js` | Model | `CartesianHandle`: maniglia cartesiana, che modifica latitudine, longitudine o quota di un punto controllato. |
+| `src/model/sphericalHandle.js` | Model | `SphericalHandle`: maniglia sferica, che modifica modulo, azimuth o elevazione di un vettore controllato; scala del vettore nella scena. |
 | `src/model/trajectory.js` | Model | `Trajectory`: posizioni del centro della sfera della particella, nel sistema del padre (World o Terra). |
 | `src/model/camera.js`, `cameraFraming.js` | Model | `Camera`: telecamera ferma nel sistema del padre (World o Terra), con la sua posa e l'inquadratura iniziale. |
 | `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, tempo, integrazione e urti delle particelle. |
 | `src/services/interfaces.js` | servizi | Interfacce `SimulationClock` e `GeolocationService`. |
 | `src/services/cesiumClock.js`, `browserGeolocation.js` | servizi | Implementazioni con l'orologio di Cesium e la Geolocation API. |
 | `src/viewmodel/simulationViewModel.js` | ViewModel | Stato mostrato, comandi, regole dell'interfaccia (es. controlli bloccati durante la simulazione), stato di ogni istante in coordinate ECEF. |
+| `src/viewmodel/observable.js` | ViewModel | `Observable`: notifica di eventi con nome, base di `SimulationViewModel`. |
+| `src/viewmodel/handleControl.js` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `HANDLE_CONTROL.md`). |
+| `src/viewmodel/cartesianControl.js` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
+| `src/viewmodel/sphericalControl.js` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `SPHERICAL_CONTROL.md`). |
 | `src/view/panel/` | View | Pannello dei controlli (DOM) e suo stile. |
-| `src/view/scene/` | View | Scena Cesium: entità, tracce, presentazione della telecamera attiva, comandi del mouse e pan, maniglia di posizione (disegno e trascinamento). |
+| `src/view/scene/` | View | Scena Cesium: entità, tracce, presentazione della telecamera attiva, comandi del mouse e pan, maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
 | `src/view/palette.js` | View | Colori comuni a scena e legenda. |
 | `src/main.js` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
 | `test/` | | Test unitari di modello e ViewModel (Vitest, in Node). |
@@ -77,6 +88,8 @@ che discende da `SceneNode`:
 | Traiettorie assoluta e relativa | `Trajectory` (`particle.trajectories`) |
 | Terne locali assoluta e relativa | `EnuFrame` (`particle.startFrames`) |
 | Asse di rotazione | `RotationAxis` (`simulation.rotationAxis`) |
+| Maniglia della posizione iniziale | `CartesianHandle` (`particle.positionHandle`) |
+| Maniglie della velocità assoluta e relativa | `SphericalHandle` (`particle.velocityHandles`) |
 | Telecamere ECI ed ECEF | `Camera` (`simulation.cameras`) |
 
 Gli elementi formano una gerarchia padre-figlio con radice World (il
@@ -89,12 +102,15 @@ World (ECI)
 │   ├── traiettoria relativa
 │   ├── freccia della velocità relativa
 │   ├── freccia dell'accelerazione di Coriolis
+│   ├── maniglia della posizione iniziale
+│   ├── maniglia della velocità relativa
 │   └── Telecamera ECEF
 ├── asse di rotazione
 ├── particella
 ├── terna locale assoluta
 ├── traiettoria assoluta
 ├── freccia della velocità assoluta
+├── maniglia della velocità assoluta
 └── Telecamera ECI
 ```
 
@@ -129,6 +145,7 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 | `npm run e2e:ui` | Come sopra, con l'interfaccia grafica di Playwright. |
 | `npm run test:all` | Tutti i test. |
 | `npm run lint` | Controlla il codice con ESLint, comprese le dipendenze consentite tra i livelli MVVM. |
+| `npm run build` | Genera `dist/sandcastle.js`. |
 | `npm run sandcastle` | Genera `dist/sandcastle.js` e lo **copia negli appunti**. |
 | `npm run pages` | Genera la cartella `docs/` da pubblicare su GitHub Pages. |
 
@@ -209,15 +226,19 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 ## Test
 
 **Unitari del modello**:
-- `test/geometry.test.js`: terna Est-Nord-Su (anche ai poli), velocità
-  in un sistema rotante, angoli, punto di una retta o di un cerchio più
-  vicino a una retta;
-- `test/enuFrame.test.js`: conversioni della velocità tra componenti
-  ENU e modulo/azimuth/elevazione;
+- `test/geometry.test.js`: terna Est-Nord-Su (anche ai poli), operazioni
+  sui vettori, velocità in un sistema rotante, angoli;
+- `test/curves.test.js`: retta e cerchio delle maniglie: sezioni, posa,
+  punto più vicino al raggio del mouse;
+- `test/enuFrame.test.js`: conversioni dei vettori tra componenti ENU e
+  coordinate cartesiane;
+- `test/controlledVector.test.js`: regole di validità del vettore
+  controllato e conversioni tra componenti ENU e
+  modulo/azimuth/elevazione;
 - `test/particle.test.js`: regole di validità delle condizioni
   iniziali, stato iniziale, coerenza tra velocità relativa e assoluta
-  (`v_ECI = v_ECEF + ω × r`), frecce della velocità, terne e maniglia
-  nella posizione di partenza, traiettorie;
+  (`v_ECI = v_ECEF + ω × r`), frecce della velocità, terne e maniglie
+  nella posizione iniziale, traiettorie;
 - `test/sceneNode.test.js`: relazioni padre-figlio, trasformazioni tra
   i sistemi dei nodi, gerarchia della scena della simulazione;
 - `test/camera.test.js`: posa delle telecamere ferma in ECI o in ECEF,
@@ -235,21 +256,28 @@ minima della scena e configurare particelle e simulazioni.
 
 **Unitari del ViewModel** (`test/viewModel.test.js`, senza browser, con
 orologio e geolocalizzazione finti): play/pausa e blocco dei controlli,
-Reset, posizione di partenza e velocità iniziale bloccate in pausa,
-longitudine ai poli,
-maniglia di posizione (modalità e trascinamento), selezione del punto,
+Reset, posizione iniziale e velocità iniziale bloccate in pausa,
+longitudine ai poli, maniglie della posizione e della velocità (modalità e
+trascinamento),
+selezione del punto,
 posizione del PC, stato di ogni istante, traiettorie, telecamere
 indipendenti.
+
+`test/cartesianControl.test.js` e `test/sphericalControl.test.js` provano
+i controlli generici cartesiano e sferico su un punto e un vettore
+qualsiasi, senza particella né simulazione.
 
 **End-to-end** (`e2e/app.spec.js`, browser: Edge su Windows, Chromium
 altrove; si può forzare con la variabile `PW_CHANNEL`, es. `chrome`): avvio senza errori, play/pausa e
 controlli disattivati, stop dopo una simulazione (regressione del bug
-"This object was destroyed"), pulsante *Punto iniziale*, longitudine
+"This object was destroyed"), pulsante *Posizione iniziale*, longitudine
 ciclica, latitudine limitata, coerenza delle velocità nei campi,
 caselle di *Visualizzazione*, telecamere ECI ed ECEF indipendenti, pan,
-maniglia di posizione (focus, trascinamento in latitudine e quota, anche
+maniglia della posizione (focus, trascinamento in latitudine e quota, anche
 lontano dalla Terra senza attenuazione, cambio
-di modalità con il clic), posizione e velocità bloccate in pausa e longitudine ai
+di modalità con il clic), maniglie della velocità (una sola visibile,
+secondo la colonna con il focus; trascinamento di modulo, azimuth ed
+elevazione), posizione e velocità bloccate in pausa e longitudine ai
 poli.
 
 I test end-to-end bloccano le richieste di rete (mappe di Cesium ion):

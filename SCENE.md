@@ -1,0 +1,135 @@
+# Scena
+
+Definizioni relative alla scena: gerarchia dei nodi ed elementi
+disegnati. Ogni termine indica un solo concetto ed ogni concetto ha un
+solo termine che lo definisce. I termini in grassetto rimandano alla loro
+definizione. Dove esiste, è indicato l'elemento corrispondente nel codice.
+
+I termini della simulazione (tempo, condizioni iniziali, reset) sono
+definiti in SIMULATION.md. I controlli di interazione utente (campi del
+pannello e maniglie nella scena) sono descritti in USER_PANEL.md e, per i
+controlli generici, in HANDLE_CONTROL.md (parte comune),
+CARTESIAN_CONTROL.md e SPHERICAL_CONTROL.md. Le telecamere e i loro
+comandi sono descritti in CAMERA.md. In questi file sono definiti anche i
+termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
+**Particella**, sono definiti in GLOBAL.md.
+
+## Gerarchia della scena
+
+- **Nodo di scena**: elemento del modello che corrisponde a un oggetto
+  della scena. I nodi formano una gerarchia con relazioni padre-figlio:
+  ogni nodo ha un solo padre, tranne **World**, e la sua posa è espressa
+  nel sistema di coordinate del padre.
+  Nel codice: `SceneNode`.
+
+- **World**: **Nodo di scena** radice della gerarchia (senza padre). Il
+  suo sistema di coordinate è **ECI**. Figli: **Nodo Terra**,
+  **Nodo Asse di rotazione**, **Nodo Particella**,
+  **Terna locale assoluta**,
+  **Traiettoria assoluta**, **Freccia della velocità assoluta**,
+  **Maniglia sferica** della **Velocità assoluta**,
+  **Telecamera ECI**.
+  Nel codice: `simulation.world`.
+
+- **Nodo Terra**: **Nodo di scena** che rappresenta la **Terra**. Il suo
+  sistema di coordinate è **ECEF**, quindi ruota rispetto a **World**
+  attorno all'**Asse di rotazione**. È raffigurato dal globo di Cesium,
+  che ha sempre la forma dell'**Ellissoide WGS84**, anche con la
+  **Terra sferica**. Figlio di **World**. Figli:
+  **Terna locale relativa**, **Traiettoria relativa**,
+  **Freccia della velocità relativa**,
+  **Freccia dell'accelerazione di Coriolis**,
+  **Maniglia cartesiana** della **Posizione iniziale**,
+  **Maniglia sferica** della **Velocità relativa**,
+  **Telecamera ECEF**.
+  Nel codice: `Earth`, `simulation.earth`.
+
+- **Nodo Asse di rotazione**: **Nodo di scena** che rappresenta
+  l'**Asse di rotazione**, lungo l'asse Z del suo sistema di coordinate,
+  che coincide con quello di **World** (**ECI**). È raffigurato dalla
+  **Linea dell'asse di rotazione**. Figlio di **World**, non ha figli.
+  Nel codice: `RotationAxis`, `simulation.rotationAxis`.
+
+- **Nodo Particella**: **Nodo di scena** che rappresenta la
+  **Particella**. Il suo sistema di coordinate coincide con quello di
+  **World** (**ECI**): la **Particella** si sposta al suo interno. È
+  raffigurato dalla **Sfera**. Figlio di **World**, non ha figli: gli
+  elementi che si riferiscono alla **Particella** (ogni **Freccia**,
+  **Traiettoria**, **Terna locale** e **Maniglia**) sono figli di
+  **World** o del **Nodo Terra**.
+  Nel codice: `Particle`, `simulation.particle`.
+
+- **Sfera**: forma geometrica con cui la **Particella** è disegnata
+  nella scena. Il termine indica sempre la forma disegnata, mai
+  l'oggetto fisico. Ha raggio fisso, che non entra nella dinamica, ed è
+  appoggiata sulla **Particella** lungo la **Normale locale**.
+  Nel codice: `particle.radius` (appartiene al **Nodo Particella**).
+
+- **Centro della sfera**: punto che rappresenta il centro della **Sfera**.
+  Si trova ad un raggio di distanza dalla **Particella** lungo la
+  **Normale locale**. Si riferiscono a questo punto ogni **Freccia**, ogni
+  **Traiettoria**, la **Terna locale assoluta**, la
+  **Terna locale relativa** e l'**Inquadratura iniziale**.
+  Nel codice: `particle.state.sphereCenter`.
+
+## Elementi della scena
+
+- **Freccia**: rappresentazione a forma di freccia di una grandezza
+  vettoriale della **Particella**. E' disegnata lungo la direzione
+  del vettore da rappresentare a partire da un raggio di distanza
+  dal **Centro della sfera** (cioè dal bordo della **Sfera**).
+  Nel codice: `Arrow`, `particle.velocityArrows`, `particle.coriolisArrow`.
+
+- **Freccia della velocità assoluta**: **Freccia** che rappresenta
+  la **Velocità assoluta** (rossa). La sua lunghezza è pari alla
+  distanza percorsa in 600 s a velocità costante. E' nascosta per
+  valori di velocità inferiori ad 1 m/s. Figlia di **World**.
+  Nel codice: `particle.velocityArrows.eci`.
+
+- **Freccia della velocità relativa**: **Freccia** che rappresenta
+  la **Velocità relativa** (verde). La sua lunghezza è pari alla
+  distanza percorsa in 600 s a velocità costante. E' nascosta per
+  valori di velocità inferiori ad 1 m/s. Figlia del **Nodo Terra**.
+  Nel codice: `particle.velocityArrows.ecef`.
+
+- **Freccia dell'accelerazione di Coriolis**: **Freccia** che rappresenta
+  la componente orizzontale dell'**Accelerazione di Coriolis** (gialla),
+  cioè la sua proiezione sul piano perpendicolare alla **Normale locale**
+  nella **Particella**. La sua lunghezza è proporzionale al modulo di
+  questa componente: 8000 km per ogni m/s². Con **Velocità relativa**
+  orizzontale il modulo vale 2·`OMEGA`·v·sin φ, con φ la latitudine: ai
+  poli la freccia è lunga circa il doppio della
+  **Freccia della velocità relativa**, all'equatore è nulla. E' nascosta per valori inferiori a
+  10⁻⁴ m/s². Figlia del **Nodo Terra**.
+  Nel codice: `particle.coriolisArrow`, `tangentialComponent`.
+
+- **Terna locale assoluta**: **Terna locale** definita al **Centro della sfera**
+  a t = 0. Resta fissa nel tempo rispetto al sistema **ECI**. Gli assi sono
+  disegnati in rosso (X - Est), verde (Y - Nord) e blu (Z - Su).
+  Figlia di **World**.
+  Nel codice: `particle.startFrames.eci`.
+
+- **Terna locale relativa**: **Terna locale** definita al **Centro della sfera**
+  a t = 0. Resta fissa nel tempo rispetto al sistema **ECEF**. Gli assi sono
+  disegnati in rosso (X - Est), verde (Y - Nord) e blu (Z - Su).
+  Figlia del **Nodo Terra**.
+  Nel codice: `particle.startFrames.ecef`.
+
+- **Traiettoria**: rappresentazione della sequenza delle posizioni
+  del **Centro della sfera** dall'ultimo **Reset**.
+  Nel codice: `Trajectory`, `particle.trajectories`.
+
+- **Traiettoria assoluta**: **Traiettoria**, raffigurata in rosso, riferita al
+  sistema di coordinate **ECI**. Figlia di **World**.
+  Nel codice: `particle.trajectories.eci`.
+
+- **Traiettoria relativa**: **Traiettoria**, raffigurata in verde, riferita al
+  sistema di coordinate **ECEF**. Figlia del **Nodo Terra**.
+  Nel codice: `particle.trajectories.ecef`.
+
+- **Linea dell'asse di rotazione**: rappresentazione
+  dell'**Asse di rotazione** (viola). È formata da due tratti, che vanno da
+  ciascun polo dell'**Ellissoide WGS84** verso lo spazio fino a 9000 km
+  dal **Centro della Terra**: la parte interna al globo non è disegnata.
+  Nel codice: `SceneView.#addRotationAxis` (disegna il
+  **Nodo Asse di rotazione**).

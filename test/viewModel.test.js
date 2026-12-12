@@ -97,9 +97,9 @@ describe("avvio e arresto", function () {
         expect(clock.running).toBe(true);
         expect(vm.editable).toBe(false);
 
-        vm.setLatitude(10);
+        vm.startPositionControl.setLatitude(10);
         vm.setSphericalEarth(false);
-        expect(vm.latitudeDeg).toBe(45);
+        expect(vm.startPositionControl.latitudeDeg).toBe(45);
         expect(vm.sphericalEarth).toBe(true);
 
         vm.togglePlay();
@@ -136,55 +136,55 @@ describe("condizioni iniziali", function () {
         expect(events).toEqual(["change"]);
     });
 
-    it("la quota cambia la posizione di partenza", function () {
-        vm.setAltitudeKm(225);
-        expect(vm.altitudeKm).toBe(225);
+    it("la quota cambia la posizione iniziale", function () {
+        vm.startPositionControl.setAltitude(225);
+        expect(vm.startPositionControl.altitude).toBe(225);
         expect(vm.frame.status.altitudeKm).toBeCloseTo(225, 6);
     });
 
-    it("in pausa posizione di partenza e velocità iniziale non si modificano", function () {
+    it("in pausa posizione iniziale e velocità iniziale non si modificano", function () {
         runAndPause();
-        const azimuthBefore = vm.velocity("eci").azimuthDeg;
+        const azimuthBefore = vm.velocityControls.eci.azimuthDeg;
         expect(vm.editable).toBe(true);
         expect(vm.editableAtStart).toBe(false);
-        vm.setLatitude(10);
-        vm.setLongitude(10);
-        vm.setAltitudeKm(100);
-        vm.setVelocity("ecef", "speedKmh", 1000);
-        vm.setVelocity("eci", "azimuthDeg", 30);
-        expect([vm.latitudeDeg, vm.longitudeDeg, vm.altitudeKm]).toEqual([45, 7.1, 0]);
-        expect(vm.velocity("ecef").speedKmh).toBe(0);
-        expect(vm.velocity("eci").azimuthDeg).toBe(azimuthBefore);
+        vm.startPositionControl.setLatitude(10);
+        vm.startPositionControl.setLongitude(10);
+        vm.startPositionControl.setAltitude(100);
+        vm.velocityControls.ecef.setMagnitude(1000);
+        vm.velocityControls.eci.setAzimuth(30);
+        expect([vm.startPositionControl.latitudeDeg, vm.startPositionControl.longitudeDeg, vm.startPositionControl.altitude]).toEqual([45, 7.1, 0]);
+        expect(vm.velocityControls.ecef.magnitude).toBe(0);
+        expect(vm.velocityControls.eci.azimuthDeg).toBe(azimuthBefore);
         expect(clock.atStart).toBe(false);
     });
 
     it("a t = 0 la velocità iniziale si modifica", function () {
-        vm.setVelocity("ecef", "speedKmh", 1000);
-        expect(vm.velocity("ecef").speedKmh).toBe(1000);
+        vm.velocityControls.ecef.setMagnitude(1000);
+        expect(vm.velocityControls.ecef.magnitude).toBe(1000);
     });
 
     it("ai poli la longitudine non si modifica", function () {
-        vm.setLatitude(90);
-        expect(vm.longitudeEditable).toBe(false);
-        vm.setLongitude(100);
-        expect(vm.longitudeDeg).toBe(7.1);
-        vm.setLatitude(80);
-        expect(vm.longitudeEditable).toBe(true);
+        vm.startPositionControl.setLatitude(90);
+        expect(vm.startPositionControl.isFieldActive("longitude")).toBe(false);
+        vm.startPositionControl.setLongitude(100);
+        expect(vm.startPositionControl.longitudeDeg).toBe(7.1);
+        vm.startPositionControl.setLatitude(80);
+        expect(vm.startPositionControl.isFieldActive("longitude")).toBe(true);
     });
 
     it("la longitudine viene avvolta e la latitudine limitata", function () {
-        vm.setLongitude(-1);
-        expect(vm.longitudeDeg).toBe(359);
-        vm.setLatitude(120);
-        expect(vm.latitudeDeg).toBe(90);
+        vm.startPositionControl.setLongitude(-1);
+        expect(vm.startPositionControl.longitudeDeg).toBe(359);
+        vm.startPositionControl.setLatitude(120);
+        expect(vm.startPositionControl.latitudeDeg).toBe(90);
     });
 
     it("lo stato riporta il modulo della componente orizzontale di Coriolis: 2ω·v·sin φ", function () {
         // Particella lanciata verso Est (velocità relativa orizzontale) su
         // Terra sferica: la normale è radiale e φ è la latitudine
         // geocentrica del baricentro.
-        vm.setVelocity("ecef", "azimuthDeg", 90);
-        vm.setVelocity("ecef", "speedKmh", 3600);
+        vm.velocityControls.ecef.setAzimuth(90);
+        vm.velocityControls.ecef.setMagnitude(3600);
         const position = simulation.particle.state.position;
         const sinLatitude = position.z / Cesium.Cartesian3.magnitude(position);
         expect(vm.frame.status.coriolisMs2).toBeCloseTo(2 * 7.292115e-5 * 1000 * sinLatitude, 9);
@@ -192,14 +192,14 @@ describe("condizioni iniziali", function () {
     });
 
     it("la terna modificata determina l'altra", function () {
-        vm.setVelocity("ecef", "speedKmh", 1000);
-        expect(vm.velocity("ecef").speedKmh).toBe(1000);
-        expect(vm.velocity("eci").speedKmh).not.toBeCloseTo(1000, 0);
+        vm.velocityControls.ecef.setMagnitude(1000);
+        expect(vm.velocityControls.ecef.magnitude).toBe(1000);
+        expect(vm.velocityControls.eci.magnitude).not.toBeCloseTo(1000, 0);
         expect(vm.frame.status.speedEcefKmh).toBeCloseTo(1000, 6);
     });
 });
 
-describe("scelta della posizione di partenza sul globo", function () {
+describe("scelta della posizione iniziale sul globo", function () {
     it("richiede il Reset se il tempo è avanzato", function () {
         runAndPause();
         events.length = 0;
@@ -208,18 +208,18 @@ describe("scelta della posizione di partenza sul globo", function () {
         expect(events).toEqual([["error", PICK_REQUIRES_RESET_MESSAGE]]);
     });
 
-    it("il punto scelto dà latitudine e longitudine di partenza e chiude la selezione", function () {
+    it("il punto scelto dà latitudine e longitudine iniziali e chiude la selezione", function () {
         vm.togglePickMode();
         expect(vm.pickMode).toBe(true);
         expect(vm.pickStartPosition(10, -20)).toBe(true);
         expect(vm.pickMode).toBe(false);
-        expect(vm.latitudeDeg).toBeCloseTo(10, 12);
-        expect(vm.longitudeDeg).toBeCloseTo(340, 12);
+        expect(vm.startPositionControl.latitudeDeg).toBeCloseTo(10, 12);
+        expect(vm.startPositionControl.longitudeDeg).toBeCloseTo(340, 12);
     });
 
     it("fuori dalla modalità selezione il punto è ignorato", function () {
         expect(vm.pickStartPosition(10, 20)).toBe(false);
-        expect(vm.latitudeDeg).toBe(45);
+        expect(vm.startPositionControl.latitudeDeg).toBe(45);
     });
 
     it("l'avvio della simulazione chiude la selezione", function () {
@@ -229,61 +229,61 @@ describe("scelta della posizione di partenza sul globo", function () {
     });
 });
 
-describe("maniglia di posizione", function () {
+describe("maniglia della posizione iniziale", function () {
     it("la modalità la rende visibile; la perdita del focus la nasconde", function () {
-        expect(vm.positionHandleVisible).toBe(false);
-        expect(vm.setPositionHandleMode("latitude")).toBe(true);
-        expect(vm.positionHandleVisible).toBe(true);
+        expect(vm.startPositionControl.handleVisible).toBe(false);
+        expect(vm.startPositionControl.setHandleMode("latitude")).toBe(true);
+        expect(vm.startPositionControl.handleVisible).toBe(true);
         expect(events).toEqual(["change"]);
-        vm.setPositionHandleMode(null);
-        expect(vm.positionHandleVisible).toBe(false);
+        vm.startPositionControl.setHandleMode(null);
+        expect(vm.startPositionControl.handleVisible).toBe(false);
     });
 
     it("le modalità hanno l'ordine degli assi X, Y, Z", function () {
-        expect(vm.positionHandleModes).toEqual(["longitude", "latitude", "altitude"]);
+        expect(vm.startPositionControl.handleModes).toEqual(["longitude", "latitude", "altitude"]);
     });
 
     it("in pausa e durante la simulazione non si attiva ed è invisibile", function () {
-        vm.setPositionHandleMode("altitude");
+        vm.startPositionControl.setHandleMode("altitude");
         vm.togglePlay();
-        expect(vm.positionHandleMode).toBeNull();
-        expect(vm.setPositionHandleMode("altitude")).toBe(false);
+        expect(vm.startPositionControl.handleMode).toBeNull();
+        expect(vm.startPositionControl.setHandleMode("altitude")).toBe(false);
         clock.atStart = false;
         vm.togglePlay();
-        expect(vm.setPositionHandleMode("altitude")).toBe(false);
-        expect(vm.positionHandleVisible).toBe(false);
+        expect(vm.startPositionControl.setHandleMode("altitude")).toBe(false);
+        expect(vm.startPositionControl.handleVisible).toBe(false);
     });
 
     it("ai poli la modalità longitudine non si attiva", function () {
-        vm.setLatitude(-90);
-        expect(vm.setPositionHandleMode("longitude")).toBe(false);
-        expect(vm.setPositionHandleMode("latitude")).toBe(true);
+        vm.startPositionControl.setLatitude(-90);
+        expect(vm.startPositionControl.setHandleMode("longitude")).toBe(false);
+        expect(vm.startPositionControl.setHandleMode("latitude")).toBe(true);
     });
 
-    it("il trascinamento somma lo spostamento alla posizione iniziale del trascinamento", function () {
-        expect(vm.beginPositionHandleDrag()).toBe(false); // Senza modalità
-        vm.setPositionHandleMode("latitude");
-        expect(vm.beginPositionHandleDrag()).toBe(true);
-        vm.dragPositionHandle(5);
-        expect(vm.latitudeDeg).toBe(50);
-        vm.dragPositionHandle(-10);
-        expect(vm.latitudeDeg).toBe(35);
-        vm.dragPositionHandle(60);
-        expect(vm.latitudeDeg).toBe(90); // Limitata come dal controllo
-        vm.endPositionHandleDrag();
-        vm.dragPositionHandle(1);
-        expect(vm.latitudeDeg).toBe(90); // Trascinamento concluso
+    it("il trascinamento somma lo spostamento alla posizione che si aveva alla pressione", function () {
+        expect(vm.startPositionControl.beginDrag()).toBe(false); // Senza modalità
+        vm.startPositionControl.setHandleMode("latitude");
+        expect(vm.startPositionControl.beginDrag()).toBe(true);
+        vm.startPositionControl.drag(5);
+        expect(vm.startPositionControl.latitudeDeg).toBe(50);
+        vm.startPositionControl.drag(-10);
+        expect(vm.startPositionControl.latitudeDeg).toBe(35);
+        vm.startPositionControl.drag(60);
+        expect(vm.startPositionControl.latitudeDeg).toBe(90); // Limitata come dal controllo
+        vm.startPositionControl.endDrag();
+        vm.startPositionControl.drag(1);
+        expect(vm.startPositionControl.latitudeDeg).toBe(90); // Trascinamento concluso
 
-        vm.setLatitude(45);
-        vm.setPositionHandleMode("longitude");
-        vm.beginPositionHandleDrag();
-        vm.dragPositionHandle(-10);
-        expect(vm.longitudeDeg).toBeCloseTo(357.1, 9); // Avvolta
+        vm.startPositionControl.setLatitude(45);
+        vm.startPositionControl.setHandleMode("longitude");
+        vm.startPositionControl.beginDrag();
+        vm.startPositionControl.drag(-10);
+        expect(vm.startPositionControl.longitudeDeg).toBeCloseTo(357.1, 9); // Avvolta
 
-        vm.setPositionHandleMode("altitude");
-        vm.beginPositionHandleDrag();
-        vm.dragPositionHandle(120);
-        expect(vm.altitudeKm).toBe(120);
+        vm.startPositionControl.setHandleMode("altitude");
+        vm.startPositionControl.beginDrag();
+        vm.startPositionControl.drag(120000);
+        expect(vm.startPositionControl.altitude).toBe(120);
         expect(clock.atStart).toBe(true);
         expect(vm.frame.status.altitudeKm).toBeCloseTo(120, 6);
     });
@@ -294,6 +294,46 @@ describe("maniglia di posizione", function () {
         positionHandle.axes.forEach((axis, i) => {
             expect(Cesium.Cartesian3.distance(axis, referenceFrames.ecef.axes[i])).toBeLessThan(1e-12);
         });
+    });
+});
+
+describe("maniglie della velocità iniziale", function () {
+    it("il trascinamento di una velocità ricalcola l'altra", function () {
+        const { ecef, eci } = vm.velocityControls;
+        ecef.setMagnitude(1000);
+        const absolute = eci.magnitude;
+        ecef.setHandleMode("magnitude");
+        expect(ecef.beginDrag()).toBe(true);
+        ecef.drag(1000 * 600 / 3.6); // Lunghezza di 1000 km/h nella scena
+        expect(ecef.magnitude).toBeCloseTo(2000, 9);
+        expect(eci.magnitude).not.toBeCloseTo(absolute, 0);
+
+        eci.setHandleMode("azimuth");
+        eci.beginDrag();
+        eci.drag(-30);
+        expect(simulation.particle.velocityMaster).toBe("eci");
+        expect(ecef.magnitude).not.toBeCloseTo(2000, 0);
+    });
+
+    it("all'avvio quella della velocità relativa (nulla) non si vede, quella assoluta sì", function () {
+        const { ecef, eci } = vm.velocityControls;
+        ecef.setHandleMode("magnitude");
+        expect(ecef.handleVisible).toBe(false);
+        ecef.setHandleMode(null);
+        eci.setHandleMode("magnitude");
+        expect(eci.handleVisible).toBe(true);
+    });
+
+    it("l'avvio della simulazione le disattiva", function () {
+        vm.velocityControls.eci.setHandleMode("azimuth");
+        vm.togglePlay();
+        expect(vm.velocityControls.eci.handleMode).toBeNull();
+        expect(vm.velocityControls.eci.setHandleMode("azimuth")).toBe(false);
+    });
+
+    it("a t = 0 hanno la posa delle terne locali", function () {
+        const { velocityHandles, referenceFrames } = vm.frameAt(0);
+        expect(velocityHandles).toEqual(referenceFrames);
     });
 });
 
@@ -317,7 +357,7 @@ describe("telecamere", function () {
         return Cesium.Cartesian3.distance(a.position, b.position);
     }
 
-    it("all'inizio entrambe inquadrano la posizione di partenza", function () {
+    it("all'inizio entrambe inquadrano la posizione iniziale", function () {
         vm.frameStartPosition(TAN_HALF_FOV);
         const eci = vm.cameraPose(0);
         vm.setCameraMode("ecef");
@@ -361,16 +401,24 @@ describe("stato a un istante", function () {
         expect(simulation.time).toBe(500);
     });
 
-    it("a t = 0 la particella è nella posizione di partenza e le due terne coincidono", function () {
+    it("a t = 0 la particella è nella posizione iniziale e le due terne coincidono", function () {
         const frame = vm.frameAt(0);
-        // Terra sferica: il baricentro della particella è sulla
-        // verticale geocentrica, la sua latitudine geodetica può
-        // differire di qualche millesimo di grado.
-        expect(frame.status.latitudeDeg).toBeCloseTo(45, 2);
+        expect(frame.status.latitudeDeg).toBeCloseTo(45, 9);
         expect(frame.status.longitudeDeg).toBeCloseTo(7.1, 9);
         expect(frame.status.timeSeconds).toBe(0);
         const { eci, ecef } = frame.referenceFrames;
         expect(Cesium.Cartesian3.distance(eci.position, ecef.position)).toBeLessThan(1e-6);
+    });
+
+    it.each([
+        ["sferica", true],
+        ["ellissoidale", false]
+    ])("Terra %s: in quota la latitudine mostrata è quella impostata", function (name, spherical) {
+        vm.setSphericalEarth(spherical);
+        vm.startPositionControl.setAltitude(2000);
+        const { status } = vm.frameAt(0);
+        expect(status.latitudeDeg).toBeCloseTo(45, 9);
+        expect(status.altitudeKm).toBeCloseTo(2000, 6);
     });
 
     it("la terna ECI ruota rispetto a quella ECEF", function () {
@@ -402,26 +450,26 @@ describe("stato a un istante", function () {
 });
 
 describe("posizione geografica del PC", function () {
-    it("dà latitudine e longitudine di partenza se l'utente non ha toccato nulla", async function () {
+    it("dà latitudine e longitudine iniziali se l'utente non ha toccato nulla", async function () {
         createViewModel({ latitudeDeg: 41.9, longitudeDeg: 12.5 });
         await vm.locateStartPosition();
-        expect(vm.latitudeDeg).toBe(41.9);
-        expect(vm.longitudeDeg).toBe(12.5);
+        expect(vm.startPositionControl.latitudeDeg).toBe(41.9);
+        expect(vm.startPositionControl.longitudeDeg).toBe(12.5);
         expect(events).toContain("startPositionLocated");
     });
 
     it("non sostituisce un punto già scelto dall'utente", async function () {
         createViewModel({ latitudeDeg: 41.9, longitudeDeg: 12.5 });
         const pending = vm.locateStartPosition();
-        vm.setLatitude(10);
+        vm.startPositionControl.setLatitude(10);
         await pending;
-        expect(vm.latitudeDeg).toBe(10);
+        expect(vm.startPositionControl.latitudeDeg).toBe(10);
         expect(events).not.toContain("startPositionLocated");
     });
 
     it("senza posizione resta il punto predefinito", async function () {
         await vm.locateStartPosition();
-        expect(vm.latitudeDeg).toBe(45);
+        expect(vm.startPositionControl.latitudeDeg).toBe(45);
         expect(events).not.toContain("startPositionLocated");
     });
 });

@@ -29,16 +29,16 @@ export function createSystemNodes() {
 
 // Condizioni iniziali note (quota 225 km se non indicata).
 function configureParticle(particle, options) {
-    particle.setStartPosition({
+    particle.startPosition.change({
         latitudeDeg: options.latitude ?? 45.0,
         longitudeDeg: options.longitude ?? 7.1,
         altitude: (options.altitudeKm ?? 225) * 1000
     });
     if (options.ecef) {
-        particle.setVelocity("ecef", options.ecef);
+        particle.velocity.ecef.change(options.ecef);
     }
     if (options.eci) {
-        particle.setVelocity("eci", options.eci);
+        particle.velocity.eci.change(options.eci);
     }
 }
 
@@ -55,4 +55,23 @@ export function createSimulation(options = {}) {
     configureParticle(simulation.particle, options);
     simulation.reset();
     return simulation;
+}
+
+// Ambiente di prova per un controllo generico (CartesianControl o
+// SphericalControl): "options" sono le opzioni da passare al controllo,
+// "active" la condizione di attivazione, "edits" e "notifications" i
+// conteggi di modifiche e notifiche.
+export function createControlContext() {
+    const context = { active: true, edits: 0, notifications: 0 };
+    context.options = {
+        isActive: () => context.active,
+        edit: (change) => {
+            context.edits++;
+            change();
+        },
+        notify: () => {
+            context.notifications++;
+        }
+    };
+    return context;
 }

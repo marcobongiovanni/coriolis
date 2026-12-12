@@ -105,12 +105,12 @@ describe("gerarchia della simulazione", function () {
         expect(new Set(world.children)).toEqual(new Set([
             earth, rotationAxis, particle,
             particle.startFrames.eci, particle.trajectories.eci, particle.velocityArrows.eci,
-            cameras.eci
+            particle.velocityHandles.eci, cameras.eci
         ]));
         expect(new Set(earth.children)).toEqual(new Set([
             particle.startFrames.ecef, particle.trajectories.ecef, particle.velocityArrows.ecef,
             particle.coriolisArrow, particle.positionHandle,
-            cameras.ecef
+            particle.velocityHandles.ecef, cameras.ecef
         ]));
     });
 });
