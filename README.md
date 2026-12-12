@@ -145,7 +145,7 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 | `npm run e2e:ui` | Come sopra, con l'interfaccia grafica di Playwright. |
 | `npm run test:all` | Tutti i test. |
 | `npm run lint` | Controlla il codice con ESLint, comprese le dipendenze consentite tra i livelli MVVM. |
-| `npm run build` | Genera `dist/sandcastle.js`. |
+| `npm run build` | Genera `dist/sandcastle.js`, senza i commenti del codice. Con `npm run build -- --comments` li conserva. |
 | `npm run sandcastle` | Genera `dist/sandcastle.js` e lo **copia negli appunti**. |
 | `npm run pages` | Genera la cartella `docs/` da pubblicare su GitHub Pages. |
 
@@ -155,8 +155,9 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 2. In Sandcastle, nella scheda *JavaScript*: `Ctrl+A`, poi `Ctrl+V`.
 3. *Run*.
 
-Il file incollato è identico al codice di `src/`, commenti compresi:
-la build toglie solo le righe `import` e la parola `export`.
+Il file incollato è uguale al codice di `src/`: la build toglie solo i
+commenti, le righe `import` e la parola `export`. Per conservare i
+commenti usa `npm run sandcastle -- --comments`.
 
 Se modifichi qualcosa direttamente in Sandcastle, riporta la modifica in
 `src/`: la build successiva sovrascrive `dist/sandcastle.js`.
@@ -250,6 +251,9 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 `test/modelDiagram.test.js` verifica che lo schema in `MODEL.md`
 contenga esattamente le classi esportate da `src/model/` e le loro
 ereditarietà.
+
+`test/build.test.js` verifica che la build tolga i commenti senza toccare
+il resto del codice.
 
 `test/helpers.js` contiene gli strumenti comuni per creare la gerarchia
 minima della scena e configurare particelle e simulazioni.

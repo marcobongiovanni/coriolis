@@ -2,10 +2,10 @@
 // build.mjs — Unisce i file di src/ in un unico script per
 // Sandcastle: dist/sandcastle.js.
 //
-// Non usa un bundler: rimuove le istruzioni "import ..." e la parola
-// "export" e concatena i file. Così il risultato è identico al codice
-// sorgente, commenti compresi, e in Sandcastle "Cesium" resta la
-// variabile globale fornita dalla pagina.
+// Non usa un bundler: rimuove i commenti, le istruzioni "import ..." e la
+// parola "export" e concatena i file. Così il risultato resta leggibile,
+// uguale al codice sorgente, e in Sandcastle "Cesium" resta la variabile
+// globale fornita dalla pagina.
 //
 // L'ordine dei file si ricava dagli import relativi, a partire da
 // src/main.js: ogni file viene dopo quelli che importa. Dopo la
@@ -21,12 +21,15 @@
 //   node scripts/build.mjs           genera dist/sandcastle.js
 //   node scripts/build.mjs --copy    ...e lo copia negli appunti
 //   node scripts/build.mjs --watch   rigenera a ogni modifica in src/
+// Con --comments, da aggiungere a uno qualsiasi dei precedenti, i commenti
+// del codice sorgente restano nel risultato.
 // ============================================================
 
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { parse } from "acorn";
 
 // Cartella radice del progetto (usata anche da pages.mjs e server.mjs).
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -76,19 +79,63 @@ function topLevelNames(lines) {
         .map((match) => match[1]);
 }
 
+// Righe di "code", ciascuna con il proprio numero di riga originale (per
+// la mappa sorgente): { text, sourceLine }.
+function sourceLines(code) {
+    return code.split(/\r?\n/).map((text, index) => ({ text: text, sourceLine: index }));
+}
+
+// --------------------------------------------------
+// Rimozione dei commenti
+// --------------------------------------------------
+//
+// Come sourceLines(), senza i commenti. Le loro posizioni sono date da un
+// parser: ciò che sembra un commento dentro una stringa (es. "https://")
+// non viene toccato. Le righe che contenevano solo commenti spariscono,
+// insieme alle righe vuote che diventerebbero doppie.
+
+export function linesWithoutComments(code) {
+    const comments = [];
+    parse(code, { ecmaVersion: "latest", sourceType: "module", locations: true, onComment: comments });
+
+    // Dall'ultimo al primo: le posizioni dei precedenti restano valide.
+    const lines = sourceLines(code);
+    comments.reverse().forEach(function ({ loc: { start, end } }) {
+        const first = lines[start.line - 1];
+        const last = lines[end.line - 1];
+        // L'eventuale resto dell'ultima riga è unito alla prima.
+        first.text = (first.text.slice(0, start.column) + last.text.slice(end.column)).trimEnd();
+        for (let line = start.line - 1; line < end.line; line++) {
+            lines[line].removed = line > start.line - 1 || first.text === "";
+        }
+    });
+
+    const kept = [];
+    let commentSkipped = false; // Righe tolte dopo l'ultima conservata
+    lines.forEach(function ({ text, sourceLine, removed }) {
+        const doubledBlank = commentSkipped && text === "" && (kept.length === 0 || kept.at(-1).text === "");
+        if (removed) {
+            commentSkipped = true;
+        } else if (!doubledBlank) {
+            kept.push({ text, sourceLine });
+            commentSkipped = false;
+        }
+    });
+    return kept;
+}
+
 // --------------------------------------------------
 // Rimozione della sintassi dei moduli, riga per riga
 // --------------------------------------------------
 //
-// Restituisce le righe da tenere, ciascuna con il proprio numero di
-// riga originale (per la mappa sorgente).
+// Riceve le righe di un file (vedi sourceLines) e restituisce quelle da
+// tenere.
 
-function stripModuleSyntax(code, file) {
-    const lines = code.split(/\r?\n/);
+function stripModuleSyntax(lines, file) {
     const kept = [];
     let insideImport = false;
 
-    lines.forEach(function (line, index) {
+    lines.forEach(function ({ text: line, sourceLine }) {
         if (insideImport || /^import\s/.test(line)) {
             // Un import può occupare più righe: termina al ";".
             insideImport = !/;\s*$/.test(line);
@@ -98,12 +145,12 @@ function stripModuleSyntax(code, file) {
         const text = line.replace(/^export\s+(?=(const|let|function|class)\b)/, "");
         if (/^\s*(import|export)\b/.test(text)) {
             throw new Error(
-                `${file}:${index + 1}: sintassi di modulo non supportata ` +
+                `${file}:${sourceLine + 1}: sintassi di modulo non supportata ` +
                 `dalla build: "${text.trim()}". Usa solo ` +
                 `"import { ... } from" e "export const/let/function".`
             );
         }
-        kept.push({ text: text, sourceLine: index });
+        kept.push({ text, sourceLine });
     });
 
     // Elimina le righe vuote iniziali e finali.
@@ -171,7 +218,10 @@ function createSourceMap(outputLines, sources, sourcesContent) {
 // Build
 // --------------------------------------------------
 
-export function build() {
+// Genera dist/sandcastle.js e la sua mappa sorgente. "comments": vero per
+// conservare i commenti del codice sorgente. Restituisce il percorso del
+// file generato.
+export function build({ comments = false } = {}) {
     const header = [
         "// ============================================================",
         "// FILE GENERATO da scripts/build.mjs — non modificarlo qui.",
@@ -189,7 +239,7 @@ export function build() {
     sources.forEach(function (file, sourceIndex) {
         const code = fs.readFileSync(path.join(ROOT, file), "utf8");
         sourcesContent.push(code);
-        const lines = stripModuleSyntax(code, file);
+        const lines = stripModuleSyntax(comments ? sourceLines(code) : linesWithoutComments(code), file);
 
         topLevelNames(lines).forEach(function (name) {
             if (declaredIn.has(name)) {
@@ -201,9 +251,11 @@ export function build() {
             declaredIn.set(name, file);
         });
 
-        outputLines.push({
-            text: `// ---------------------------------------------------- ${file}`
-        });
+        if (comments) {
+            outputLines.push({
+                text: `// ---------------------------------------------------- ${file}`
+            });
+        }
         lines.forEach(function (line) {
             outputLines.push({
                 text: line.text,
@@ -260,11 +312,13 @@ function copyToClipboard(file) {
 }
 
 // Esegue la build; con --copy copia il risultato negli appunti, con
-// --watch la ripete a ogni modifica dei sorgenti.
+// --watch la ripete a ogni modifica dei sorgenti, con --comments conserva i
+// commenti.
 function main() {
     const args = process.argv.slice(2);
 
-    const out = build();
+    const options = { comments: args.includes("--comments") };
+    const out = build(options);
     console.log(`Generato ${path.relative(ROOT, out)}`);
 
     if (args.includes("--copy") && copyToClipboard(out)) {
@@ -277,7 +331,7 @@ function main() {
             clearTimeout(timer);
             timer = setTimeout(function () {
                 try {
-                    build();
+                    build(options);
                     console.log(`[${new Date().toLocaleTimeString()}] Ricompilato.`);
                 } catch (error) {
                     console.error(error.message);
