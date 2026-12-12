@@ -1,9 +1,10 @@
 # Simulazione
 
-Definizioni relative alla simulazione: tempo, condizioni iniziali e
-reset. I termini in grassetto rimandano alla loro definizione, in questo
-file, in quello della scena (SCENE.md) o tra le definizioni globali
-(GLOBAL.md). Dove esiste, è indicato l'elemento corrispondente nel codice.
+Definizioni relative alla simulazione: tempo, particelle, condizioni iniziali
+e reset. I termini in grassetto rimandano alla loro definizione, in questo
+file, in quelli della scena (SCENE.md) e del pannello (USER_PANEL.md) o tra le
+definizioni globali (GLOBAL.md). Dove esiste, è indicato l'elemento
+corrispondente nel codice.
 
 ## Definizioni
 
@@ -11,26 +12,41 @@ file, in quello della scena (SCENE.md) o tra le definizioni globali
   Scorre 600 volte più veloce del tempo reale.
   Nel codice: `simulation.time`, `TIME_SCALE`.
 
+- **Insieme delle particelle**: ogni **Particella** presente nella
+  simulazione. All'avvio è vuoto; si modifica con il
+  **Controllo delle particelle**. Le particelle hanno in comune la
+  **Terra** e il **Tempo simulato** e non interagiscono tra loro: possono
+  attraversarsi e sovrapporsi.
+  Nel codice: `simulation.particles`.
+
+- **Particella selezionata**: **Particella** dell'**Insieme delle particelle**
+  a cui si riferiscono i controlli della posizione e della velocità, le
+  **Caselle di visibilità** e il **Riquadro di stato**. Si può cambiare in
+  ogni momento, anche durante la simulazione.
+  Nel codice: `simulation.particles.selected`.
+
 - **Condizioni iniziali**: tipo di **Superficie terrestre**
   (**Terra sferica** o **Terra ellissoidale**, ciascuna con la propria
-  gravità), **Posizione iniziale** e **Velocità iniziale**. Si possono
-  modificare solo a simulazione in pausa o ferma; la **Posizione iniziale** e la
-  **Velocità iniziale** solo a simulazione ferma a t = 0. Ogni modifica
+  gravità), **Insieme delle particelle** e, per ogni **Particella**,
+  **Posizione iniziale** e **Velocità iniziale**. Il tipo di
+  **Superficie terrestre** si può modificare a simulazione ferma o in pausa,
+  le altre condizioni solo a simulazione ferma a t = 0. Ogni modifica
   ha effetto subito: la simulazione torna a t = 0 (**Reset**).
   Nel codice: `viewModel.editable`, `viewModel.editableAtStart`.
 
 - **Reset**: ritorno a t = 0 con le **Condizioni iniziali** correnti
   (pulsante Stop, oppure modifica di una delle **Condizioni iniziali**).
-  Fa ripartire ogni **Traiettoria** e non sposta le telecamere.
+  Fa ripartire ogni **Traiettoria**, non toglie nessuna **Particella** e
+  non sposta le telecamere.
   Nel codice: `simulation.reset`, `viewModel.stop`.
 
 - **Velocità iniziale**: velocità della **Particella** a t = 0. Si può
   assegnare come **Velocità assoluta** o come **Velocità relativa**,
   entrambe con modulo [km/h], **Azimuth** [°] ed **Elevazione** [°]
   riferiti alla **Terna locale** al **Centro della sfera**. Quando
-  cambiano le altre **Condizioni iniziali** resta invariata l'ultima delle
-  due che è stata modificata (all'avvio la **Velocità relativa**) e
-  l'altra viene ricalcolata.
+  cambiano le altre **Condizioni iniziali**, la velocità modificata per
+  ultima resta invariata e l'altra viene ricalcolata. Se nessuna delle due è
+  stata modificata, resta invariata la **Velocità relativa**.
   Nel codice: `particle.velocity.eci` (assoluta), `particle.velocity.ecef`
   (relativa), `particle.velocityMaster` (l'ultima modificata),
   `particle.initial.velocity`.
@@ -44,3 +60,13 @@ file, in quello della scena (SCENE.md) o tra le definizioni globali
   (**Latitudine** = ±90°) la **Longitudine** non si può modificare. Non è
   disegnata nella scena.
   Nel codice: `particle.startPosition`.
+
+- **Posizione predefinita**: **Posizione iniziale** della **Particella** che
+  si aggiunge quando l'**Insieme delle particelle** è vuoto. Ha
+  **Quota** = 0 e **Latitudine** e **Longitudine** del PC, chieste al browser
+  all'avvio; finché non sono disponibili valgono 45° e 7.1°. Se arrivano
+  dopo l'aggiunta della prima **Particella**, anche questa viene spostata,
+  purché sia l'unica, l'utente non ne abbia cambiato la
+  **Posizione iniziale** e la simulazione sia ferma a t = 0.
+  Nel codice: `simulation.defaultPosition`,
+  `viewModel.locateStartPosition`.

@@ -78,9 +78,8 @@ Il suo intervallo di valori può essere:
   della **Modalità** attiva è opaca, le altre due sono semitrasparenti
   (opacità 0.2).
 
-- **Visibilità**: la **Maniglia** compare quando almeno uno dei campi
-  riceve il focus e scompare quando nessuno di questi ha il focus. Se ci
-  sono più istanze, si vede quindi una sola **Maniglia**: quella
+- **Visibilità**: la **Maniglia** è visibile finché uno dei campi ha il
+  focus. Se ci sono più istanze, si vede quindi una sola **Maniglia**: quella
   dell'istanza che ha il focus. Non si vede quando i campi non sono attivi
   e quando le figure non hanno estensione. Un click nella scena non toglie
   il focus al controllo.

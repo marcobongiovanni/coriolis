@@ -27,12 +27,12 @@ const CYLINDER_HALF_LENGTH = 2;
 // Sui cerchi lo spostamento non si attenua allontanandosi dalla Terra.
 export function cartesianHandleShape(control) {
     const C3 = Cesium.Cartesian3;
-    const halfLength = CYLINDER_HALF_LENGTH * control.handleSize;
     const axes = [C3.UNIT_X, C3.UNIT_Y, C3.UNIT_Z];
     const axisOf = (mode) => control.handleModes.indexOf(mode);
-    const figure = (mode) => ({
-        curve: new LineCurve(C3.ZERO, axes[axisOf(mode)]), from: -halfLength, to: halfLength
-    });
+    const figure = (mode) => {
+        const halfLength = CYLINDER_HALF_LENGTH * control.handleSize;
+        return { curve: new LineCurve(C3.ZERO, axes[axisOf(mode)]), from: -halfLength, to: halfLength };
+    };
     return {
         figure: figure,
         dragCurve: (mode, pose) => {

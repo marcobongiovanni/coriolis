@@ -1,21 +1,22 @@
 # Pannello utente
 
 Contenuto del pannello con cui l'utente interagisce con la simulazione:
-comandi, controlli con le relative maniglie nella scena, stato e legenda.
-Le specifiche dei controlli generici sono in HANDLE_CONTROL.md (parte
-comune), in CARTESIAN_CONTROL.md (punto) e in SPHERICAL_CONTROL.md
-(vettore); i comandi delle telecamere sono in CAMERA.md. I termini in
-grassetto rimandano alla loro definizione, in questo file, in quelli dei
-controlli generici, delle telecamere, della scena (SCENE.md) e della
-simulazione (SIMULATION.md) o tra le definizioni globali (GLOBAL.md). Dove
-esiste, è indicato l'elemento corrispondente nel codice.
+comandi, controlli con le relative maniglie nella scena, stato e legenda. Le
+specifiche dei controlli generici sono in LIST_CONTROL.md (elenco), in
+HANDLE_CONTROL.md (parte comune ai due seguenti), in CARTESIAN_CONTROL.md
+(punto) e in SPHERICAL_CONTROL.md (vettore); i comandi delle telecamere sono
+in CAMERA.md. I termini in grassetto rimandano alla loro definizione, in
+questo file, in quelli dei controlli generici, delle telecamere, della scena
+(SCENE.md) e della simulazione (SIMULATION.md) o tra le definizioni globali
+(GLOBAL.md). Dove esiste, è indicato l'elemento corrispondente nel codice.
 
 ## Simulazione
 
 - **Pulsante di avvio e pausa**: avvia la simulazione o, se è in corso, la
   mette in pausa. L'icona e la descrizione ("Avvia" o "Pausa") indicano
   l'azione disponibile. L'avvio annulla la **Scelta del punto sul globo** e
-  toglie la **Maniglia** dalla scena.
+  toglie la **Maniglia** dalla scena. Non è attivo se
+  l'**Insieme delle particelle** è vuoto.
   Nel codice: `viewModel.togglePlay`, `PanelView.#buildSimulationSection`.
 
 - **Pulsante di stop**: esegue il **Reset**. Non è attivo mentre la
@@ -26,38 +27,84 @@ esiste, è indicato l'elemento corrispondente nel codice.
   comando non è permesso. Scompare dopo 4 s.
   Nel codice: evento `"error"`, `PanelView.#showError`.
 
+## Particelle
+
+- **Controllo delle particelle**: istanza del **Controllo a elenco** che
+  gestisce le particelle della simulazione. I suoi parametri sono:
+  - l'**Insieme controllato** è l'**Insieme delle particelle**, e
+    l'**Elemento selezionato** è la **Particella selezionata**;
+  - il **Nome base** è "Particella";
+  - la **Regola di creazione** è la
+    **Regola di creazione delle particelle**;
+  - la **Figura dell'elemento** è la **Sfera**;
+  - la **Sezione dell'elenco** è "Particelle";
+  - la **Condizione di modifica dell'insieme** è la simulazione ferma a
+    t = 0 (non in pausa);
+  - l'**Effetto della modifica dell'insieme** è il ritorno della
+    simulazione a t = 0 (**Reset**);
+  - l'**Effetto della selezione** è l'aggiornamento dei controlli della
+    posizione e della velocità, delle **Caselle di visibilità** e del
+    **Riquadro di stato** con i valori della nuova
+    **Particella selezionata**. La simulazione non si ferma e non torna a
+    t = 0.
+
+  Nel codice: `viewModel.particlesControl` (`ListControl`),
+  `simulation.particles` (`SelectableList`),
+  `PanelView.#buildParticlesSection`.
+
+- **Regola di creazione delle particelle**: una nuova **Particella** ha
+  **Velocità relativa** nulla e tutte le **Caselle di visibilità**
+  selezionate. La sua **Posizione iniziale** è:
+  - la **Posizione predefinita**, se l'**Insieme delle particelle** è vuoto;
+  - altrimenti un punto a Est della **Particella selezionata**, con la stessa
+    **Latitudine** e la stessa **Quota**. La **Longitudine** è maggiore, in
+    modo che il suo **Centro della sfera** disti 3 raggi da quello della
+    **Particella selezionata**. Se lì la nuova **Sfera** si
+    sovrappone a un'altra, la **Longitudine** aumenta ancora dello stesso
+    passo, fino al primo posto libero.
+
+  Se il parallelo è tutto occupato, o troppo corto perché vicino a un polo
+  (oltre circa 88°), la **Latitudine** si sposta di 3 raggi verso l'equatore
+  e la ricerca ricomincia.
+  Nel codice: `simulation.createParticle`, `freePositionNear`.
+
 ## Posizione iniziale
 
 - **Scelta del punto sul globo**: modo di assegnare **Latitudine** e
-  **Longitudine** della **Posizione iniziale** con un clic sinistro sul
-  globo; la **Quota** non cambia. Si attiva con il pulsante "Posizione
-  iniziale", che diventa "Annulla" finché il punto non è scelto. Il cursore
-  diventa una croce, un clic nello spazio è ignorato e il trascinamento
-  muove la telecamera come sempre. È permessa solo a t = 0: in pausa il
-  pulsante mostra un **Messaggio di errore**, durante la simulazione non è
-  attivo.
+  **Longitudine** della **Posizione iniziale** della
+  **Particella selezionata** con un clic sinistro sul globo; la **Quota** non
+  cambia. Si attiva con il pulsante "Posizione iniziale", che diventa
+  "Annulla" finché il punto non è scelto. Il cursore diventa una croce, un
+  clic nello spazio è ignorato e il trascinamento muove la telecamera come
+  sempre. È permessa solo a t = 0: in pausa il pulsante mostra un
+  **Messaggio di errore**; durante la simulazione e se
+  l'**Insieme delle particelle** è vuoto non è attivo.
   Nel codice: `viewModel.togglePickMode`, `viewModel.pickStartPosition`.
 
 ## Controlli con maniglia
+
+Questi controlli agiscono sulla **Particella selezionata**: quando cambia,
+mostrano i valori della nuova. La **Maniglia** di ogni altra **Particella**
+non si vede.
 
 - **Controllo della posizione iniziale**: istanza del
   **Controllo cartesiano** che modifica la **Posizione iniziale**.
   I suoi parametri sono:
   - il **Punto controllato** è la **Posizione iniziale** della
-    **Particella**;
+    **Particella selezionata**;
   - la **Terna di riferimento** è la **Terna locale relativa**;
   - la **Unità della quota** è km e il **Passo della quota** è 10 km;
   - la **Dimensione della maniglia** è il raggio della **Sfera**;
   - la **Sezione del pannello** è "Posizione iniziale";
   - le **Etichette dei campi** sono mostrate;
   - la **Condizione di attivazione** è la simulazione ferma a t = 0 (non
-    in pausa);
+    in pausa), con almeno una **Particella**;
   - l'**Effetto della modifica** è il ritorno della simulazione a t = 0
     (**Reset**).
 
   **Latitudine** e **Longitudine** cambiano anche con la
-  **Scelta del punto sul globo** e, all'avvio, con la posizione geografica
-  del PC.
+  **Scelta del punto sul globo** e con l'arrivo della posizione geografica
+  del PC (vedi **Posizione predefinita**).
   Nel codice: `viewModel.startPositionControl` (`CartesianControl`),
   `particle.startPosition` (`ControlledPoint`), `particle.positionHandle`
   (`CartesianHandle`), `viewModel.editableAtStart`,
@@ -67,7 +114,7 @@ esiste, è indicato l'elemento corrispondente nel codice.
   **Controllo sferico** che modifica la **Velocità iniziale** assegnata
   come **Velocità relativa**. I suoi parametri sono:
   - il **Vettore controllato** è la **Velocità relativa** della
-    **Particella** a t = 0;
+    **Particella selezionata** a t = 0;
   - la **Terna di riferimento** è la **Terna locale relativa**;
   - la **Unità del modulo** è km/h e il **Passo del modulo** è 100 km/h;
   - la **Scala del vettore** è la distanza percorsa in 600 s a 1 km/h,
@@ -77,7 +124,7 @@ esiste, è indicato l'elemento corrispondente nel codice.
     (ECEF)";
   - le **Etichette dei campi** sono mostrate;
   - la **Condizione di attivazione** è la simulazione ferma a t = 0 (non
-    in pausa);
+    in pausa), con almeno una **Particella**;
   - l'**Effetto della modifica** è il ritorno della simulazione a t = 0
     (**Reset**) e il ricalcolo della **Velocità assoluta**.
 
@@ -91,7 +138,7 @@ esiste, è indicato l'elemento corrispondente nel codice.
   come **Velocità assoluta**. Ha gli stessi parametri del
   **Controllo della velocità relativa**, tranne questi:
   - il **Vettore controllato** è la **Velocità assoluta** della
-    **Particella** a t = 0;
+    **Particella selezionata** a t = 0;
   - la **Terna di riferimento** è la **Terna locale assoluta**;
   - la **Sezione del pannello** è "Velocità iniziale", colonna "Assoluta
     (ECI)";
@@ -113,8 +160,9 @@ esiste, è indicato l'elemento corrispondente nel codice.
 
 ## Visualizzazione
 
-- **Caselle di visibilità**: mostrano o nascondono gli elementi della
-  scena, nelle colonne "Assoluti (ECI)" e "Relativi (ECEF)":
+- **Caselle di visibilità**: mostrano o nascondono gli elementi della scena
+  legati alla **Particella selezionata**, nelle colonne "Assoluti (ECI)" e
+  "Relativi (ECEF)":
   - "Terne": **Terna locale assoluta** e **Terna locale relativa**;
   - "Traiettoria": **Traiettoria assoluta** e **Traiettoria relativa**;
   - "Velocità": **Freccia della velocità assoluta** e
@@ -122,9 +170,11 @@ esiste, è indicato l'elemento corrispondente nel codice.
   - "Coriolis": **Freccia dell'accelerazione di Coriolis**, solo nella
     seconda colonna.
 
-  All'avvio sono tutte selezionate. Sono attive anche durante la
-  simulazione e agiscono solo sul disegno: una **Traiettoria** nascosta
-  continua a essere registrata.
+  Ogni **Particella** ha le proprie scelte, valide anche quando non è
+  selezionata. Le caselle sono attive anche durante
+  la simulazione, ma non se l'**Insieme delle particelle** è vuoto. Agiscono
+  solo sul disegno: una **Traiettoria** nascosta continua a essere
+  registrata.
   Nel codice: `viewModel.visibility`, `viewModel.setVisibility`,
   `PanelView.#buildVisibilitySection`.
 
@@ -135,8 +185,8 @@ esiste, è indicato l'elemento corrispondente nel codice.
 
 ## Stato
 
-- **Riquadro di stato**: valori della **Particella** all'istante corrente,
-  aggiornati durante la simulazione:
+- **Riquadro di stato**: valori della **Particella selezionata** all'istante
+  corrente, aggiornati durante la simulazione:
   - "Posizione": **Latitudine** e **Longitudine** [°];
   - "Tempo": **Tempo simulato** [s];
   - "Quota": **Quota** [km];
@@ -145,6 +195,8 @@ esiste, è indicato l'elemento corrispondente nel codice.
   - "Coriolis ECEF": modulo della componente orizzontale
     dell'**Accelerazione di Coriolis** [m/s²].
 
+  Se l'**Insieme delle particelle** è vuoto, tutte le voci tranne "Tempo"
+  mostrano "-".
   Nel codice: `viewModel.frame.status`, `PanelView.#showStatus`.
 
 ## Legenda

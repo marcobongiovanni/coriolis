@@ -8,20 +8,24 @@
 //   unità e passo della quota  -> altitudeUnit, altitudeStep
 // ============================================================
 
+import { CARTESIAN_HANDLE_COORDINATES } from "../model/cartesianHandle.js";
 import { HandleControl } from "./handleControl.js";
 
 export class CartesianControl extends HandleControl {
     altitudeUnit; // Unità della quota: { name, meters } (es. "km", 1000)
     altitudeStep; // Passo della quota, in quella unità
 
-    // "handle": maniglia con il suo punto controllato (CartesianHandle);
+    // "handle": maniglia con il suo punto controllato (CartesianHandle) o
+    // null (vedi HandleControl.setHandle);
     // "options": unità e passo della quota, oltre a quelle di
     // HandleControl.
     constructor(handle, { altitudeUnit, altitudeStep, ...options }) {
-        super(handle, options);
+        super(handle, Object.keys(CARTESIAN_HANDLE_COORDINATES), options);
         this.altitudeUnit = altitudeUnit;
         this.altitudeStep = altitudeStep;
     }
+
+    // Senza maniglia i valori sono undefined.
 
     // Latitudine del punto controllato [°], in [-90°, +90°].
     get latitudeDeg() {
@@ -35,7 +39,8 @@ export class CartesianControl extends HandleControl {
 
     // Quota del punto controllato, nella sua unità.
     get altitude() {
-        return this.coordinates.altitude / this.altitudeUnit.meters;
+        const { altitude } = this.coordinates;
+        return altitude === undefined ? undefined : altitude / this.altitudeUnit.meters;
     }
 
     setLatitude(deg) {

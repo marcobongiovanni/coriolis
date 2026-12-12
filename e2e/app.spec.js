@@ -16,7 +16,8 @@ import { test, expect } from "@playwright/test";
 // - eccezioni non gestite (es. nei gestori dei pulsanti);
 // - errori di rendering: Cesium li intercetta, mostra "An error
 //   occurred while rendering" e li scrive in console.error.
-async function openApp(page) {
+// Poi aggiunge "particles" particelle (all'avvio non ce ne sono).
+async function openApp(page, { particles = 1 } = {}) {
     const errors = [];
     page.on("pageerror", function (error) {
         errors.push(error.message);
@@ -42,6 +43,9 @@ async function openApp(page) {
             }
         );
     });
+    for (let i = 0; i < particles; i++) {
+        await addButton(page).click();
+    }
     return errors;
 }
 
@@ -55,6 +59,9 @@ async function expectNoErrors(page, errors) {
 const playButton = (page) => page.getByRole("button", { name: /^(Avvia|Pausa)$/ });
 const stopButton = (page) => page.getByRole("button", { name: "Stop (reset)" });
 const pickButton = (page) => page.locator("#simPanel .sim-text-button");
+const addButton = (page) => page.getByRole("button", { name: "Aggiungi" });
+const removeButton = (page) => page.getByRole("button", { name: "Rimuovi" });
+const particleList = (page) => page.getByRole("listbox", { name: "Particelle" });
 
 // Valore numerico di una riga della sezione Stato (es. "Tempo").
 async function statusValue(page, label) {
@@ -231,7 +238,7 @@ async function expectEarthFramedOnStartPosition(page) {
     return framing;
 }
 
-test("all'avvio la particella è a quota 0 e la Terra occupa il 95% della larghezza", async ({ page }) => {
+test("la prima particella è a quota 0 e la Terra occupa il 95% della larghezza", async ({ page }) => {
     const errors = await openApp(page);
     expect(await statusValue(page, "Quota")).toBe(0);
     await expect(page.getByLabel("Quota [km]")).toHaveValue("0");
@@ -384,7 +391,7 @@ test("le caselle di Visualizzazione nascondono e mostrano gli oggetti", async ({
     const errors = await openApp(page);
 
     const isShown = () => page.evaluate(() => {
-        const s = window.__coriolis;
+        const s = window.__coriolis.sceneObjects;
         return {
             arrowEci: s.arrows.eci.show,
             arrowEcef: s.arrows.ecef.show,
@@ -715,7 +722,7 @@ test("modello di Terra: Sfera (predefinito) o Ellissoide", async ({ page }) => {
 // Visibilità e opacità delle figure di una maniglia, quella della posizione
 // o quella della velocità "system": { modalità: { show, alpha } }.
 const handleState = (page, system) => page.evaluate((system) => {
-    const { positionHandle, velocityHandles } = window.__coriolis;
+    const { positionHandle, velocityHandles } = window.__coriolis.sceneObjects;
     const figures = system ? velocityHandles[system] : positionHandle;
     return Object.fromEntries(Object.entries(figures).map(([mode, { show, alpha }]) => [mode, { show, alpha }]));
 }, system);
@@ -1047,5 +1054,213 @@ test("maniglie della velocità: con vettore verticale il trascinamento dell'azim
     const tip = await velocityTip(page);
     await drag(page, tip, { x: tip.x + 80, y: tip.y });
     expect((await relativeVelocity(page)).azimuthDeg).toBe(60);
+    await expectNoErrors(page, errors);
+});
+
+// --------------------------------------------------
+// Particelle
+// --------------------------------------------------
+
+// Posizione nella pagina del centro della sfera della particella "id".
+async function spherePoint(page, id) {
+    const point = await page.evaluate((id) => {
+        const { simulation, viewer } = window.__coriolis;
+        const { item } = simulation.particles.entries.find((entry) => entry.id === id);
+        const seconds = Cesium.JulianDate.secondsDifference(viewer.clock.currentTime, viewer.clock.startTime);
+        return item.pointTo(simulation.earth, seconds, item.state.sphereCenter);
+    }, id);
+    return pagePoint(page, point);
+}
+
+// Clic al centro della sfera della particella "id".
+async function clickSphere(page, id) {
+    const { x, y } = await spherePoint(page, id);
+    await page.mouse.click(x, y);
+}
+
+const selectedName = (page) => particleList(page).evaluate((list) => list.selectedOptions[0]?.textContent);
+
+test("all'avvio non ci sono particelle e i comandi che le riguardano non sono attivi", async ({ page }) => {
+    const errors = await openApp(page, { particles: 0 });
+    await expect(particleList(page).locator("option")).toHaveCount(0);
+    await expect(addButton(page)).toBeEnabled();
+    for (const control of [
+        removeButton(page), playButton(page), pickButton(page),
+        page.getByLabel("Latitudine [°]"), page.getByLabel("Modulo [km/h] assoluta (ECI)"),
+        page.getByTitle("Velocità ECI")
+    ]) {
+        await expect(control).toBeDisabled();
+    }
+    await expect(page.getByLabel("Latitudine [°]")).toHaveValue("");
+    const status = await page.locator(".sim-status").textContent();
+    expect(status.split("\n").map((line) => line.split(/:\s+/)[1])).toEqual(["-", "0.0 s", "-", "-", "-", "-"]);
+    await page.getByLabel("Ellissoide").check();
+
+    // L'inquadratura iniziale è già quella della prima particella.
+    const camera = await cameraPose(page);
+    await page.getByLabel("Sfera", { exact: true }).check();
+    await addButton(page).click();
+    await page.waitForTimeout(200);
+    expectSamePose(await cameraPose(page), camera);
+    await expectEarthFramedOnStartPosition(page);
+    await expectNoErrors(page, errors);
+});
+
+test("aggiunta e rimozione delle particelle dall'elenco e dalla scena", async ({ page }) => {
+    const errors = await openApp(page, { particles: 0 });
+    const counts = () => page.evaluate(() => {
+        const { viewer } = window.__coriolis;
+        return [viewer.entities.values.length, viewer.scene.primitives.length];
+    });
+    const before = await counts();
+    for (let i = 0; i < 7; i++) {
+        await addButton(page).click();
+    }
+    await expect(particleList(page).locator("option")).toHaveText(
+        [1, 2, 3, 4, 5, 6, 7].map((n) => `Particella ${n}`)
+    );
+    expect(await selectedName(page)).toBe("Particella 7");
+    // L'elenco mostra cinque righe e scorre fino alla selezionata.
+    const { scrollTop, rows } = await particleList(page).evaluate((list) => ({
+        scrollTop: list.scrollTop, rows: list.clientHeight / list.options[0].offsetHeight
+    }));
+    expect(scrollTop).toBeGreaterThan(0);
+    expect(Math.round(rows)).toBe(5);
+
+    await particleList(page).selectOption("Particella 3");
+    await removeButton(page).click();
+    expect(await selectedName(page)).toBe("Particella 4");
+    for (let i = 0; i < 6; i++) {
+        await removeButton(page).click();
+    }
+    await expect(removeButton(page)).toBeDisabled();
+    await page.waitForTimeout(200);
+    expect(await counts()).toEqual(before);
+
+    await addButton(page).click();
+    expect(await selectedName(page)).toBe("Particella 8");
+    await expectNoErrors(page, errors);
+});
+
+test("la selezione dall'elenco cambia i valori del pannello e l'aspetto delle sfere", async ({ page }) => {
+    const errors = await openApp(page, { particles: 2 });
+    const alpha = () => page.evaluate(() =>
+        window.__coriolis.sceneObjects.sphere.ellipsoid.material.getValue().color.alpha);
+    await setField(page.getByLabel("Quota [km]"), 300);
+    await page.getByTitle("Terne ECEF").uncheck();
+    expect(await alpha()).toBeCloseTo(0.85, 6);
+    const second = await page.evaluateHandle(() => window.__coriolis.sceneObjects.sphere);
+
+    await particleList(page).focus();
+    await page.keyboard.press("ArrowUp");
+    expect(await selectedName(page)).toBe("Particella 1");
+    await expect(page.getByLabel("Longitudine [°]")).toHaveValue("7.1");
+    await expect(page.getByLabel("Quota [km]")).toHaveValue("0");
+    await expect(page.getByTitle("Terne ECEF")).toBeChecked();
+    expect(await statusValue(page, "Quota")).toBe(0);
+    expect(await alpha()).toBeCloseTo(0.85, 6);
+    expect(await second.evaluate((sphere) => sphere.ellipsoid.material.getValue().color.alpha)).toBeCloseTo(0.4, 6);
+    await expectNoErrors(page, errors);
+});
+
+test("un clic sulla sfera seleziona la particella, altrove non cambia la selezione", async ({ page }) => {
+    const errors = await openApp(page, { particles: 3 });
+    await clickSphere(page, 1);
+    expect(await selectedName(page)).toBe("Particella 1");
+
+    const box = await viewBox(page);
+    await page.mouse.click(box.x + 20, box.y + 20);
+    const center = await viewCenter(page);
+    await page.mouse.click(center.x, center.y + 150);
+    expect(await selectedName(page)).toBe("Particella 1");
+
+    // Il trascinamento da una sfera muove la telecamera e non seleziona.
+    const camera = await cameraPose(page);
+    const sphere = await spherePoint(page, 3);
+    await drag(page, sphere, { x: sphere.x + 60, y: sphere.y });
+    await page.waitForTimeout(2500); // inerzia
+    expect(distance((await cameraPose(page)).position, camera.position)).toBeGreaterThan(1000);
+    expect(await selectedName(page)).toBe("Particella 1");
+
+    // Il doppio clic non aggancia la telecamera alla sfera.
+    const other = await spherePoint(page, 2);
+    const before = await cameraPose(page);
+    await page.mouse.dblclick(other.x, other.y);
+    await page.waitForTimeout(300);
+    expect(await selectedName(page)).toBe("Particella 2");
+    expectSamePose(await cameraPose(page), before);
+    await expectNoErrors(page, errors);
+});
+
+test("una sfera nascosta dalla Terra non si seleziona", async ({ page }) => {
+    const errors = await openApp(page, { particles: 2 });
+    // La prima particella va dalla parte opposta della Terra.
+    await particleList(page).selectOption("Particella 1");
+    await setField(page.getByLabel("Latitudine [°]"), -35);
+    await setField(page.getByLabel("Longitudine [°]"), 180);
+    await particleList(page).selectOption("Particella 2");
+    await clickSphere(page, 1);
+    expect(await selectedName(page)).toBe("Particella 2");
+    await expectNoErrors(page, errors);
+});
+
+test("la scelta del punto sul globo ha la precedenza sulla selezione", async ({ page }) => {
+    const errors = await openApp(page, { particles: 2 });
+    // Senza rete il globo non ha superficie da colpire: si usa l'ellissoide.
+    await page.evaluate(() => {
+        const { globe } = window.__coriolis.viewer.scene;
+        globe.pick = (ray) => {
+            const hit = Cesium.IntersectionTests.rayEllipsoid(ray, Cesium.Ellipsoid.WGS84);
+            return hit && Cesium.Ray.getPoint(ray, hit.start);
+        };
+    });
+    const target = await spherePoint(page, 1);
+    await pickButton(page).click();
+    await page.mouse.click(target.x, target.y);
+    await expect(pickButton(page)).toHaveText("Posizione iniziale");
+    expect(await selectedName(page)).toBe("Particella 2");
+    // La seconda particella è ora vicino alla prima.
+    expect(Math.abs(parseFloat(await page.getByLabel("Longitudine [°]").inputValue()) - 7.1)).toBeLessThan(3);
+    await expectNoErrors(page, errors);
+});
+
+test("con il focus su un campo, il clic su un'altra sfera porta lì la maniglia", async ({ page }) => {
+    const errors = await openApp(page, { particles: 2 });
+    const altitude = page.getByLabel("Quota [km]");
+    await altitude.fill("50");
+    await clickSphere(page, 1);
+    expect(await selectedName(page)).toBe("Particella 1");
+    await expect(altitude).toBeFocused();
+    await expect(altitude).toHaveValue("0");
+    expect((await handleState(page)).altitude).toEqual({ show: true, alpha: 1 });
+
+    // I valori modificati riguardano solo la particella selezionata.
+    await altitude.fill("80");
+    await altitude.blur();
+    const altitudes = await page.evaluate(() =>
+        window.__coriolis.simulation.particles.items.map((particle) => particle.startPosition.altitude));
+    expect(altitudes).toEqual([80000, 50000]);
+    await expectNoErrors(page, errors);
+});
+
+test("durante la simulazione si seleziona con l'elenco e con il clic, ma non si aggiunge né si toglie", async ({ page }) => {
+    const errors = await openApp(page, { particles: 2 });
+    await setField(page.getByLabel("Quota [km]"), 225);
+    await playButton(page).click();
+    await expect(addButton(page)).toBeDisabled();
+    await expect(removeButton(page)).toBeDisabled();
+    await particleList(page).selectOption("Particella 1");
+    await expect.poll(() => statusValue(page, "Tempo")).toBeGreaterThan(300);
+    expect(Math.abs(await statusValue(page, "Quota"))).toBeLessThan(1);
+    await particleList(page).selectOption("Particella 2");
+
+    await playButton(page).click();
+    await clickSphere(page, 1);
+    expect(await selectedName(page)).toBe("Particella 1");
+    await expect(addButton(page)).toBeDisabled();
+
+    await stopButton(page).click();
+    await expect(particleList(page).locator("option")).toHaveCount(2);
+    await expect(addButton(page)).toBeEnabled();
     await expectNoErrors(page, errors);
 });

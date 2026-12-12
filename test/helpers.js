@@ -45,20 +45,21 @@ function configureParticle(particle, options) {
 // Particella configurata e portata allo stato iniziale, inserita nella
 // gerarchia della scena di una simulazione.
 export function createParticle(options = {}) {
-    return createSimulation(options).particle;
+    return createSimulation(options).particles.selected;
 }
 
-// Simulazione con la particella configurata, a t = 0.
+// Simulazione con una particella configurata, a t = 0.
 export function createSimulation(options = {}) {
     const simulation = new Simulation();
     simulation.earth.spherical = options.spherical ?? true;
-    configureParticle(simulation.particle, options);
+    simulation.particles.add(simulation.createParticle());
+    configureParticle(simulation.particles.selected, options);
     simulation.reset();
     return simulation;
 }
 
-// Ambiente di prova per un controllo generico (CartesianControl o
-// SphericalControl): "options" sono le opzioni da passare al controllo,
+// Ambiente di prova per un controllo generico (CartesianControl,
+// SphericalControl o ListControl): "options" sono le opzioni da passare al controllo,
 // "active" la condizione di attivazione, "edits" e "notifications" i
 // conteggi di modifiche e notifiche.
 export function createControlContext() {

@@ -1,12 +1,17 @@
 # Accelerazione di Coriolis — simulazione CesiumJS
 
-Una particella soggetta alla gravità rimbalza elasticamente sulla Terra in
-rotazione. La dinamica è calcolata nel sistema inerziale **ECI** e
-visualizzata anche nel sistema terrestre **ECEF**.
+Una o più particelle soggette alla gravità rimbalzano elasticamente sulla
+Terra in rotazione, senza interagire tra loro. La dinamica è calcolata nel
+sistema inerziale **ECI** e visualizzata anche nel sistema terrestre
+**ECEF**.
 
-All'avvio la particella è a quota 0 nel punto in cui si trova il PC (il
-browser chiede il permesso di usare la posizione). La telecamera guarda
-la particella da sud-sud-est (azimuth 150°) con un'elevazione di 45° sopra
+All'avvio non ci sono particelle: si aggiungono e si tolgono dalla sezione
+*Particelle* del pannello e si selezionano dall'elenco o con un clic sulla
+loro sfera. Posizione, velocità, visualizzazione e stato si riferiscono
+alla particella selezionata. La prima particella è a quota 0 nel punto in
+cui si trova il PC (il browser chiede il permesso di usare la posizione),
+ogni altra a est di quella selezionata. La telecamera guarda il punto della
+prima particella da sud-sud-est (azimuth 150°) con un'elevazione di 45° sopra
 l'orizzonte locale, senza rollio (la verticale del punto appare
 verticale), da una distanza a cui la Terra occupa il 95% della larghezza
 della vista.
@@ -54,16 +59,20 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/sphericalHandle.js` | Model | `SphericalHandle`: maniglia sferica, che modifica modulo, azimuth o elevazione di un vettore controllato; scala del vettore nella scena. |
 | `src/model/trajectory.js` | Model | `Trajectory`: posizioni del centro della sfera della particella, nel sistema del padre (World o Terra). |
 | `src/model/camera.js`, `cameraFraming.js` | Model | `Camera`: telecamera ferma nel sistema del padre (World o Terra), con la sua posa e l'inquadratura iniziale. |
-| `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, tempo, integrazione e urti delle particelle. |
+| `src/model/selectableList.js` | Model | `SelectableList`: insieme ordinato di elementi con nome progressivo, di cui uno selezionato. |
+| `src/model/particlePlacement.js` | Model | Posizione iniziale di una nuova particella accanto a quella selezionata, nel primo posto libero. |
+| `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione e urti. |
 | `src/services/interfaces.js` | servizi | Interfacce `SimulationClock` e `GeolocationService`. |
 | `src/services/cesiumClock.js`, `browserGeolocation.js` | servizi | Implementazioni con l'orologio di Cesium e la Geolocation API. |
-| `src/viewmodel/simulationViewModel.js` | ViewModel | Stato mostrato, comandi, regole dell'interfaccia (es. controlli bloccati durante la simulazione), stato di ogni istante in coordinate ECEF. |
+| `src/viewmodel/simulationViewModel.js` | ViewModel | Stato mostrato, comandi, regole dell'interfaccia (es. controlli bloccati durante la simulazione), collegamento dei controlli alla particella selezionata. |
+| `src/viewmodel/particleViewModel.js` | ViewModel | `ParticleViewModel`: visibilità degli elementi di una particella e suo stato a ogni istante in coordinate ECEF. |
 | `src/viewmodel/observable.js` | ViewModel | `Observable`: notifica di eventi con nome, base di `SimulationViewModel`. |
+| `src/viewmodel/listControl.js` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (vedi `LIST_CONTROL.md`). |
 | `src/viewmodel/handleControl.js` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `HANDLE_CONTROL.md`). |
 | `src/viewmodel/cartesianControl.js` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
 | `src/viewmodel/sphericalControl.js` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `SPHERICAL_CONTROL.md`). |
 | `src/view/panel/` | View | Pannello dei controlli (DOM) e suo stile. |
-| `src/view/scene/` | View | Scena Cesium: entità, tracce, presentazione della telecamera attiva, comandi del mouse e pan, maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
+| `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse e pan, maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
 | `src/view/palette.js` | View | Colori comuni a scena e legenda. |
 | `src/main.js` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
 | `test/` | | Test unitari di modello e ViewModel (Vitest, in Node). |
@@ -82,7 +91,7 @@ che discende da `SceneNode`:
 | Elemento della scena | Elemento del modello |
 |---|---|
 | Terra | `Earth` (`simulation.earth`) |
-| Particella | `Particle` (`state.position`, `radius`) |
+| Particelle | `Particle` (`simulation.particles`) |
 | Frecce della velocità assoluta e relativa | `Arrow` (`particle.velocityArrows`) |
 | Freccia dell'accelerazione di Coriolis | `Arrow` (`particle.coriolisArrow`) |
 | Traiettorie assoluta e relativa | `Trajectory` (`particle.trajectories`) |
@@ -93,25 +102,26 @@ che discende da `SceneNode`:
 | Telecamere ECI ed ECEF | `Camera` (`simulation.cameras`) |
 
 Gli elementi formano una gerarchia padre-figlio con radice World (il
-sistema ECI); ogni nodo ha la posa espressa nel sistema del padre:
+sistema ECI); ogni nodo ha la posa espressa nel sistema del padre. Gli
+elementi con l'asterisco sono uno per ogni particella:
 
 ```text
 World (ECI)
 ├── Terra (ECEF, ruota attorno all'asse di rotazione)
-│   ├── terna locale relativa
-│   ├── traiettoria relativa
-│   ├── freccia della velocità relativa
-│   ├── freccia dell'accelerazione di Coriolis
-│   ├── maniglia della posizione iniziale
-│   ├── maniglia della velocità relativa
-│   └── Telecamera ECEF
+│   ├── Telecamera ECEF
+│   ├── terna locale relativa *
+│   ├── traiettoria relativa *
+│   ├── freccia della velocità relativa *
+│   ├── freccia dell'accelerazione di Coriolis *
+│   ├── maniglia della posizione iniziale *
+│   └── maniglia della velocità relativa *
 ├── asse di rotazione
-├── particella
-├── terna locale assoluta
-├── traiettoria assoluta
-├── freccia della velocità assoluta
-├── maniglia della velocità assoluta
-└── Telecamera ECI
+├── Telecamera ECI
+├── particella *
+├── terna locale assoluta *
+├── traiettoria assoluta *
+├── freccia della velocità assoluta *
+└── maniglia della velocità assoluta *
 ```
 
 La vista decide solo come disegnarli (colori, spessori, lunghezza a
@@ -240,6 +250,9 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
   iniziali, stato iniziale, coerenza tra velocità relativa e assoluta
   (`v_ECI = v_ECEF + ω × r`), frecce della velocità, terne e maniglie
   nella posizione iniziale, traiettorie;
+- `test/particlePlacement.test.js`: posizione di una nuova particella
+  accanto a quella selezionata, anche vicino ai poli e con il parallelo
+  pieno;
 - `test/sceneNode.test.js`: relazioni padre-figlio, trasformazioni tra
   i sistemi dei nodi, gerarchia della scena della simulazione;
 - `test/camera.test.js`: posa delle telecamere ferma in ECI o in ECEF,
@@ -263,19 +276,23 @@ orologio e geolocalizzazione finti): play/pausa e blocco dei controlli,
 Reset, posizione iniziale e velocità iniziale bloccate in pausa,
 longitudine ai poli, maniglie della posizione e della velocità (modalità e
 trascinamento),
+particelle (aggiunta, rimozione, selezione),
 selezione del punto,
 posizione del PC, stato di ogni istante, traiettorie, telecamere
 indipendenti.
 
 `test/cartesianControl.test.js` e `test/sphericalControl.test.js` provano
 i controlli generici cartesiano e sferico su un punto e un vettore
-qualsiasi, senza particella né simulazione.
+qualsiasi, senza particella né simulazione. `test/selectableList.test.js` fa
+lo stesso con l'insieme e il controllo a elenco.
 
 **End-to-end** (`e2e/app.spec.js`, browser: Edge su Windows, Chromium
 altrove; si può forzare con la variabile `PW_CHANNEL`, es. `chrome`): avvio senza errori, play/pausa e
 controlli disattivati, stop dopo una simulazione (regressione del bug
 "This object was destroyed"), pulsante *Posizione iniziale*, longitudine
 ciclica, latitudine limitata, coerenza delle velocità nei campi,
+particelle (pannello senza particelle, aggiunta, rimozione, selezione
+dall'elenco e con il clic nella scena, anche durante la simulazione),
 caselle di *Visualizzazione*, telecamere ECI ed ECEF indipendenti, pan,
 maniglia della posizione (focus, trascinamento in latitudine e quota, anche
 lontano dalla Terra senza attenuazione, cambio

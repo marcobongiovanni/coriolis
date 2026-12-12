@@ -52,10 +52,14 @@ let simulation;
 let vm;
 let events;
 
-function createViewModel(position) {
+// ViewModel con "particles" particelle; "position" è la posizione del PC.
+function createViewModel(position, particles = 1) {
     clock = new FakeClock();
     simulation = new Simulation();
     vm = new SimulationViewModel(simulation, clock, new FakeGeolocation(position));
+    for (let i = 0; i < particles; i++) {
+        vm.particlesControl.add();
+    }
     events = [];
     ["change", "error", "startPositionLocated"].forEach((name) => {
         vm.on(name, (arg) => events.push(arg === undefined ? name : [name, arg]));
@@ -113,7 +117,7 @@ describe("avvio e arresto", function () {
         expect(clock.atStart).toBe(true);
         expect(simulation.time).toBe(0);
         expect(vm.frame.seconds).toBe(0);
-        expect(vm.trajectory("eci").points).toHaveLength(1);
+        expect(vm.selectedParticle.trajectory("eci").points).toHaveLength(1);
         expect(events).toEqual(["error", "change"]);
     });
 
@@ -185,7 +189,7 @@ describe("condizioni iniziali", function () {
         // geocentrica del baricentro.
         vm.velocityControls.ecef.setAzimuth(90);
         vm.velocityControls.ecef.setMagnitude(3600);
-        const position = simulation.particle.state.position;
+        const position = simulation.particles.selected.state.position;
         const sinLatitude = position.z / Cesium.Cartesian3.magnitude(position);
         expect(vm.frame.status.coriolisMs2).toBeCloseTo(2 * 7.292115e-5 * 1000 * sinLatitude, 9);
         expect(vm.visibility.coriolis.ecef).toBe(true);
@@ -289,7 +293,7 @@ describe("maniglia della posizione iniziale", function () {
     });
 
     it("lo stato a un istante contiene la posa della maniglia, uguale alla terna locale relativa", function () {
-        const { positionHandle, referenceFrames } = vm.frameAt(0);
+        const { positionHandle, referenceFrames } = vm.frameAt(0).selected;
         expect(Cesium.Cartesian3.distance(positionHandle.position, referenceFrames.ecef.position)).toBeLessThan(1e-6);
         positionHandle.axes.forEach((axis, i) => {
             expect(Cesium.Cartesian3.distance(axis, referenceFrames.ecef.axes[i])).toBeLessThan(1e-12);
@@ -311,7 +315,7 @@ describe("maniglie della velocità iniziale", function () {
         eci.setHandleMode("azimuth");
         eci.beginDrag();
         eci.drag(-30);
-        expect(simulation.particle.velocityMaster).toBe("eci");
+        expect(simulation.particles.selected.velocityMaster).toBe("eci");
         expect(ecef.magnitude).not.toBeCloseTo(2000, 0);
     });
 
@@ -332,8 +336,86 @@ describe("maniglie della velocità iniziale", function () {
     });
 
     it("a t = 0 hanno la posa delle terne locali", function () {
-        const { velocityHandles, referenceFrames } = vm.frameAt(0);
+        const { velocityHandles, referenceFrames } = vm.frameAt(0).selected;
         expect(velocityHandles).toEqual(referenceFrames);
+    });
+});
+
+describe("particelle", function () {
+    // Coordinate della posizione iniziale mostrate dal controllo.
+    const shownLongitude = () => vm.startPositionControl.longitudeDeg;
+
+    it("senza particelle i controlli non sono attivi e la simulazione non si avvia", function () {
+        createViewModel(undefined, 0);
+        expect([vm.canTogglePlay, vm.canTogglePickMode]).toEqual([false, false]);
+        vm.togglePlay();
+        vm.togglePickMode();
+        vm.setVisibility("track", "eci", false);
+        expect([vm.running, vm.pickMode, vm.visibility]).toEqual([false, false, undefined]);
+        expect(vm.startPositionControl.isFieldActive("latitude")).toBe(false);
+        expect([vm.startPositionControl.altitude, vm.velocityControls.eci.magnitude]).toEqual([undefined, undefined]);
+        expect(vm.startPositionControl.setHandleMode("latitude")).toBe(false);
+        expect(vm.frame.status).toEqual({ timeSeconds: 0 });
+        vm.particlesControl.add();
+        expect(vm.canTogglePlay).toBe(true);
+        expect(vm.startPositionControl.latitudeDeg).toBe(45);
+    });
+
+    it("i controlli, la visibilità e lo stato seguono la particella selezionata", function () {
+        vm.velocityControls.ecef.setMagnitude(1000);
+        vm.setVisibility("track", "eci", false);
+        vm.particlesControl.add();
+        expect(shownLongitude()).toBeGreaterThan(7.1);
+        expect(vm.velocityControls.ecef.magnitude).toBe(0);
+        expect(vm.visibility.track.eci).toBe(true);
+        vm.startPositionControl.setAltitude(50);
+
+        vm.particlesControl.select(1);
+        expect(shownLongitude()).toBe(7.1);
+        expect(vm.startPositionControl.altitude).toBe(0);
+        expect(vm.velocityControls.ecef.magnitude).toBe(1000);
+        expect(vm.visibility.track.eci).toBe(false);
+        expect(vm.frame.status.speedEcefKmh).toBeCloseTo(1000, 6);
+        expect(vm.frame.selected).toBe(vm.frame.particles.get(1));
+    });
+
+    it("durante la simulazione si può selezionare, non aggiungere né togliere", function () {
+        vm.particlesControl.add();
+        vm.togglePlay();
+        clock.atStart = false;
+        vm.frameAt(100);
+        vm.particlesControl.add();
+        vm.particlesControl.remove();
+        vm.particlesControl.select(1);
+        expect(vm.particlesControl.entries).toHaveLength(2);
+        expect(vm.particlesControl.selectedId).toBe(1);
+        expect([vm.running, vm.frame.seconds]).toEqual([true, 100]);
+        expect(vm.frame.status.longitudeDeg).toBeLessThan(8);
+    });
+
+    it("in pausa non si aggiunge né si toglie; lo stop non toglie le particelle", function () {
+        vm.particlesControl.add();
+        runAndPause();
+        expect([vm.particlesControl.canAdd, vm.particlesControl.canRemove]).toEqual([false, false]);
+        vm.particlesControl.remove();
+        vm.stop();
+        expect(vm.particles.map(({ id }) => id)).toEqual([1, 2]);
+    });
+
+    it("la modalità della maniglia passa alla nuova particella selezionata", function () {
+        vm.particlesControl.add();
+        vm.startPositionControl.setHandleMode("altitude");
+        vm.particlesControl.select(1);
+        expect(vm.startPositionControl.handleMode).toBe("altitude");
+        const [first, second] = simulation.particles.items;
+        expect([first.positionHandle.mode, second.positionHandle.mode]).toEqual(["altitude", null]);
+    });
+
+    it("togliere l'ultima particella chiude la scelta del punto sul globo", function () {
+        vm.togglePickMode();
+        vm.particlesControl.remove();
+        expect(vm.pickMode).toBe(false);
+        expect(vm.frame.selected).toBeUndefined();
     });
 });
 
@@ -406,7 +488,7 @@ describe("stato a un istante", function () {
         expect(frame.status.latitudeDeg).toBeCloseTo(45, 9);
         expect(frame.status.longitudeDeg).toBeCloseTo(7.1, 9);
         expect(frame.status.timeSeconds).toBe(0);
-        const { eci, ecef } = frame.referenceFrames;
+        const { eci, ecef } = frame.selected.referenceFrames;
         expect(Cesium.Cartesian3.distance(eci.position, ecef.position)).toBeLessThan(1e-6);
     });
 
@@ -423,7 +505,7 @@ describe("stato a un istante", function () {
 
     it("la terna ECI ruota rispetto a quella ECEF", function () {
         const frame = vm.frameAt(3600);
-        const { eci, ecef } = frame.referenceFrames;
+        const { eci, ecef } = frame.selected.referenceFrames;
         expect(Cesium.Cartesian3.distance(eci.position, ecef.position)).toBeGreaterThan(1000);
         // Vista dalla Terra, la terna ECI è ruotata all'indietro
         // dell'angolo di cui la Terra ha ruotato.
@@ -432,14 +514,14 @@ describe("stato a un istante", function () {
     });
 
     it("le traiettorie crescono con il tempo e ripartono al Reset", function () {
-        const before = vm.trajectory("ecef");
+        const before = vm.selectedParticle.trajectory("ecef");
         vm.frameAt(600);
         vm.frameAt(1200);
-        expect(vm.trajectory("ecef").points).toHaveLength(3);
-        expect(vm.trajectory("eci").points).toHaveLength(3);
+        expect(vm.selectedParticle.trajectory("ecef").points).toHaveLength(3);
+        expect(vm.selectedParticle.trajectory("eci").points).toHaveLength(3);
 
         vm.stop();
-        const after = vm.trajectory("ecef");
+        const after = vm.selectedParticle.trajectory("ecef");
         expect(after.points).toHaveLength(1);
         expect(after.revision).toBeGreaterThan(before.revision);
     });
@@ -464,7 +546,28 @@ describe("posizione geografica del PC", function () {
         vm.startPositionControl.setLatitude(10);
         await pending;
         expect(vm.startPositionControl.latitudeDeg).toBe(10);
-        expect(events).not.toContain("startPositionLocated");
+        // La posizione predefinita cambia comunque.
+        expect(simulation.defaultPosition.latitudeDeg).toBe(41.9);
+        expect(events).toContain("startPositionLocated");
+    });
+
+    it("se arriva prima, la prima particella è lì; se ce n'è più d'una, nessuna si sposta", async function () {
+        createViewModel({ latitudeDeg: 41.9, longitudeDeg: 12.5 }, 0);
+        await vm.locateStartPosition();
+        vm.particlesControl.add();
+        expect(vm.startPositionControl.latitudeDeg).toBe(41.9);
+
+        createViewModel({ latitudeDeg: 41.9, longitudeDeg: 12.5 }, 2);
+        await vm.locateStartPosition();
+        expect(simulation.particles.items.map((particle) => particle.startPosition.latitudeDeg)).toEqual([45, 45]);
+    });
+
+    it("a simulazione avviata non sposta la particella", async function () {
+        createViewModel({ latitudeDeg: 41.9, longitudeDeg: 12.5 });
+        runAndPause();
+        await vm.locateStartPosition();
+        expect(vm.startPositionControl.latitudeDeg).toBe(45);
+        expect(vm.frame.seconds).toBe(100);
     });
 
     it("senza posizione resta il punto predefinito", async function () {

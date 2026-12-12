@@ -28,10 +28,11 @@ codice.
   telecamera.
 
 - **Inquadratura iniziale**: **Posa** che guarda il
-  **Centro della sfera** a t = 0, da **Azimuth** = 150° ed
-  **Elevazione** = 45° nella **Terna locale relativa**, senza rollio. La
-  distanza è quella per cui il globo occupa il 95% della larghezza della
-  vista.
+  **Centro della sfera** di una **Particella** posta nella
+  **Posizione predefinita** a t = 0, da **Azimuth** = 150° ed
+  **Elevazione** = 45° nella sua **Terna locale relativa**, senza rollio.
+  Non dipende dalle particelle presenti nella scena. La distanza è quella
+  per cui il globo occupa il 95% della larghezza della vista.
   Si applica solo alle telecamere non ancora spostate dall'utente, anche
   quando arriva la posizione geografica del PC.
   Nel codice: `startPositionFraming`, `Camera.frameStartPosition`.

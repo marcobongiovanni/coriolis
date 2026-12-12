@@ -36,7 +36,7 @@
 // Simulation appende a World (assoluti, chiave "eci") o alla Terra
 // (relativi, chiave "ecef", la freccia di Coriolis e la maniglia della
 // posizione), non alla particella: la particella li conserva come
-// riferimenti.
+// riferimenti (vedi sceneNodes).
 //
 // Ciò che è comune a tutte le particelle (modello di Terra, tempo,
 // integrazione) è in Simulation. Il modello di Terra viene passato ai
@@ -65,10 +65,6 @@ export const DEFAULT_PARTICLE_RADIUS = 125000; // [m] raggio della sfera disegna
 // costante (es. 1 km/s -> 600 km).
 export const VELOCITY_METERS_PER_MS = 600; // [m per m/s]
 
-// Posizione iniziale predefinita; latitudine e longitudine sono
-// usate finché il browser non fornisce la posizione geografica del PC.
-const DEFAULT_START_POSITION = { latitudeDeg: 45.0, longitudeDeg: 7.1, altitude: 0 };
-
 export class Particle extends SceneNode {
     // Raggio della sfera con cui la particella è disegnata [m]: non
     // entra nella dinamica.
@@ -76,7 +72,7 @@ export class Particle extends SceneNode {
 
     // Posizione iniziale del baricentro (condizione iniziale): punto
     // controllato dal controllo cartesiano della sezione "Posizione iniziale".
-    startPosition = new ControlledPoint(DEFAULT_START_POSITION);
+    startPosition;
 
     // Velocità iniziali, con modulo in km/h, nella terna Est-Nord-Su
     // della posizione iniziale: vettori controllati dai controlli
@@ -139,10 +135,12 @@ export class Particle extends SceneNode {
     #scratchPoint = new Cesium.Cartesian3();
 
     // "rotationAxis": asse di rotazione terrestre (RotationAxis);
+    // "startPosition": coordinate della posizione iniziale;
     // "radius": raggio della sfera disegnata [m].
-    constructor(rotationAxis, radius = DEFAULT_PARTICLE_RADIUS) {
+    constructor(rotationAxis, startPosition, radius = DEFAULT_PARTICLE_RADIUS) {
         super();
         this.#rotationAxis = rotationAxis;
+        this.startPosition = new ControlledPoint(startPosition);
         this.radius = radius;
         // Grandezze delle frecce, in coordinate ECI: velocità assoluta v
         // e relativa alla Terra v - ω × r.
@@ -161,6 +159,21 @@ export class Particle extends SceneNode {
             this.velocity[system], radius, VELOCITY_METERS_PER_MS / KMH_PER_MS
         ));
         this.trajectories = bySystem(() => new Trajectory());
+    }
+
+    // Nodi della scena che appartengono alla particella, lei compresa,
+    // secondo il padre: World (eci) o la Terra (ecef).
+    get sceneNodes() {
+        const ofSystem = (system) => [
+            this.startFrames[system],     // Terna locale
+            this.trajectories[system],    // Traiettoria
+            this.velocityArrows[system],  // Freccia della velocità
+            this.velocityHandles[system]  // Maniglia della velocità
+        ];
+        return {
+            eci: [this, ...ofSystem("eci")],
+            ecef: [...ofSystem("ecef"), this.coriolisArrow, this.positionHandle]
+        };
     }
 
     // --------------------------------------------------

@@ -98,19 +98,37 @@ describe("trasformazioni tra i sistemi dei nodi", function () {
 });
 
 describe("gerarchia della simulazione", function () {
-    it("World e Terra hanno i figli previsti", function () {
-        const simulation = new Simulation();
-        const { world, earth, rotationAxis, particle, cameras } = simulation;
+    // Verifica i figli di World e della Terra: quelli comuni e quelli
+    // delle particelle "particles".
+    function expectChildren({ world, earth, rotationAxis, cameras }, particles) {
         expect(world.parent).toBeNull();
         expect(new Set(world.children)).toEqual(new Set([
-            earth, rotationAxis, particle,
-            particle.startFrames.eci, particle.trajectories.eci, particle.velocityArrows.eci,
-            particle.velocityHandles.eci, cameras.eci
+            earth, rotationAxis, cameras.eci,
+            ...particles.flatMap((particle) => [
+                particle, particle.startFrames.eci, particle.trajectories.eci,
+                particle.velocityArrows.eci, particle.velocityHandles.eci
+            ])
         ]));
         expect(new Set(earth.children)).toEqual(new Set([
-            particle.startFrames.ecef, particle.trajectories.ecef, particle.velocityArrows.ecef,
-            particle.coriolisArrow, particle.positionHandle,
-            particle.velocityHandles.ecef, cameras.ecef
+            cameras.ecef,
+            ...particles.flatMap((particle) => [
+                particle.startFrames.ecef, particle.trajectories.ecef, particle.velocityArrows.ecef,
+                particle.coriolisArrow, particle.positionHandle, particle.velocityHandles.ecef
+            ])
         ]));
+    }
+
+    it("World e Terra hanno i figli previsti, per ogni particella presente", function () {
+        const simulation = new Simulation();
+        expectChildren(simulation, []);
+
+        const { particles } = simulation;
+        particles.add(simulation.createParticle());
+        particles.add(simulation.createParticle());
+        const [first] = particles.items;
+        expectChildren(simulation, particles.items);
+
+        particles.removeSelected();
+        expectChildren(simulation, [first]);
     });
 });

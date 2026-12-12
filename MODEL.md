@@ -46,11 +46,25 @@ classDiagram
         world
         rotationAxis
         earth
-        particle
+        defaultPosition
+        particles
         cameras eci/ecef
         time
+        createParticle()
+        defaultStartFrame()
         reset()
         advanceTo(target)
+    }
+
+    class SelectableList {
+        entries
+        items
+        isEmpty
+        selected
+        selectedId
+        add(item)
+        removeSelected()
+        select(id)
     }
 
     class Earth {
@@ -91,6 +105,7 @@ classDiagram
         positionHandle
         velocityHandles eci/ecef
         trajectories eci/ecef
+        sceneNodes eci/ecef
         reset(earthModel)
         recordTrajectory(seconds)
         clearance(earthModel, normal)
@@ -173,7 +188,7 @@ classDiagram
         up
         expressedIn(node, seconds)
         setFrom(node, pose, seconds)
-        frameStartPosition(frame, tanHalfFovWidth)
+        frameStartPosition(node, frame, tanHalfFovWidth)
     }
 
     SceneNode <|-- Earth
@@ -192,7 +207,9 @@ classDiagram
     Simulation *-- "1" SceneNode : world
     Simulation *-- "1" RotationAxis
     Simulation *-- "1" Earth
-    Simulation *-- "1" Particle
+    Simulation *-- "1" ControlledPoint : posizione predefinita
+    Simulation *-- "1" SelectableList : particelle
+    SelectableList *-- "0..*" Particle : elementi, uno selezionato
     Simulation *-- "2" Camera
 
     Earth --> RotationAxis : ruota attorno
@@ -214,9 +231,10 @@ classDiagram
 
 ## Gerarchia della scena
 
-Relazioni padre-figlio costruite da `Simulation.#buildScene()` con
-`SceneNode.addChild`. Ogni nodo ha la posa espressa nel sistema del
-padre: World è il sistema ECI, la Terra il sistema ECEF.
+Relazioni padre-figlio costruite da `Simulation` con `SceneNode.addChild`.
+Ogni nodo ha la posa espressa nel sistema del padre: World è il sistema
+ECI, la Terra il sistema ECEF. I nodi con bordo doppio sono uno per ogni
+particella: sono aggiunti e tolti con lei (`Particle.sceneNodes`).
 
 ```mermaid
 flowchart TB
@@ -224,17 +242,17 @@ flowchart TB
     earth["Terra (Earth, ECEF)"]
     world --> earth
     world --> axis["Asse di rotazione (RotationAxis)"]
-    world --> particle["Particella (Particle)"]
-    world --> frameAbs["Terna locale assoluta (EnuFrame)"]
-    world --> trajAbs["Traiettoria assoluta (Trajectory)"]
-    world --> arrowAbs["Freccia della velocità assoluta (Arrow)"]
-    world --> handleAbs["Maniglia della velocità assoluta (SphericalHandle)"]
+    world --> particle[["Particella (Particle)"]]
+    world --> frameAbs[["Terna locale assoluta (EnuFrame)"]]
+    world --> trajAbs[["Traiettoria assoluta (Trajectory)"]]
+    world --> arrowAbs[["Freccia della velocità assoluta (Arrow)"]]
+    world --> handleAbs[["Maniglia della velocità assoluta (SphericalHandle)"]]
     world --> camEci["Telecamera ECI (Camera)"]
-    earth --> frameRel["Terna locale relativa (EnuFrame)"]
-    earth --> trajRel["Traiettoria relativa (Trajectory)"]
-    earth --> arrowRel["Freccia della velocità relativa (Arrow)"]
-    earth --> arrowCor["Freccia dell'accelerazione di Coriolis (Arrow)"]
-    earth --> handle["Maniglia della posizione iniziale (CartesianHandle)"]
-    earth --> handleRel["Maniglia della velocità relativa (SphericalHandle)"]
+    earth --> frameRel[["Terna locale relativa (EnuFrame)"]]
+    earth --> trajRel[["Traiettoria relativa (Trajectory)"]]
+    earth --> arrowRel[["Freccia della velocità relativa (Arrow)"]]
+    earth --> arrowCor[["Freccia dell'accelerazione di Coriolis (Arrow)"]]
+    earth --> handle[["Maniglia della posizione iniziale (CartesianHandle)"]]
+    earth --> handleRel[["Maniglia della velocità relativa (SphericalHandle)"]]
     earth --> camEcef["Telecamera ECEF (Camera)"]
 ```

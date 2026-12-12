@@ -3,9 +3,8 @@
 In questo file sono riportate tutte le definizioni teoriche che hanno un
 ambito di validità (scope) generale. Tutti i file .md possono referenziarle
 indipendentemente dal loro livello di annidamento.
-Le definizioni in questo file costituiscono un insieme chiuso di elementi
-che si autoreferenziano in maniera reciproca per costituire l'impalcatura
-teorica sulla quale si basa l'applicazione. Questo file non può e non deve
+Le definizioni in questo file sono la base teorica dell'applicazione e
+fanno riferimento solo l'una all'altra. Questo file non può e non deve
 contenere riferimenti a definizioni di altri file e rimandi al codice, fatto
 salvo per definizioni di costanti.
 

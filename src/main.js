@@ -25,6 +25,9 @@ const TIME_SCALE = 600; // 1 secondo reale = 600 secondi simulati
 const viewer = new Cesium.Viewer("cesiumContainer", {
     animation: false,
     timeline: false,
+    // La particella selezionata è indicata dalla sfera e dal pannello.
+    infoBox: false,
+    selectionIndicator: false,
     // Oggetti semitrasparenti (sfera, frecce, figure inattive delle
     // maniglie) disegnati dal più lontano al più vicino. Il metodo
     // predefinito di Cesium, indipendente dall'ordine, non li mostra su
@@ -51,10 +54,14 @@ viewModel.locateStartPosition();
 window.__coriolis = {
     viewer: viewer,
     simulation: simulation,
-    particle: simulation.particle,
-    // Letta al momento, perché cambia durante l'uso.
+    // Letti al momento, perché cambiano durante l'uso.
+    get particle() {
+        return simulation.particles.selected;
+    },
     get cameraMode() {
         return viewModel.cameraMode;
     },
-    ...sceneView.testObjects
+    get sceneObjects() {
+        return sceneView.testObjects;
+    }
 };

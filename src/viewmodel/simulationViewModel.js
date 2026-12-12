@@ -8,7 +8,7 @@
 // Ogni elemento della scena corrisponde a un nodo della gerarchia del
 // modello (SceneNode, vedi Simulation):
 //   Terra                                               -> Earth
-//   particella                                          -> Particle
+//   particelle                                          -> Particle
 //   frecce della velocità e dell'accelerazione di Coriolis -> Arrow
 //   traiettorie                                         -> Trajectory
 //   terne nella posizione iniziale                      -> EnuFrame
@@ -23,21 +23,17 @@
 //   "change"            lo stato mostrato dalle viste è cambiato
 //   "frame" (frame)     calcolato lo stato di un nuovo istante
 //   "error" (message)   messaggio per l'utente (undefined = nascondi)
-//   "startPositionLocated" latitudine e longitudine iniziali prese
-//                         dalla posizione del PC
+//   "startPositionLocated" la posizione predefinita è diventata quella
+//                         del PC
 // ============================================================
 
-import * as Cesium from "cesium";
-import {
-    KMH_PER_MS,
-    bySystem,
-    normalizeDegrees
-} from "../geometry/referenceFrames.js";
-import { WGS84 } from "../model/earth.js";
+import { bySystem } from "../geometry/referenceFrames.js";
 import { VELOCITY_METERS_PER_MS } from "../model/particle.js";
 import { GeolocationService, SimulationClock, requireImplementation } from "../services/interfaces.js";
 import { CartesianControl } from "./cartesianControl.js";
+import { ListControl } from "./listControl.js";
 import { Observable } from "./observable.js";
+import { ParticleViewModel } from "./particleViewModel.js";
 import { SphericalControl } from "./sphericalControl.js";
 
 export const PICK_REQUIRES_RESET_MESSAGE =
@@ -51,23 +47,20 @@ export class SimulationViewModel extends Observable {
     // Vero mentre si attende il clic sul globo che sceglie il punto.
     pickMode = false;
 
-    // Oggetti visibili, per tipo e sistema di riferimento.
-    visibility = {
-        frame: { eci: true, ecef: true },
-        track: { eci: true, ecef: true },
-        velocity: { eci: true, ecef: true },
-        coriolis: { ecef: true } // Solo relativa alla Terra
-    };
+    // Controllo a elenco delle particelle (ListControl).
+    particlesControl;
 
-    // Controllo della posizione iniziale (CartesianControl).
+    // Controllo della posizione iniziale della particella selezionata
+    // (CartesianControl).
     startPositionControl;
 
     // Controlli della velocità iniziale assoluta (eci) e relativa (ecef)
-    // (SphericalControl): l'ultima velocità modificata determina l'altra.
+    // della particella selezionata (SphericalControl): l'ultima velocità
+    // modificata determina l'altra.
     velocityControls;
 
     #simulation;
-    #particle;
+    #particleViewModels = new WeakMap(); // Particle -> ParticleViewModel
     #clock;
     #geolocation;
     #frame;
@@ -77,7 +70,6 @@ export class SimulationViewModel extends Observable {
     constructor(simulation, clock, geolocation) {
         super();
         this.#simulation = simulation;
-        this.#particle = simulation.particle;
         this.#clock = requireImplementation(clock, SimulationClock);
         this.#geolocation = requireImplementation(geolocation, GeolocationService);
         // Attivazione ed effetto delle modifiche comuni ai controlli
@@ -87,14 +79,19 @@ export class SimulationViewModel extends Observable {
             edit: (change) => this.#editAtStart(change),
             notify: () => this.emit("change")
         };
-        this.startPositionControl = new CartesianControl(
-            this.#particle.positionHandle,
-            { altitudeUnit: { name: "km", meters: 1000 }, altitudeStep: 10, ...atStart }
-        );
-        this.velocityControls = bySystem((system) => new SphericalControl(
-            this.#particle.velocityHandles[system],
-            { magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart }
-        ));
+        this.particlesControl = new ListControl(simulation.particles, {
+            ...atStart,
+            create: () => simulation.createParticle(),
+            onSelect: () => this.#followSelection(),
+            notify: () => this.#refreshFrame()
+        });
+        this.startPositionControl = new CartesianControl(null, {
+            altitudeUnit: { name: "km", meters: 1000 }, altitudeStep: 10, ...atStart
+        });
+        this.velocityControls = bySystem(() => new SphericalControl(null, {
+            magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
+        }));
+        this.#followSelection();
         this.#restarted();
     }
 
@@ -108,14 +105,14 @@ export class SimulationViewModel extends Observable {
     }
 
     // Il modello di Terra si modifica solo a simulazione ferma o in
-    // pausa (posizione iniziale e velocità iniziale solo a t = 0, vedi
+    // pausa (le altre condizioni iniziali solo a t = 0, vedi
     // editableAtStart).
     get editable() {
         return !this.running;
     }
 
-    // Posizione iniziale e velocità iniziale si modificano solo a
-    // simulazione ferma a t = 0: non in pausa né durante la simulazione.
+    // L'insieme delle particelle e la loro posizione e velocità iniziale
+    // si modificano solo a simulazione ferma a t = 0: non in pausa né durante la simulazione.
     get editableAtStart() {
         return this.editable && this.#clock.isAtStart();
     }
@@ -125,9 +122,37 @@ export class SimulationViewModel extends Observable {
         return this.#simulation.earth.spherical;
     }
 
-    // Raggio della particella [m].
-    get particleRadius() {
-        return this.#particle.radius;
+    // Vero se la simulazione si può avviare o mettere in pausa.
+    get canTogglePlay() {
+        return !this.#simulation.particles.isEmpty;
+    }
+
+    // Vero se si può chiedere di scegliere il punto sul globo (la scelta è
+    // permessa solo a t = 0, vedi togglePickMode).
+    get canTogglePickMode() {
+        return this.editable && !this.#simulation.particles.isEmpty;
+    }
+
+    // Particelle nell'ordine dell'elenco (ParticleViewModel).
+    get particles() {
+        return this.#simulation.particles.entries.map(({ id, item }) => {
+            if (!this.#particleViewModels.has(item)) {
+                this.#particleViewModels.set(item, new ParticleViewModel(id, item));
+            }
+            return this.#particleViewModels.get(item);
+        });
+    }
+
+    // Particella selezionata (ParticleViewModel); undefined se non ce ne
+    // sono.
+    get selectedParticle() {
+        return this.particles.find(({ id }) => id === this.particlesControl.selectedId);
+    }
+
+    // Elementi visibili della particella selezionata, per tipo e sistema
+    // di riferimento; undefined se non ce ne sono.
+    get visibility() {
+        return this.selectedParticle?.visibility;
     }
 
     // Posa { position, direction, up } della telecamera attiva in ECEF
@@ -149,15 +174,6 @@ export class SimulationViewModel extends Observable {
         return rotationAxis.axesIn(earth, 0)[2]; // L'asse è l'asse Z del nodo
     }
 
-    // Traiettoria assoluta ("eci") o relativa ("ecef") della particella:
-    // { points, revision } (vedi Trajectory). I punti sono nelle
-    // coordinate della traiettoria (vedi frameAt().trajectoryTransforms),
-    // in sola lettura.
-    trajectory(system) {
-        const { points, revision } = this.#particle.trajectories[system];
-        return { points, revision };
-    }
-
     // Ultimo istante calcolato (vedi frameAt).
     get frame() {
         return this.#frame;
@@ -169,14 +185,17 @@ export class SimulationViewModel extends Observable {
 
     // Avvia o mette in pausa la simulazione; l'avvio chiude la
     // selezione del punto e disattiva le maniglie (i controlli di
-    // posizione e velocità perdono il focus).
+    // posizione e velocità perdono il focus). Senza particelle non ha
+    // effetto.
     togglePlay() {
+        if (!this.canTogglePlay) {
+            return;
+        }
         this.#clock.running = !this.#clock.running;
         if (this.running) {
             this.pickMode = false;
-            [this.startPositionControl, ...Object.values(this.velocityControls)].forEach((control) => {
-                control.setHandleMode(null);
-            });
+            this.startPositionControl.setHandleMode(null);
+            Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
         }
         this.emit("change");
     }
@@ -187,10 +206,10 @@ export class SimulationViewModel extends Observable {
         this.#editSetup(() => this.#hideError());
     }
 
-    // Il punto si può scegliere solo a t = 0; uscire dalla modalità
-    // di selezione è sempre permesso.
+    // Il punto si può scegliere solo a t = 0 e per una particella
+    // selezionata; uscire dalla modalità di selezione è sempre permesso.
     togglePickMode() {
-        if (this.running) {
+        if (!this.canTogglePickMode) {
             return;
         }
         if (!this.pickMode && !this.editableAtStart) {
@@ -235,43 +254,47 @@ export class SimulationViewModel extends Observable {
         camera.movedByUser = true;
     }
 
-    // Inquadra la posizione iniziale con le telecamere che l'utente non
-    // ha ancora spostato. "tanHalfFovWidth": tangente del semiangolo
+    // Inquadra la posizione predefinita con le telecamere che l'utente
+    // non ha ancora spostato. "tanHalfFovWidth": tangente del semiangolo
     // del campo visivo lungo la larghezza della vista.
     frameStartPosition(tanHalfFovWidth) {
-        const startFrame = this.#particle.startFrames.ecef; // Terna locale relativa
-        Object.values(this.#simulation.cameras)
+        const { earth, cameras } = this.#simulation;
+        const startFrame = this.#simulation.defaultStartFrame();
+        Object.values(cameras)
             .filter((camera) => !camera.movedByUser)
-            .forEach((camera) => camera.frameStartPosition(startFrame, tanHalfFovWidth));
+            .forEach((camera) => camera.frameStartPosition(earth, startFrame, tanHalfFovWidth));
     }
 
-    // item: "frame", "track" o "velocity"; frame: "eci" o "ecef".
-    // Attivo anche durante la simulazione: agisce solo sulla vista.
+    // Mostra o nasconde un elemento della particella selezionata.
+    // item: "frame", "track", "velocity" o "coriolis"; frame: "eci" o
+    // "ecef". Attivo anche durante la simulazione: agisce solo sulla vista.
     setVisibility(item, frame, show) {
-        this.visibility[item][frame] = show;
+        if (this.visibility) {
+            this.visibility[item][frame] = show;
+        }
         this.emit("change");
     }
 
-    // Usa la posizione del PC come latitudine e longitudine iniziali,
-    // se nel frattempo l'utente non ha già scelto un punto o avviato la
-    // simulazione.
+    // Usa la posizione del PC come latitudine e longitudine della
+    // posizione predefinita. Sposta anche l'unica particella presente, se
+    // è ancora nella posizione predefinita precedente e la simulazione è
+    // ferma a t = 0.
     async locateStartPosition() {
-        const control = this.startPositionControl;
-        const fallbackLatitude = control.latitudeDeg;
-        const fallbackLongitude = control.longitudeDeg;
         const position = await this.#geolocation.getCurrentPosition();
-
-        const untouched =
-            control.active &&
-            control.latitudeDeg === fallbackLatitude &&
-            control.longitudeDeg === fallbackLongitude;
-        if (!position || !untouched) {
+        if (!position) {
             return;
         }
-        control.change({
-            latitudeDeg: position.latitudeDeg,
-            longitudeDeg: position.longitudeDeg
-        });
+        const { latitudeDeg, longitudeDeg } = position;
+        const { defaultPosition, particles } = this.#simulation;
+        const previous = defaultPosition.coordinates;
+        const current = this.startPositionControl.coordinates;
+        const untouched = particles.items.length === 1 &&
+            Object.keys(previous).every((name) => current[name] === previous[name]);
+
+        defaultPosition.change({ latitudeDeg, longitudeDeg });
+        if (untouched && this.editableAtStart) {
+            this.startPositionControl.change({ latitudeDeg, longitudeDeg });
+        }
         this.emit("startPositionLocated");
     }
 
@@ -279,51 +302,31 @@ export class SimulationViewModel extends Observable {
     // STATO A UN ISTANTE
     // --------------------------------------------------
 
-    // Stato della scena all'istante "seconds" [s simulati], in
-    // coordinate ECEF pronte per essere disegnate. È idempotente: le
-    // chiamate successive con lo stesso istante restituiscono lo stesso
-    // oggetto.
+    // Stato della scena all'istante "seconds" [s simulati]:
+    //   seconds    l'istante;
+    //   particles  Map dal numero di ogni particella al suo stato in
+    //              coordinate ECEF (vedi ParticleViewModel.stateAt);
+    //   selected   stato della particella selezionata (undefined se non
+    //              ce ne sono);
+    //   status     valori mostrati nel pannello.
+    // È idempotente: le chiamate successive con lo stesso istante
+    // restituiscono lo stesso oggetto.
     frameAt(seconds) {
         if (this.#frame && this.#frame.seconds === seconds) {
             return this.#frame;
         }
+        const { earth } = this.#simulation;
         this.#simulation.advanceTo(seconds);
 
-        const earth = this.#simulation.earth;
-        const particle = this.#particle;
-        const state = particle.state;
-        const particlePositionEcef = particle.pointTo(earth, seconds, state.position);
-        const velocities = bySystem((system) => particle.velocityArrows[system].expressedIn(earth, seconds));
-        const speedKmh = (system) => Cesium.Cartesian3.magnitude(velocities[system].vector) * KMH_PER_MS;
-        const coriolis = particle.coriolisArrow.expressedIn(earth, seconds);
-
+        const particles = new Map(this.particles.map((particle) => [
+            particle.id, particle.stateAt(earth, seconds)
+        ]));
+        const selected = particles.get(this.particlesControl.selectedId);
         this.#frame = {
             seconds: seconds,
-            // Baricentro della particella e centro della sfera disegnata.
-            particlePositionEcef: particlePositionEcef,
-            sphereCenterEcef: particle.pointTo(earth, seconds, state.sphereCenter),
-            // Velocità assoluta (eci) e relativa (ecef): { position, vector }.
-            velocities: velocities,
-            // Componente orizzontale dell'accelerazione di Coriolis:
-            // { position, vector }.
-            coriolis: coriolis,
-            // Terne nella posizione iniziale: { position, axes: [E, N, U] }.
-            referenceFrames: bySystem((system) => particle.startFrames[system].poseIn(earth, seconds)),
-            // Maniglia della posizione iniziale: { position, axes: [E, N, U] }.
-            positionHandle: particle.positionHandle.poseIn(earth, seconds),
-            // Maniglie della velocità iniziale, assoluta e relativa.
-            velocityHandles: bySystem((system) => particle.velocityHandles[system].poseIn(earth, seconds)),
-            // Matrici dalle coordinate delle traiettorie (vedi
-            // trajectory()) a ECEF.
-            trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),
-            status: {
-                ...geographicPosition(earth.model, particlePositionEcef),
-                timeSeconds: seconds,
-                altitudeKm: state.altitude / 1000,
-                speedEcefKmh: speedKmh("ecef"),
-                speedEciKmh: speedKmh("eci"),
-                coriolisMs2: Cesium.Cartesian3.magnitude(coriolis.vector)
-            }
+            particles: particles,
+            selected: selected,
+            status: { timeSeconds: seconds, ...selected?.status }
         };
         this.emit("frame", this.#frame);
         return this.#frame;
@@ -349,13 +352,30 @@ export class SimulationViewModel extends Observable {
     #restarted() {
         this.#simulation.reset();
         this.#clock.reset();
+        this.#refreshFrame(0);
+    }
+
+    // Ricalcola lo stato dell'istante "seconds" (quello corrente se non
+    // indicato) e notifica le viste.
+    #refreshFrame(seconds = this.#frame.seconds) {
         this.#frame = undefined;
-        this.frameAt(0);
+        this.frameAt(seconds);
         this.emit("change");
     }
 
-    // Modifica "change" della posizione iniziale o della velocità
-    // iniziale: ignorata se non si è a t = 0 a simulazione ferma (la
+    // Collega i controlli della posizione e della velocità alla particella
+    // selezionata. Senza particelle non si può scegliere il punto sul globo.
+    #followSelection() {
+        const particle = this.#simulation.particles.selected;
+        this.startPositionControl.setHandle(particle?.positionHandle ?? null);
+        Object.entries(this.velocityControls).forEach(([system, control]) => {
+            control.setHandle(particle?.velocityHandles[system] ?? null);
+        });
+        this.pickMode = this.pickMode && particle !== null;
+    }
+
+    // Modifica "change" delle particelle, della posizione iniziale o della
+    // velocità iniziale: ignorata se non si è a t = 0 a simulazione ferma (la
     // notifica riallinea comunque le viste).
     #editAtStart(change) {
         if (!this.editableAtStart) {
@@ -369,20 +389,4 @@ export class SimulationViewModel extends Observable {
     #hideError() {
         this.emit("error", undefined);
     }
-}
-
-// Latitudine geodetica WGS84 e longitudine in [0°, 360°) di un punto
-// ECEF: quelle del punto dell'ellissoide attraversato dalla normale
-// locale del modello di Terra "earthModel". Sono le stesse coordinate
-// della posizione iniziale, con entrambi i modelli.
-function geographicPosition(earthModel, pointEcef) {
-    const ellipsoidPoint = earthModel.ellipsoidPoint(pointEcef);
-    if (!Cesium.defined(ellipsoidPoint)) {
-        return { latitudeDeg: undefined, longitudeDeg: undefined };
-    }
-    const cartographic = Cesium.Cartographic.fromCartesian(ellipsoidPoint, WGS84);
-    return {
-        latitudeDeg: Cesium.Math.toDegrees(cartographic.latitude),
-        longitudeDeg: normalizeDegrees(Cesium.Math.toDegrees(cartographic.longitude))
-    };
 }

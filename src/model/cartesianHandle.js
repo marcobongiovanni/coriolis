@@ -13,7 +13,7 @@ import { ControlHandle } from "./controlHandle.js";
 
 // Coordinata di ogni modalità, nell'ordine delle figure rossa, verde e blu
 // (assi X, Y, Z).
-const CARTESIAN_HANDLE_COORDINATES = {
+export const CARTESIAN_HANDLE_COORDINATES = {
     longitude: "longitudeDeg",
     latitude: "latitudeDeg",
     altitude: "altitude"

@@ -17,8 +17,8 @@ function dragVelocity(r) {
 }
 
 describe("condizioni iniziali", function () {
-    it("predefinite: punto di riserva, quota 0, velocità relativa nulla", function () {
-        const particle = new Particle(new RotationAxis());
+    it("predefinite: posizione indicata, velocità relativa nulla", function () {
+        const particle = new Particle(new RotationAxis(), { latitudeDeg: 45, longitudeDeg: 7.1 });
         expect(particle.radius).toBe(DEFAULT_PARTICLE_RADIUS);
         expect(particle.startPosition.latitudeDeg).toBe(45);
         expect(particle.startPosition.longitudeDeg).toBe(7.1);
@@ -40,7 +40,7 @@ describe("condizioni iniziali", function () {
     });
 
     it("ai poli la longitudine non cambia", function () {
-        const particle = new Particle(new RotationAxis());
+        const particle = new Particle(new RotationAxis(), { longitudeDeg: 7.1 });
         particle.startPosition.change({ latitudeDeg: 90, longitudeDeg: 30 });
         expect(particle.startPosition.atPole).toBe(true);
         expect(particle.startPosition.longitudeDeg).toBe(7.1);
@@ -72,7 +72,7 @@ describe("condizioni iniziali", function () {
     });
 
     it("il raggio è solo quello della sfera disegnata: il baricentro sta sulla superficie", function () {
-        const particle = new Particle(new RotationAxis(), 1000);
+        const particle = new Particle(new RotationAxis(), {}, 1000);
         particle.startPosition.change({ altitude: 0 });
         particle.reset(SPHERICAL_EARTH);
         expect(Cesium.Cartesian3.magnitude(particle.initial.position)).toBeCloseTo(EARTH_RADIUS, 6);
@@ -178,7 +178,7 @@ describe("frecce della velocità", function () {
     });
 
     it("in ECEF: applicate nel centro della sfera e ruotate con la Terra", function () {
-        const { particle, earth } = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
+        const { particles: { selected: particle }, earth } = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
         const t = 1800;
         const { position: origin, vector } = particle.velocityArrows.eci.expressedIn(earth, t);
         expect(Cesium.Cartesian3.distance(origin, eciToEcef(particle.state.sphereCenter, OMEGA * t))).toBeLessThan(1e-6);
@@ -194,7 +194,7 @@ function startNodes(particle) {
 
 describe("terne e maniglie nella posizione iniziale", function () {
     it("hanno origine nel centro iniziale della sfera e assi Est, Nord, Su", function () {
-        const { particle, earth } = createSimulation({ latitude: 30, longitude: 100 });
+        const { particles: { selected: particle }, earth } = createSimulation({ latitude: 30, longitude: 100 });
         const enu = enuRotation(particle.initial.normal);
         startNodes(particle).forEach((frame) => {
             const { position: origin, axes } = frame.poseIn(earth, 0);
@@ -207,7 +207,7 @@ describe("terne e maniglie nella posizione iniziale", function () {
     });
 
     it("ai poli Est è quello del meridiano della longitudine iniziale", function () {
-        const { particle, earth } = createSimulation({ latitude: 89, longitude: 90 });
+        const { particles: { selected: particle }, earth } = createSimulation({ latitude: 89, longitude: 90 });
         particle.startPosition.change({ latitudeDeg: 90 });
         particle.reset(earth.model);
         startNodes(particle).forEach((frame) => {
@@ -231,7 +231,7 @@ describe("terne e maniglie nella posizione iniziale", function () {
     });
 
     it("vista dalla Terra, la terna ECEF resta ferma e quella ECI ruota", function () {
-        const { particle, earth } = createSimulation();
+        const { particles: { selected: particle }, earth } = createSimulation();
         const t = 3600;
         const ecef = particle.startFrames.ecef.poseIn(earth, t);
         const eci = particle.startFrames.eci.poseIn(earth, t);
@@ -241,7 +241,7 @@ describe("terne e maniglie nella posizione iniziale", function () {
     });
 
     it("seguono la posizione iniziale al reset", function () {
-        const { particle, earth } = createSimulation();
+        const { particles: { selected: particle }, earth } = createSimulation();
         particle.startPosition.change({ latitudeDeg: -20, longitudeDeg: 200 });
         particle.reset(SPHERICAL_EARTH);
         const { position: origin } = particle.startFrames.ecef.poseIn(earth, 0);

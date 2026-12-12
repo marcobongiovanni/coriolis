@@ -22,6 +22,7 @@ const TRACK_CHUNK_SIZE = 500;
 const TRACK_WIDTH = 1; // [px]
 
 export class TrackLayer {
+    #primitives;
     #color;
     #modelMatrix = Cesium.Matrix4.clone(Cesium.Matrix4.IDENTITY);
     #frozenChunks; // Tronconi completi (Primitive statiche)
@@ -34,6 +35,7 @@ export class TrackLayer {
     // Aggiunge a "primitives" le collezioni della traccia, di colore
     // "color" (Cesium.Color).
     constructor(primitives, color) {
+        this.#primitives = primitives;
         this.#color = color;
         this.#frozenChunks = primitives.add(new Cesium.PrimitiveCollection());
         this.#active = primitives.add(new Cesium.PolylineCollection());
@@ -66,6 +68,12 @@ export class TrackLayer {
         for (let i = 0; i < this.#frozenChunks.length; i++) {
             Cesium.Matrix4.clone(matrix, this.#frozenChunks.get(i).modelMatrix);
         }
+    }
+
+    // Toglie la traccia dalla scena.
+    destroy() {
+        this.#primitives.remove(this.#frozenChunks); // Le distrugge
+        this.#primitives.remove(this.#active);
     }
 
     // Cancella tutto il disegno.

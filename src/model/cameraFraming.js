@@ -6,8 +6,8 @@
 // del semiangolo del campo visivo lungo la larghezza.
 //
 // La telecamera guarda il centro della sfera della particella da una
-// direzione fissa nella terna locale Est-Nord-Su della posizione iniziale
-// (EnuFrame della particella):
+// direzione fissa nella terna locale Est-Nord-Su della posizione
+// predefinita (vedi Simulation.defaultStartFrame):
 //   - azimuth CAMERA_AZIMUTH_DEG, in senso orario dal Nord;
 //   - elevazione CAMERA_ELEVATION_DEG sopra l'orizzonte locale.
 // Il vettore Up sta nel piano formato dalla direzione di vista e dalla

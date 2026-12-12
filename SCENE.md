@@ -5,11 +5,11 @@ disegnati. Ogni termine indica un solo concetto ed ogni concetto ha un
 solo termine che lo definisce. I termini in grassetto rimandano alla loro
 definizione. Dove esiste, è indicato l'elemento corrispondente nel codice.
 
-I termini della simulazione (tempo, condizioni iniziali, reset) sono
-definiti in SIMULATION.md. I controlli di interazione utente (campi del
+I termini della simulazione (tempo, particelle, condizioni iniziali, reset)
+sono definiti in SIMULATION.md. I controlli di interazione utente (campi del
 pannello e maniglie nella scena) sono descritti in USER_PANEL.md e, per i
-controlli generici, in HANDLE_CONTROL.md (parte comune),
-CARTESIAN_CONTROL.md e SPHERICAL_CONTROL.md. Le telecamere e i loro
+controlli generici, in LIST_CONTROL.md, HANDLE_CONTROL.md (parte comune ai due
+seguenti), CARTESIAN_CONTROL.md e SPHERICAL_CONTROL.md. Le telecamere e i loro
 comandi sono descritti in CAMERA.md. In questi file sono definiti anche i
 termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
 **Particella**, sono definiti in GLOBAL.md.
@@ -24,11 +24,11 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
 
 - **World**: **Nodo di scena** radice della gerarchia (senza padre). Il
   suo sistema di coordinate è **ECI**. Figli: **Nodo Terra**,
-  **Nodo Asse di rotazione**, **Nodo Particella**,
-  **Terna locale assoluta**,
-  **Traiettoria assoluta**, **Freccia della velocità assoluta**,
-  **Maniglia sferica** della **Velocità assoluta**,
-  **Telecamera ECI**.
+  **Nodo Asse di rotazione**, **Telecamera ECI** e, per ogni elemento
+  dell'**Insieme delle particelle**, **Nodo Particella**,
+  **Terna locale assoluta**, **Traiettoria assoluta**,
+  **Freccia della velocità assoluta**, **Maniglia sferica** della
+  **Velocità assoluta**.
   Nel codice: `simulation.world`.
 
 - **Nodo Terra**: **Nodo di scena** che rappresenta la **Terra**. Il suo
@@ -36,12 +36,12 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   attorno all'**Asse di rotazione**. È raffigurato dal globo di Cesium,
   che ha sempre la forma dell'**Ellissoide WGS84**, anche con la
   **Terra sferica**. Figlio di **World**. Figli:
-  **Terna locale relativa**, **Traiettoria relativa**,
-  **Freccia della velocità relativa**,
+  **Telecamera ECEF** e, per ogni elemento
+  dell'**Insieme delle particelle**, **Terna locale relativa**,
+  **Traiettoria relativa**, **Freccia della velocità relativa**,
   **Freccia dell'accelerazione di Coriolis**,
   **Maniglia cartesiana** della **Posizione iniziale**,
-  **Maniglia sferica** della **Velocità relativa**,
-  **Telecamera ECEF**.
+  **Maniglia sferica** della **Velocità relativa**.
   Nel codice: `Earth`, `simulation.earth`.
 
 - **Nodo Asse di rotazione**: **Nodo di scena** che rappresenta
@@ -50,19 +50,20 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   **Linea dell'asse di rotazione**. Figlio di **World**, non ha figli.
   Nel codice: `RotationAxis`, `simulation.rotationAxis`.
 
-- **Nodo Particella**: **Nodo di scena** che rappresenta la
-  **Particella**. Il suo sistema di coordinate coincide con quello di
-  **World** (**ECI**): la **Particella** si sposta al suo interno. È
-  raffigurato dalla **Sfera**. Figlio di **World**, non ha figli: gli
-  elementi che si riferiscono alla **Particella** (ogni **Freccia**,
-  **Traiettoria**, **Terna locale** e **Maniglia**) sono figli di
-  **World** o del **Nodo Terra**.
-  Nel codice: `Particle`, `simulation.particle`.
+- **Nodo Particella**: **Nodo di scena** che rappresenta una **Particella**;
+  ce n'è uno per ogni elemento dell'**Insieme delle particelle**. Il suo
+  sistema di coordinate coincide con quello di **World** (**ECI**): la
+  **Particella** si sposta al suo interno. È raffigurato dalla **Sfera**.
+  Figlio di **World**, non ha figli: gli elementi che si riferiscono alla
+  **Particella** (ogni **Freccia**, **Traiettoria**, **Terna locale** e
+  **Maniglia**) sono figli di **World** o del **Nodo Terra**.
+  Nel codice: `Particle`, `simulation.particles`.
 
 - **Sfera**: forma geometrica con cui la **Particella** è disegnata
   nella scena. Il termine indica sempre la forma disegnata, mai
   l'oggetto fisico. Ha raggio fisso, che non entra nella dinamica, ed è
-  appoggiata sulla **Particella** lungo la **Normale locale**.
+  appoggiata sulla **Particella** lungo la **Normale locale**. È arancione,
+  con opacità 0.85 per la **Particella selezionata** e 0.4 per le altre.
   Nel codice: `particle.radius` (appartiene al **Nodo Particella**).
 
 - **Centro della sfera**: punto che rappresenta il centro della **Sfera**.
@@ -92,15 +93,15 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   valori di velocità inferiori ad 1 m/s. Figlia del **Nodo Terra**.
   Nel codice: `particle.velocityArrows.ecef`.
 
-- **Freccia dell'accelerazione di Coriolis**: **Freccia** che rappresenta
-  la componente orizzontale dell'**Accelerazione di Coriolis** (gialla),
-  cioè la sua proiezione sul piano perpendicolare alla **Normale locale**
-  nella **Particella**. La sua lunghezza è proporzionale al modulo di
-  questa componente: 8000 km per ogni m/s². Con **Velocità relativa**
-  orizzontale il modulo vale 2·`OMEGA`·v·sin φ, con φ la latitudine: ai
-  poli la freccia è lunga circa il doppio della
-  **Freccia della velocità relativa**, all'equatore è nulla. E' nascosta per valori inferiori a
-  10⁻⁴ m/s². Figlia del **Nodo Terra**.
+- **Freccia dell'accelerazione di Coriolis**: **Freccia** che rappresenta la
+  componente orizzontale dell'**Accelerazione di Coriolis** (gialla), cioè la
+  sua proiezione sul piano perpendicolare alla **Normale locale** nella
+  **Particella**. La sua lunghezza è proporzionale al modulo di questa
+  componente: 8000 km per ogni m/s². Con **Velocità relativa** orizzontale il
+  modulo vale 2·`OMEGA`·v·sin φ, con φ la latitudine: ai poli la freccia è
+  lunga circa il doppio della **Freccia della velocità relativa**,
+  all'equatore è nulla. E' nascosta per valori inferiori a 10⁻⁴ m/s². Figlia
+  del **Nodo Terra**.
   Nel codice: `particle.coriolisArrow`, `tangentialComponent`.
 
 - **Terna locale assoluta**: **Terna locale** definita al **Centro della sfera**

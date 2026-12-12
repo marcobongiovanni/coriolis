@@ -1,0 +1,97 @@
+// ============================================================
+// particleViewModel.js — Stato mostrato di una particella: visibilità
+// dei suoi elementi, traiettorie e grandezze di un istante in coordinate
+// ECEF, pronte per essere disegnate.
+// ============================================================
+
+import * as Cesium from "cesium";
+import { KMH_PER_MS, bySystem, normalizeDegrees } from "../geometry/referenceFrames.js";
+import { WGS84 } from "../model/earth.js";
+
+export class ParticleViewModel {
+    id; // Numero della particella nell'insieme
+
+    // Elementi visibili, per tipo e sistema di riferimento.
+    visibility = {
+        frame: { eci: true, ecef: true },
+        track: { eci: true, ecef: true },
+        velocity: { eci: true, ecef: true },
+        coriolis: { ecef: true } // Solo relativa alla Terra
+    };
+
+    #particle;
+
+    // "id": numero della particella nell'insieme; "particle": Particle.
+    constructor(id, particle) {
+        this.id = id;
+        this.#particle = particle;
+    }
+
+    // Raggio della sfera [m].
+    get radius() {
+        return this.#particle.radius;
+    }
+
+    // Traiettoria assoluta ("eci") o relativa ("ecef"):
+    // { points, revision } (vedi Trajectory). I punti sono nelle
+    // coordinate della traiettoria (vedi stateAt().trajectoryTransforms),
+    // in sola lettura.
+    trajectory(system) {
+        const { points, revision } = this.#particle.trajectories[system];
+        return { points, revision };
+    }
+
+    // Stato nelle coordinate della Terra "earth" all'istante "seconds", a
+    // cui la simulazione deve essere già arrivata.
+    stateAt(earth, seconds) {
+        const particle = this.#particle;
+        const state = particle.state;
+        const positionEcef = particle.pointTo(earth, seconds, state.position);
+        const velocities = bySystem((system) => particle.velocityArrows[system].expressedIn(earth, seconds));
+        const speedKmh = (system) => Cesium.Cartesian3.magnitude(velocities[system].vector) * KMH_PER_MS;
+        const coriolis = particle.coriolisArrow.expressedIn(earth, seconds);
+
+        return {
+            // Centro della sfera disegnata.
+            sphereCenterEcef: particle.pointTo(earth, seconds, state.sphereCenter),
+            // Velocità assoluta (eci) e relativa (ecef): { position, vector }.
+            velocities: velocities,
+            // Componente orizzontale dell'accelerazione di Coriolis:
+            // { position, vector }.
+            coriolis: coriolis,
+            // Terne nella posizione iniziale: { position, axes: [E, N, U] }.
+            referenceFrames: bySystem((system) => particle.startFrames[system].poseIn(earth, seconds)),
+            // Maniglia della posizione iniziale: { position, axes: [E, N, U] }.
+            positionHandle: particle.positionHandle.poseIn(earth, seconds),
+            // Maniglie della velocità iniziale, assoluta e relativa.
+            velocityHandles: bySystem((system) => particle.velocityHandles[system].poseIn(earth, seconds)),
+            // Matrici dalle coordinate delle traiettorie (vedi
+            // trajectory()) a ECEF.
+            trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),
+            // Valori mostrati nel pannello.
+            status: {
+                ...geographicPosition(earth.model, positionEcef),
+                altitudeKm: state.altitude / 1000,
+                speedEcefKmh: speedKmh("ecef"),
+                speedEciKmh: speedKmh("eci"),
+                coriolisMs2: Cesium.Cartesian3.magnitude(coriolis.vector)
+            }
+        };
+    }
+}
+
+// Latitudine geodetica WGS84 e longitudine in [0°, 360°) di un punto
+// ECEF: quelle del punto dell'ellissoide attraversato dalla normale
+// locale del modello di Terra "earthModel". Sono le stesse coordinate
+// della posizione iniziale, con entrambi i modelli.
+function geographicPosition(earthModel, pointEcef) {
+    const ellipsoidPoint = earthModel.ellipsoidPoint(pointEcef);
+    if (!Cesium.defined(ellipsoidPoint)) {
+        return { latitudeDeg: undefined, longitudeDeg: undefined };
+    }
+    const cartographic = Cesium.Cartographic.fromCartesian(ellipsoidPoint, WGS84);
+    return {
+        latitudeDeg: Cesium.Math.toDegrees(cartographic.latitude),
+        longitudeDeg: normalizeDegrees(Cesium.Math.toDegrees(cartographic.longitude))
+    };
+}

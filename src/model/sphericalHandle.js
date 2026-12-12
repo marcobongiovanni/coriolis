@@ -12,7 +12,7 @@
 import { ControlHandle } from "./controlHandle.js";
 
 // Coordinata di ogni modalità, nell'ordine delle figure rossa, verde e blu.
-const SPHERICAL_HANDLE_COORDINATES = {
+export const SPHERICAL_HANDLE_COORDINATES = {
     magnitude: "magnitude",
     azimuth: "azimuthDeg",
     elevation: "elevationDeg"

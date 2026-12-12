@@ -3,9 +3,11 @@
 //
 // Solo presentazione: disegna ciò che il ViewModel fornisce (stato di
 // ogni istante e posa della telecamera attiva, già in coordinate ECEF)
-// e inoltra al ViewModel il punto scelto sul globo e gli spostamenti
-// della telecamera fatti dall'utente. Le maniglie della posizione e della
-// velocità sono disegnate e trascinate da HandleView.
+// e inoltra al ViewModel il punto scelto sul globo, la particella
+// selezionata con un clic e gli spostamenti della telecamera fatti
+// dall'utente. Ogni particella è disegnata da ParticleView; le maniglie
+// della posizione e della velocità sono disegnate e trascinate da
+// HandleView.
 //
 // Orologio di Cesium come unica sorgente del tempo: le entità sono
 // aggiornate da Cesium con il "time" del frame (CallbackProperty) e
@@ -15,80 +17,43 @@
 // ============================================================
 
 import * as Cesium from "cesium";
-import { REFERENCE_SYSTEMS, bySystem } from "../../geometry/referenceFrames.js";
-import { pointAlong } from "../../geometry/vectors.js";
+import { bySystem } from "../../geometry/referenceFrames.js";
 import { PALETTE, cesiumColor } from "../palette.js";
 import { CameraRig } from "./cameraRig.js";
 import { cartesianHandleShape, sphericalHandleShape } from "./handleShapes.js";
 import { HandleView } from "./handleView.js";
-import { TrackLayer } from "./trackLayer.js";
-
-// Frecce: partono dalla superficie della sfera della particella e sono
-// lunghe "metersPerUnit" metri per unità della grandezza; sotto
-// "minMagnitude" sono nascoste.
-const ARROW_WIDTH = 12; // [px] (serve per la punta)
-
-// Velocità: la scala è quella delle maniglie (viewModel.velocityScale).
-const VELOCITY_ARROW_MIN_MAGNITUDE = 1; // [m/s]
-
-// Componente orizzontale dell'accelerazione di Coriolis (2ω·v·sin φ per
-// velocità relativa orizzontale alla latitudine φ): scala scelta perché
-// ai poli la freccia sia lunga circa il doppio di quella della velocità
-// relativa (2 · 600 s / 2ω ≈ 8·10⁶ s²), alla latitudine φ sin φ volte
-// tanto. La soglia corrisponde a circa 0,7 m/s di velocità relativa ai
-// poli.
-const CORIOLIS_ARROW = { metersPerUnit: 8e6, minMagnitude: 1e-4 }; // [m per m/s²], [m/s²]
+import { ParticleView } from "./particleView.js";
 
 // Asse di rotazione: solo i due tratti esterni, dalla superficie di
 // ciascun polo verso lo spazio (nulla traspare attraverso il globo).
 const AXIS_HALF_LENGTH = 9000000; // [m] dal centro della Terra
 const AXIS_WIDTH = 1.5;           // [px]
 
-// Terne di riferimento: assi lunghi sempre FRAME_AXIS_PIXELS a schermo.
-const FRAME_AXIS_PIXELS = 70; // [px]
-const FRAME_LINE_WIDTH = 3;   // [px]
-
-// Nomi delle frecce della velocità (mostrati da Cesium alla selezione).
-const VELOCITY_ARROW_NAMES = {
-    eci: "Velocità assoluta (ECI)",
-    ecef: "Velocità relativa (ECEF)"
-};
+// Oggetti esaminati sotto il mouse per trovare la sfera di una
+// particella, anche se dietro ad altri (es. una freccia).
+const SPHERE_PICK_LIMIT = 10;
 
 export class SceneView {
     #viewer;
     #vm;
     #camera;
-    #arrows;
-    #coriolisArrow;
-    #tracks;
-    #framePolylines;
+    #particleViews = new Map(); // Numero della particella -> ParticleView
     #positionHandle;
     #velocityHandles;
-    #scratchPixelSphere = new Cesium.BoundingSphere();
 
     constructor(viewer, viewModel) {
         this.#viewer = viewer;
         this.#vm = viewModel;
         this.#camera = new CameraRig(viewer);
 
-        this.#addParticle();
-        const velocityArrow = { metersPerUnit: viewModel.velocityScale, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
-        this.#arrows = bySystem((system) => this.#addArrow(
-            VELOCITY_ARROW_NAMES[system], PALETTE[system], (frame) => frame.velocities[system], velocityArrow
-        ));
-        this.#coriolisArrow = this.#addArrow(
-            "Accelerazione di Coriolis orizzontale (ECEF)", PALETTE.coriolis, (frame) => frame.coriolis, CORIOLIS_ARROW
-        );
-        this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, cesiumColor(PALETTE[system])));
         this.#addRotationAxis();
-        this.#framePolylines = this.#addReferenceFrames();
         this.#positionHandle = this.#addHandle(
-            viewModel.startPositionControl, cartesianHandleShape, (frame) => frame.positionHandle
+            viewModel.startPositionControl, cartesianHandleShape, (state) => state.positionHandle
         );
         this.#velocityHandles = bySystem((system) => this.#addHandle(
-            viewModel.velocityControls[system], sphericalHandleShape, (frame) => frame.velocityHandles[system]
+            viewModel.velocityControls[system], sphericalHandleShape, (state) => state.velocityHandles[system]
         ));
-        this.#installPicking();
+        this.#installClick();
 
         viewModel.on("change", () => this.#render());
         // Il ViewModel inquadra solo le telecamere non spostate dall'utente.
@@ -99,12 +64,11 @@ export class SceneView {
         this.#render();
     }
 
-    // Oggetti della scena per i test end-to-end.
+    // Oggetti della scena per i test end-to-end: quelli della particella
+    // selezionata (se c'è) e le maniglie.
     get testObjects() {
         return {
-            arrows: this.#arrows,
-            coriolisArrow: this.#coriolisArrow,
-            frames: this.#framePolylines,
+            ...this.#particleViews.get(this.#vm.particlesControl.selectedId)?.testObjects,
             positionHandle: this.#positionHandle.figures,
             velocityHandles: bySystem((system) => this.#velocityHandles[system].figures)
         };
@@ -125,7 +89,7 @@ export class SceneView {
         return this.#vm.frameAt(this.#secondsAt(time));
     }
 
-    // Inquadratura iniziale sulla posizione iniziale, mostrata subito.
+    // Inquadratura iniziale sulla posizione predefinita, mostrata subito.
     #frameStartPosition() {
         this.#vm.frameStartPosition(this.#camera.tanHalfFovWidth);
         this.#showCamera(this.#secondsAt());
@@ -146,14 +110,8 @@ export class SceneView {
     // Stato del ViewModel che non dipende dal tempo.
     #render() {
         const vm = this.#vm;
-        REFERENCE_SYSTEMS.forEach((system) => {
-            this.#arrows[system].show = vm.visibility.velocity[system];
-            this.#tracks[system].show = vm.visibility.track[system];
-            this.#framePolylines[system].forEach((polyline) => {
-                polyline.show = vm.visibility.frame[system];
-            });
-        });
-        this.#coriolisArrow.show = vm.visibility.coriolis.ecef;
+        this.#syncParticleViews();
+        this.#particleViews.forEach((view, id) => view.render(id === vm.particlesControl.selectedId));
 
         this.#viewer.canvas.style.cursor = vm.pickMode ? "crosshair" : "";
         // Subito, senza attendere il frame: la telecamera attiva può
@@ -165,85 +123,40 @@ export class SceneView {
     #update(time) {
         const frame = this.#frameAt(time);
         this.#showCamera(frame.seconds);
-        this.#updateTracks(frame);
-        // Dopo la telecamera: la dimensione a schermo usa la sua posa.
-        this.#updateReferenceFrames(frame);
+        // Dopo la telecamera: la dimensione a schermo delle terne usa la
+        // sua posa.
+        this.#particleViews.forEach((view, id) => view.update(frame.particles.get(id)));
     }
 
     // --------------------------------------------------
-    // PARTICELLA E FRECCE
+    // PARTICELLE E MANIGLIE
     // --------------------------------------------------
 
-    #addParticle() {
-        const r = this.#vm.particleRadius;
-        this.#viewer.entities.add({
-            name: "Particella",
-            position: new Cesium.CallbackProperty((time, result) => {
-                return Cesium.Cartesian3.clone(this.#frameAt(time).sphereCenterEcef, result);
-            }, false),
-            ellipsoid: {
-                radii: new Cesium.Cartesian3(r, r, r),
-                material: cesiumColor(PALETTE.particle).withAlpha(0.85)
+    // Aggiunge alla scena le particelle nuove e toglie quelle rimosse.
+    #syncParticleViews() {
+        const { particles, velocityScale } = this.#vm;
+        const ids = new Set(particles.map(({ id }) => id));
+        this.#particleViews.forEach((view, id) => {
+            if (!ids.has(id)) {
+                view.destroy();
+                this.#particleViews.delete(id);
             }
         });
-    }
-
-    // Freccia di nome "name" e colore "cssColor", aggiornata da Cesium a
-    // ogni frame. "arrowOf(frame)" ricava dallo stato dell'istante la
-    // freccia { position, vector } (ECEF); "scale" è { metersPerUnit,
-    // minMagnitude } (vedi le costanti delle frecce).
-    #addArrow(name, cssColor, arrowOf, scale) {
-        const arrowAt = (time) => arrowOf(this.#frameAt(time));
-        const positions = (time) => {
-            const { position: center, vector } = arrowAt(time);
-            const magnitude = Cesium.Cartesian3.magnitude(vector);
-            if (magnitude < scale.minMagnitude) {
-                return [Cesium.Cartesian3.clone(center), Cesium.Cartesian3.clone(center)];
-            }
-            const direction = Cesium.Cartesian3.normalize(vector, new Cesium.Cartesian3());
-            const tail = pointAlong(center, direction, this.#vm.particleRadius);
-            return [tail, pointAlong(tail, direction, magnitude * scale.metersPerUnit)];
-        };
-
-        return this.#viewer.entities.add({
-            name: name,
-            polyline: {
-                positions: new Cesium.CallbackProperty(positions, false),
-                show: new Cesium.CallbackProperty((time) => {
-                    return Cesium.Cartesian3.magnitude(arrowAt(time).vector) >= scale.minMagnitude;
-                }, false),
-                width: ARROW_WIDTH,
-                // NONE: segmento rettilineo nello spazio.
-                arcType: Cesium.ArcType.NONE,
-                material: new Cesium.PolylineArrowMaterialProperty(cesiumColor(cssColor))
-            }
+        particles.filter(({ id }) => !this.#particleViews.has(id)).forEach((particle) => {
+            const stateAt = (time) => this.#frameAt(time).particles.get(particle.id);
+            this.#particleViews.set(
+                particle.id, new ParticleView(this.#viewer, particle, velocityScale, stateAt)
+            );
         });
     }
 
     // Maniglia del controllo "control", con la forma data da
-    // "shapeOf(control)" (vedi handleShapes.js). "poseOf(frame)" ricava la
-    // sua posa dallo stato dell'istante.
+    // "shapeOf(control)" (vedi handleShapes.js). "poseOf(state)" ricava la
+    // sua posa dallo stato della particella selezionata.
     #addHandle(control, shapeOf, poseOf) {
         return new HandleView(
-            this.#viewer, this.#vm, control, shapeOf(control), (time) => poseOf(this.#frameAt(time))
+            this.#viewer, this.#vm, control, shapeOf(control), (time) => poseOf(this.#frameAt(time).selected)
         );
-    }
-
-    // --------------------------------------------------
-    // TRAIETTORIE
-    // --------------------------------------------------
-    //
-    // Vertici nelle coordinate della traiettoria, disegnati con la
-    // matrice verso ECEF dell'istante fornita dal ViewModel:
-    // - relativa (verde): figlia della Terra, ruota con la Terra;
-    // - assoluta (rossa): figlia di World, resta ferma nello spazio.
-
-    // Aggiorna la posa delle tracce e aggiunge i punti nuovi.
-    #updateTracks(frame) {
-        REFERENCE_SYSTEMS.forEach((system) => {
-            this.#tracks[system].setModelMatrix(frame.trajectoryTransforms[system]);
-            this.#tracks[system].sync(this.#vm.trajectory(system));
-        });
     }
 
     // --------------------------------------------------
@@ -256,9 +169,8 @@ export class SceneView {
         const polarRadius = Cesium.Ellipsoid.WGS84.radii.z;
         const direction = this.#vm.rotationAxis;
         const along = (distance) => Cesium.Cartesian3.multiplyByScalar(direction, distance, new Cesium.Cartesian3());
-        [["Nord", +1], ["Sud", -1]].forEach(([pole, sign]) => {
+        [+1, -1].forEach((sign) => {
             this.#viewer.entities.add({
-                name: `Asse di rotazione (${pole})`,
                 polyline: {
                     positions: [along(sign * polarRadius), along(sign * AXIS_HALF_LENGTH)],
                     arcType: Cesium.ArcType.NONE,
@@ -270,78 +182,59 @@ export class SceneView {
     }
 
     // --------------------------------------------------
-    // TERNE DI RIFERIMENTO NELLA POSIZIONE INIZIALE
+    // CLIC NELLA SCENA
     // --------------------------------------------------
     //
-    // X (rosso) Est, Y (verde) Nord, Z (blu) Su: una terna solidale con
-    // la Terra (ECEF) e una ferma nello spazio inerziale (ECI).
+    // Il clic è una pressione seguita dal rilascio nello stesso punto: il
+    // trascinamento continua a muovere la vista. Una pressione su una
+    // figura di una maniglia è intercettata da HandleView e non arriva
+    // qui.
 
-    // Tre polilinee (E, N, U) per terna; posizioni impostate da
-    // #updateReferenceFrames().
-    #addReferenceFrames() {
-        const collection = this.#viewer.scene.primitives.add(new Cesium.PolylineCollection());
-        const createAxes = () => PALETTE.frameAxes.map((cssColor) => collection.add({
-            positions: [new Cesium.Cartesian3(0, 0, 0), new Cesium.Cartesian3(1, 0, 0)],
-            width: FRAME_LINE_WIDTH,
-            material: Cesium.Material.fromType("Color", { color: cesiumColor(cssColor) })
-        }));
-        // La terna ECI è creata per ultima: a t = 0, quando le due
-        // coincidono, è disegnata sopra.
-        return { ecef: createAxes(), eci: createAxes() };
-    }
-
-    // Porta le terne nella posizione dell'istante, con assi lunghi
-    // FRAME_AXIS_PIXELS a schermo.
-    #updateReferenceFrames(frame) {
-        REFERENCE_SYSTEMS.forEach((system) => {
-            const { position: origin, axes } = frame.referenceFrames[system];
-            const length = FRAME_AXIS_PIXELS * this.#metersPerPixelAt(origin);
-            this.#framePolylines[system].forEach((polyline, i) => {
-                polyline.positions = [Cesium.Cartesian3.clone(origin), pointAlong(origin, axes[i], length)];
-            });
+    // Registra il gestore del clic sinistro, al posto della selezione
+    // delle entità di Cesium (clic e doppio clic).
+    #installClick() {
+        const { LEFT_CLICK, LEFT_DOUBLE_CLICK } = Cesium.ScreenSpaceEventType;
+        [LEFT_CLICK, LEFT_DOUBLE_CLICK].forEach((type) => {
+            this.#viewer.screenSpaceEventHandler.removeInputAction(type);
         });
+        const handler = new Cesium.ScreenSpaceEventHandler(this.#viewer.canvas);
+        handler.setInputAction(({ position }) => {
+            if (this.#vm.pickMode) {
+                this.#pickStartPosition(position);
+            } else {
+                this.#selectParticle(position);
+            }
+        }, LEFT_CLICK);
     }
 
-    // Metri corrispondenti a un pixel alla distanza di "origin".
-    #metersPerPixelAt(origin) {
-        const scene = this.#viewer.scene;
-        const sphere = this.#scratchPixelSphere;
-        sphere.center = origin;
-        sphere.radius = 0;
-        return scene.camera.getPixelSize(sphere, scene.drawingBufferWidth, scene.drawingBufferHeight);
+    // Sceglie come posizione iniziale il punto del globo in "position"
+    // (pixel nel canvas); un clic nello spazio è ignorato.
+    #pickStartPosition(position) {
+        const { camera, scene } = this.#viewer;
+        const ray = camera.getPickRay(position);
+        const picked = Cesium.defined(ray) ? scene.globe.pick(ray, scene) : undefined;
+        if (!Cesium.defined(picked)) {
+            return;
+        }
+        // Punto in ECEF all'istante corrente, usato come punto geografico:
+        // la simulazione riparte da t = 0 (ECI = ECEF).
+        const cartographic = Cesium.Cartographic.fromCartesian(picked);
+        this.#vm.pickStartPosition(
+            Cesium.Math.toDegrees(cartographic.latitude),
+            Cesium.Math.toDegrees(cartographic.longitude)
+        );
     }
 
-    // --------------------------------------------------
-    // SELEZIONE DEL PUNTO SULLA SUPERFICIE
-    // --------------------------------------------------
-    //
-    // In modalità selezione il clic sinistro sul globo sceglie il punto;
-    // un clic nello spazio è ignorato. Il trascinamento continua a
-    // ruotare la vista.
-
-    // Registra il gestore del clic sinistro.
-    #installPicking() {
-        const viewer = this.#viewer;
-        const handler = new Cesium.ScreenSpaceEventHandler(viewer.canvas);
-        handler.setInputAction((click) => {
-            if (!this.#vm.pickMode) {
+    // Seleziona la particella la cui sfera è in "position" (pixel nel
+    // canvas), la prima se sono più d'una. Altrove la selezione non cambia.
+    #selectParticle(position) {
+        const views = [...this.#particleViews];
+        for (const picked of this.#viewer.scene.drillPick(position, SPHERE_PICK_LIMIT)) {
+            const [id] = views.find(([, view]) => view.ownsSphere(picked)) ?? [];
+            if (id !== undefined) {
+                this.#vm.particlesControl.select(id);
                 return;
             }
-            const ray = viewer.camera.getPickRay(click.position);
-            const picked = Cesium.defined(ray) ? viewer.scene.globe.pick(ray, viewer.scene) : undefined;
-            if (!Cesium.defined(picked)) {
-                return;
-            }
-            // Punto in ECEF all'istante corrente, usato come punto
-            // geografico: la simulazione riparte da t = 0 (ECI = ECEF).
-            const cartographic = Cesium.Cartographic.fromCartesian(picked);
-            const accepted = this.#vm.pickStartPosition(
-                Cesium.Math.toDegrees(cartographic.latitude),
-                Cesium.Math.toDegrees(cartographic.longitude)
-            );
-            if (accepted) {
-                viewer.selectedEntity = undefined;
-            }
-        }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+        }
     }
 }

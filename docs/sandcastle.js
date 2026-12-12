@@ -273,8 +273,71 @@ class Camera extends SceneNode {
         this.setPoseFrom(node, pose.position, [direction, up, right], seconds);
     }
 
-    frameStartPosition(frame, tanHalfFovWidth) {
-        this.setFrom(frame.parent, startPositionFraming(frame, tanHalfFovWidth), 0);
+    frameStartPosition(node, frame, tanHalfFovWidth) {
+        this.setFrom(node, startPositionFraming(frame, tanHalfFovWidth), 0);
+    }
+}
+
+class ControlledQuantity {
+    #coordinates;
+    #onChange;
+
+    constructor(defaults, coordinates, onChange = () => {}) {
+        this.#coordinates = defaults;
+        this.assign(coordinates);
+        this.#onChange = onChange;
+    }
+
+    get coordinates() {
+        return { ...this.#coordinates };
+    }
+
+    change(changes) {
+        this.assign(changes);
+        this.#onChange();
+    }
+
+    assign(changes) {
+        this.#coordinates = this.validated({ ...this.#coordinates, ...changes });
+    }
+}
+
+function isPoleLatitude(latitudeDeg) {
+    return Math.abs(latitudeDeg) === 90;
+}
+
+class ControlledPoint extends ControlledQuantity {
+    constructor(coordinates = {}, onChange) {
+        super({ latitudeDeg: 0, longitudeDeg: 0, altitude: 0 }, coordinates, onChange);
+    }
+
+    validated({ latitudeDeg, longitudeDeg, altitude }) {
+        const latitude = Cesium.Math.clamp(latitudeDeg, -90, 90);
+        return {
+            latitudeDeg: latitude,
+            longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
+            altitude: Math.max(0, altitude)
+        };
+    }
+
+    get latitudeDeg() {
+        return this.coordinates.latitudeDeg;
+    }
+
+    get longitudeDeg() {
+        return this.coordinates.longitudeDeg;
+    }
+
+    get altitude() {
+        return this.coordinates.altitude;
+    }
+
+    get atPole() {
+        return isPoleLatitude(this.latitudeDeg);
+    }
+
+    get surfacePointECEF() {
+        return Cesium.Cartesian3.fromDegrees(this.longitudeDeg, this.latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
     }
 }
 
@@ -524,69 +587,6 @@ class CartesianHandle extends ControlHandle {
     }
 }
 
-class ControlledQuantity {
-    #coordinates;
-    #onChange;
-
-    constructor(defaults, coordinates, onChange = () => {}) {
-        this.#coordinates = defaults;
-        this.assign(coordinates);
-        this.#onChange = onChange;
-    }
-
-    get coordinates() {
-        return { ...this.#coordinates };
-    }
-
-    change(changes) {
-        this.assign(changes);
-        this.#onChange();
-    }
-
-    assign(changes) {
-        this.#coordinates = this.validated({ ...this.#coordinates, ...changes });
-    }
-}
-
-function isPoleLatitude(latitudeDeg) {
-    return Math.abs(latitudeDeg) === 90;
-}
-
-class ControlledPoint extends ControlledQuantity {
-    constructor(coordinates = {}, onChange) {
-        super({ latitudeDeg: 0, longitudeDeg: 0, altitude: 0 }, coordinates, onChange);
-    }
-
-    validated({ latitudeDeg, longitudeDeg, altitude }) {
-        const latitude = Cesium.Math.clamp(latitudeDeg, -90, 90);
-        return {
-            latitudeDeg: latitude,
-            longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
-            altitude: Math.max(0, altitude)
-        };
-    }
-
-    get latitudeDeg() {
-        return this.coordinates.latitudeDeg;
-    }
-
-    get longitudeDeg() {
-        return this.coordinates.longitudeDeg;
-    }
-
-    get altitude() {
-        return this.coordinates.altitude;
-    }
-
-    get atPole() {
-        return isPoleLatitude(this.latitudeDeg);
-    }
-
-    get surfacePointECEF() {
-        return Cesium.Cartesian3.fromDegrees(this.longitudeDeg, this.latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
-    }
-}
-
 const MIN_DIRECTION_COMPONENT = 1e-9;
 
 class ControlledVector extends ControlledQuantity {
@@ -684,12 +684,10 @@ const DEFAULT_PARTICLE_RADIUS = 125000;
 
 const VELOCITY_METERS_PER_MS = 600;
 
-const DEFAULT_START_POSITION = { latitudeDeg: 45.0, longitudeDeg: 7.1, altitude: 0 };
-
 class Particle extends SceneNode {
     radius;
 
-    startPosition = new ControlledPoint(DEFAULT_START_POSITION);
+    startPosition;
 
     velocityMaster = "ecef";
 
@@ -727,9 +725,10 @@ class Particle extends SceneNode {
     #rotationAxis;
     #scratchPoint = new Cesium.Cartesian3();
 
-    constructor(rotationAxis, radius = DEFAULT_PARTICLE_RADIUS) {
+    constructor(rotationAxis, startPosition, radius = DEFAULT_PARTICLE_RADIUS) {
         super();
         this.#rotationAxis = rotationAxis;
+        this.startPosition = new ControlledPoint(startPosition);
         this.radius = radius;
         const quantities = {
             eci: (state, result) => Cesium.Cartesian3.clone(state.velocity, result),
@@ -746,6 +745,19 @@ class Particle extends SceneNode {
             this.velocity[system], radius, VELOCITY_METERS_PER_MS / KMH_PER_MS
         ));
         this.trajectories = bySystem(() => new Trajectory());
+    }
+
+    get sceneNodes() {
+        const ofSystem = (system) => [
+            this.startFrames[system],
+            this.trajectories[system],
+            this.velocityArrows[system],
+            this.velocityHandles[system]
+        ];
+        return {
+            eci: [this, ...ofSystem("eci")],
+            ecef: [...ofSystem("ecef"), this.coriolisArrow, this.positionHandle]
+        };
     }
 
     reset(earthModel) {
@@ -821,6 +833,50 @@ class Particle extends SceneNode {
     }
 }
 
+const PLACEMENT_SPACING = 3;
+
+function startSphereCenter({ latitudeDeg, longitudeDeg, altitude }, radius, earthModel) {
+    const surfacePoint = Cesium.Cartesian3.fromDegrees(longitudeDeg, latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
+    return earthModel.pointAboveSurface(surfacePoint, altitude + radius, new Cesium.Cartesian3());
+}
+
+function chordAngleDeg(chord, circleRadius) {
+    const sine = chord / (2 * circleRadius);
+    return sine <= 1 ? Cesium.Math.toDegrees(2 * Math.asin(sine)) : undefined;
+}
+
+function freePositionNear(selected, particles, earthModel) {
+    const { radius } = selected;
+    const start = selected.startPosition.coordinates;
+    const spacing = PLACEMENT_SPACING * radius;
+    const occupied = particles.map((particle) => ({
+        center: startSphereCenter(particle.startPosition.coordinates, particle.radius, earthModel),
+        radius: particle.radius
+    }));
+    const isFree = (center) => occupied.every((sphere) =>
+        Cesium.Cartesian3.distance(center, sphere.center) >= radius + sphere.radius);
+
+    const towardsEquator = start.latitudeDeg > 0 ? -1 : 1;
+    const latitudeStep = chordAngleDeg(
+        spacing, Cesium.Cartesian3.magnitude(startSphereCenter(start, radius, earthModel))
+    );
+    for (
+        let latitudeDeg = start.latitudeDeg;
+        Math.abs(latitudeDeg) <= 90;
+        latitudeDeg += towardsEquator * latitudeStep
+    ) {
+        const { x, y } = startSphereCenter({ ...start, latitudeDeg }, radius, earthModel);
+        const longitudeStep = chordAngleDeg(spacing, Math.hypot(x, y));
+        for (let offset = 0; longitudeStep && offset < 360; offset += longitudeStep) {
+            const candidate = { ...start, latitudeDeg, longitudeDeg: start.longitudeDeg + offset };
+            if (isFree(startSphereCenter(candidate, radius, earthModel))) {
+                return candidate;
+            }
+        }
+    }
+    return start;
+}
+
 const OMEGA = 7.292115e-5;
 
 class RotationAxis extends SceneNode {
@@ -853,10 +909,69 @@ class RotationAxis extends SceneNode {
     }
 }
 
+class SelectableList {
+    #baseName;
+    #onAdd;
+    #onRemove;
+    #entries = [];
+    #selectedEntry = null;
+    #lastId = 0;
+
+    constructor(baseName, { onAdd = () => {}, onRemove = () => {} } = {}) {
+        this.#baseName = baseName;
+        this.#onAdd = onAdd;
+        this.#onRemove = onRemove;
+    }
+
+    get entries() {
+        return [...this.#entries];
+    }
+
+    get items() {
+        return this.#entries.map(({ item }) => item);
+    }
+
+    get isEmpty() {
+        return this.#entries.length === 0;
+    }
+
+    get selected() {
+        return this.#selectedEntry?.item ?? null;
+    }
+
+    get selectedId() {
+        return this.#selectedEntry?.id ?? null;
+    }
+
+    add(item) {
+        const id = ++this.#lastId;
+        const entry = { id: id, name: `${this.#baseName} ${id}`, item: item };
+        this.#entries.push(entry);
+        this.#selectedEntry = entry;
+        this.#onAdd(item);
+    }
+
+    removeSelected() {
+        if (this.isEmpty) {
+            return;
+        }
+        const index = this.#entries.indexOf(this.#selectedEntry);
+        const [{ item }] = this.#entries.splice(index, 1);
+        this.#selectedEntry = this.#entries[index] ?? this.#entries[index - 1] ?? null;
+        this.#onRemove(item);
+    }
+
+    select(id) {
+        this.#selectedEntry = this.#entries.find((entry) => entry.id === id) ?? this.#selectedEntry;
+    }
+}
+
 const MAX_PHYSICS_STEP = 0.5;
 const MAX_SUBSTEPS = 20000;
 const MAX_CONTACTS_PER_STEP = 5;
 const CONTACT_BISECTIONS = 40;
+
+const DEFAULT_START_POSITION = { latitudeDeg: 45.0, longitudeDeg: 7.1, altitude: 0 };
 
 class Simulation {
     world = new SceneNode();
@@ -865,7 +980,12 @@ class Simulation {
 
     earth = new Earth(this.rotationAxis);
 
-    particle = new Particle(this.rotationAxis);
+    defaultPosition = new ControlledPoint(DEFAULT_START_POSITION);
+
+    particles = new SelectableList("Particella", {
+        onAdd: (particle) => this.#forEachNode(particle, (parent, node) => parent.addChild(node)),
+        onRemove: (particle) => this.#forEachNode(particle, (parent, node) => parent.removeChild(node))
+    });
 
     cameras = bySystem(() => new Camera());
 
@@ -886,28 +1006,35 @@ class Simulation {
     }
 
     #buildScene() {
-        const { world, earth, particle, cameras } = this;
-
+        const { world, earth, cameras } = this;
         world.addChild(earth);
         world.addChild(this.rotationAxis);
-        world.addChild(particle);
-        world.addChild(particle.startFrames.eci);
-        world.addChild(particle.trajectories.eci);
-        world.addChild(particle.velocityArrows.eci);
-        world.addChild(particle.velocityHandles.eci);
         world.addChild(cameras.eci);
-
-        earth.addChild(particle.startFrames.ecef);
-        earth.addChild(particle.trajectories.ecef);
-        earth.addChild(particle.velocityArrows.ecef);
-        earth.addChild(particle.coriolisArrow);
-        earth.addChild(particle.positionHandle);
-        earth.addChild(particle.velocityHandles.ecef);
         earth.addChild(cameras.ecef);
     }
 
+    #forEachNode(particle, action) {
+        const { eci, ecef } = particle.sceneNodes;
+        eci.forEach((node) => action(this.world, node));
+        ecef.forEach((node) => action(this.earth, node));
+    }
+
+    createParticle() {
+        const { selected, items } = this.particles;
+        const position = selected
+            ? freePositionNear(selected, items, this.earth.model)
+            : this.defaultPosition.coordinates;
+        return new Particle(this.rotationAxis, position);
+    }
+
+    defaultStartFrame() {
+        const particle = new Particle(this.rotationAxis, this.defaultPosition.coordinates);
+        particle.reset(this.earth.model);
+        return particle.startFrames.ecef;
+    }
+
     reset() {
-        this.particle.reset(this.earth.model);
+        this.particles.items.forEach((particle) => particle.reset(this.earth.model));
         this.time = 0;
     }
 
@@ -923,13 +1050,14 @@ class Simulation {
 
         const n = Math.min(Math.ceil(remaining / MAX_PHYSICS_STEP), MAX_SUBSTEPS);
         const h = remaining / n;
-        for (let i = 0; i < n; i++) {
-            this.#step(this.particle, h, 0);
-        }
-
+        this.particles.items.forEach((particle) => {
+            for (let i = 0; i < n; i++) {
+                this.#step(particle, h, 0);
+            }
+            particle.updateDerivedState(this.earth.model);
+            particle.recordTrajectory(target);
+        });
         this.time = target;
-        this.particle.updateDerivedState(this.earth.model);
-        this.particle.recordTrajectory(target);
     }
 
     #isCollidingInward(particle) {
@@ -1192,6 +1320,16 @@ const PANEL_CSS = `
     overflow: hidden;
     text-align: center;
 }
+/* Casella di elenco con la sua riga di pulsanti, a tutta larghezza. */
+#simPanel .sim-list {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 8px;
+}
+#simPanel .sim-list + .sim-buttons {
+    width: 100%;
+}
 /* Griglie: etichetta + due colonne di controlli. */
 #simPanel .sim-grid,
 #simPanel .sim-visibility {
@@ -1281,6 +1419,7 @@ const ICON_PAUSE = '<svg viewBox="0 0 16 16"><path d="M3 1.5h3.5v13H3zM9.5 1.5H1
 const ICON_STOP = '<svg viewBox="0 0 16 16"><path d="M2.5 2.5h11v11h-11z"/></svg>';
 
 const ERROR_DURATION_MS = 4000;
+const LIST_ROWS = 5;
 const STATUS_LABEL_WIDTH = 16;
 
 const VELOCITY_COLUMNS = [
@@ -1318,7 +1457,11 @@ function setIcon(button, svg, label) {
 }
 
 function formatNumber(x) {
-    return String(Number(x.toFixed(3)));
+    return x === undefined ? "" : String(Number(x.toFixed(3)));
+}
+
+function formatStatus(x, digits, unit) {
+    return x === undefined ? "-" : x.toFixed(digits) + unit;
 }
 
 function showNumber(input, value, force) {
@@ -1400,6 +1543,7 @@ class PanelView {
 
         this.#panel.append(element("h2", { textContent: "Accelerazione di Coriolis" }));
         this.#buildSimulationSection();
+        this.#buildParticlesSection();
         this.#buildStartSection();
         this.#buildVelocitySection();
         this.#buildModelSection();
@@ -1462,17 +1606,13 @@ class PanelView {
         if (ariaLabel) {
             input.setAttribute("aria-label", ariaLabel);
         }
-        const submit = () => {
+        input.addEventListener("input", () => {
             const value = parseFloat(input.value);
             if (isFinite(value)) {
                 write(value);
             }
-        };
-        input.addEventListener("input", submit);
-        input.addEventListener("change", () => {
-            submit();
-            showNumber(input, read(), true);
         });
+        input.addEventListener("change", () => showNumber(input, read(), true));
         this.#bind(() => {
             input.disabled = !enabled();
             showNumber(input, read(), false);
@@ -1504,6 +1644,29 @@ class PanelView {
         parent.append(row);
     }
 
+    #listFields(parent, control, ariaLabel) {
+        const list = element("select", { className: "sim-list", size: LIST_ROWS });
+        list.setAttribute("aria-label", ariaLabel);
+        list.addEventListener("change", () => control.select(Number(list.value)));
+
+        const add = this.#button(() => control.add(), { textContent: "Aggiungi" });
+        const remove = this.#button(() => control.remove(), { textContent: "Rimuovi" });
+
+        let shownIds = "";
+        this.#bind(() => {
+            const ids = control.entries.map(({ id }) => id).join();
+            if (ids !== shownIds) {
+                shownIds = ids;
+                list.replaceChildren(...control.entries.map(({ id, name }) =>
+                    element("option", { value: String(id), textContent: name })));
+            }
+            list.value = String(control.selectedId);
+            add.disabled = !control.canAdd;
+            remove.disabled = !control.canRemove;
+        });
+        parent.append(list, element("div", { className: "sim-buttons" }, [add, remove]));
+    }
+
     #buildSimulationSection() {
         const vm = this.#vm;
         const section = this.#section("Simulazione");
@@ -1513,11 +1676,16 @@ class PanelView {
         setIcon(stop, ICON_STOP, "Stop (reset)");
         this.#bind(() => {
             setIcon(play, vm.running ? ICON_PAUSE : ICON_PLAY, vm.running ? "Pausa" : "Avvia");
+            play.disabled = !vm.canTogglePlay;
             stop.disabled = !vm.editable;
         });
 
         this.#errorBox = element("div", { className: "sim-error" });
         section.append(element("div", { className: "sim-buttons" }, [play, stop]), this.#errorBox);
+    }
+
+    #buildParticlesSection() {
+        this.#listFields(this.#section("Particelle"), this.#vm.particlesControl, "Particelle");
     }
 
     #buildStartSection() {
@@ -1528,7 +1696,7 @@ class PanelView {
         this.#bind(() => {
             pick.textContent = vm.pickMode ? "Annulla" : "Posizione iniziale";
             pick.title = vm.pickMode ? "Clicca un punto sul globo, oppure premi qui per annullare" : "";
-            pick.disabled = !vm.editable;
+            pick.disabled = !vm.canTogglePickMode;
         });
         section.append(element("div", { className: "sim-buttons" }, [pick]));
 
@@ -1613,7 +1781,8 @@ class PanelView {
                 });
                 checkbox.addEventListener("change", () => vm.setVisibility(item, frame, checkbox.checked));
                 this.#bind(() => {
-                    checkbox.checked = vm.visibility[item][frame];
+                    checkbox.disabled = !vm.visibility;
+                    checkbox.checked = vm.visibility?.[item][frame] ?? false;
                 });
                 grid.append(checkbox);
             });
@@ -1660,14 +1829,14 @@ class PanelView {
     #showStatus(status) {
         const position = status.latitudeDeg === undefined
             ? "-"
-            : `${status.latitudeDeg.toFixed(2)}°, ${status.longitudeDeg.toFixed(2)}°`;
+            : `${formatStatus(status.latitudeDeg, 2, "°")}, ${formatStatus(status.longitudeDeg, 2, "°")}`;
         this.#status.textContent = [
             ["Posizione", position],
-            ["Tempo", status.timeSeconds.toFixed(1) + " s"],
-            ["Quota", status.altitudeKm.toFixed(1) + " km"],
-            ["Velocità ECEF", status.speedEcefKmh.toFixed(0) + " km/h"],
-            ["Velocità ECI", status.speedEciKmh.toFixed(0) + " km/h"],
-            ["Coriolis ECEF", status.coriolisMs2.toFixed(4) + " m/s²"]
+            ["Tempo", formatStatus(status.timeSeconds, 1, " s")],
+            ["Quota", formatStatus(status.altitudeKm, 1, " km")],
+            ["Velocità ECEF", formatStatus(status.speedEcefKmh, 0, " km/h")],
+            ["Velocità ECI", formatStatus(status.speedEciKmh, 0, " km/h")],
+            ["Coriolis ECEF", formatStatus(status.coriolisMs2, 4, " m/s²")]
         ].map(([label, value]) => (label + ":").padEnd(STATUS_LABEL_WIDTH) + value).join("\n");
     }
 }
@@ -2034,12 +2203,12 @@ const CYLINDER_HALF_LENGTH = 2;
 
 function cartesianHandleShape(control) {
     const C3 = Cesium.Cartesian3;
-    const halfLength = CYLINDER_HALF_LENGTH * control.handleSize;
     const axes = [C3.UNIT_X, C3.UNIT_Y, C3.UNIT_Z];
     const axisOf = (mode) => control.handleModes.indexOf(mode);
-    const figure = (mode) => ({
-        curve: new LineCurve(C3.ZERO, axes[axisOf(mode)]), from: -halfLength, to: halfLength
-    });
+    const figure = (mode) => {
+        const halfLength = CYLINDER_HALF_LENGTH * control.handleSize;
+        return { curve: new LineCurve(C3.ZERO, axes[axisOf(mode)]), from: -halfLength, to: halfLength };
+    };
     return {
         figure: figure,
         dragCurve: (mode, pose) => {
@@ -2372,6 +2541,7 @@ const TRACK_CHUNK_SIZE = 500;
 const TRACK_WIDTH = 1;
 
 class TrackLayer {
+    #primitives;
     #color;
     #modelMatrix = Cesium.Matrix4.clone(Cesium.Matrix4.IDENTITY);
     #frozenChunks;
@@ -2382,6 +2552,7 @@ class TrackLayer {
     #drawnCount = 0;
 
     constructor(primitives, color) {
+        this.#primitives = primitives;
         this.#color = color;
         this.#frozenChunks = primitives.add(new Cesium.PrimitiveCollection());
         this.#active = primitives.add(new Cesium.PolylineCollection());
@@ -2409,6 +2580,11 @@ class TrackLayer {
         for (let i = 0; i < this.#frozenChunks.length; i++) {
             Cesium.Matrix4.clone(matrix, this.#frozenChunks.get(i).modelMatrix);
         }
+    }
+
+    destroy() {
+        this.#primitives.remove(this.#frozenChunks);
+        this.#primitives.remove(this.#active);
     }
 
     #clear() {
@@ -2464,58 +2640,190 @@ class TrackLayer {
     }
 }
 
+const SELECTED_SPHERE_ALPHA = 0.85;
+const UNSELECTED_SPHERE_ALPHA = 0.4;
+
 const ARROW_WIDTH = 12;
 
 const VELOCITY_ARROW_MIN_MAGNITUDE = 1;
 
 const CORIOLIS_ARROW = { metersPerUnit: 8e6, minMagnitude: 1e-4 };
 
-const AXIS_HALF_LENGTH = 9000000;
-const AXIS_WIDTH = 1.5;
-
 const FRAME_AXIS_PIXELS = 70;
 const FRAME_LINE_WIDTH = 3;
 
-const VELOCITY_ARROW_NAMES = {
-    eci: "Velocità assoluta (ECI)",
-    ecef: "Velocità relativa (ECEF)"
-};
+class ParticleView {
+    #viewer;
+    #particle;
+    #stateAt;
+    #sphere;
+    #sphereAlpha;
+    #arrows;
+    #coriolisArrow;
+    #tracks;
+    #frameLines;
+    #frames;
+    #scratchPixelSphere = new Cesium.BoundingSphere();
+
+    constructor(viewer, particle, velocityScale, stateAt) {
+        this.#viewer = viewer;
+        this.#particle = particle;
+        this.#stateAt = stateAt;
+
+        this.#sphere = this.#addSphere();
+        const velocityArrow = { metersPerUnit: velocityScale, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
+        this.#arrows = bySystem((system) => this.#addArrow(
+            PALETTE[system], (state) => state.velocities[system], velocityArrow
+        ));
+        this.#coriolisArrow = this.#addArrow(PALETTE.coriolis, (state) => state.coriolis, CORIOLIS_ARROW);
+        this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, cesiumColor(PALETTE[system])));
+        this.#frameLines = viewer.scene.primitives.add(new Cesium.PolylineCollection());
+        this.#frames = this.#addFrames();
+    }
+
+    get testObjects() {
+        return {
+            sphere: this.#sphere,
+            arrows: this.#arrows,
+            coriolisArrow: this.#coriolisArrow,
+            frames: this.#frames
+        };
+    }
+
+    ownsSphere(picked) {
+        return picked.id === this.#sphere;
+    }
+
+    render(selected) {
+        const { visibility } = this.#particle;
+        REFERENCE_SYSTEMS.forEach((system) => {
+            this.#arrows[system].show = visibility.velocity[system];
+            this.#tracks[system].show = visibility.track[system];
+            this.#frames[system].forEach((polyline) => {
+                polyline.show = visibility.frame[system];
+            });
+        });
+        this.#coriolisArrow.show = visibility.coriolis.ecef;
+        this.#setSphereAlpha(selected ? SELECTED_SPHERE_ALPHA : UNSELECTED_SPHERE_ALPHA);
+    }
+
+    update(state) {
+        this.#updateTracks(state);
+        this.#updateFrames(state);
+    }
+
+    destroy() {
+        [this.#sphere, ...Object.values(this.#arrows), this.#coriolisArrow].forEach((entity) => {
+            this.#viewer.entities.remove(entity);
+        });
+        Object.values(this.#tracks).forEach((track) => track.destroy());
+        this.#viewer.scene.primitives.remove(this.#frameLines);
+    }
+
+    #addSphere() {
+        const r = this.#particle.radius;
+        return this.#viewer.entities.add({
+            position: new Cesium.CallbackProperty((time, result) => {
+                return Cesium.Cartesian3.clone(this.#stateAt(time).sphereCenterEcef, result);
+            }, false),
+            ellipsoid: { radii: new Cesium.Cartesian3(r, r, r) }
+        });
+    }
+
+    #setSphereAlpha(alpha) {
+        if (alpha !== this.#sphereAlpha) {
+            this.#sphereAlpha = alpha;
+            this.#sphere.ellipsoid.material = cesiumColor(PALETTE.particle).withAlpha(alpha);
+        }
+    }
+
+    #addArrow(cssColor, arrowOf, scale) {
+        const arrowAt = (time) => arrowOf(this.#stateAt(time));
+        const positions = (time) => {
+            const { position: center, vector } = arrowAt(time);
+            const magnitude = Cesium.Cartesian3.magnitude(vector);
+            if (magnitude < scale.minMagnitude) {
+                return [Cesium.Cartesian3.clone(center), Cesium.Cartesian3.clone(center)];
+            }
+            const direction = Cesium.Cartesian3.normalize(vector, new Cesium.Cartesian3());
+            const tail = pointAlong(center, direction, this.#particle.radius);
+            return [tail, pointAlong(tail, direction, magnitude * scale.metersPerUnit)];
+        };
+
+        return this.#viewer.entities.add({
+            polyline: {
+                positions: new Cesium.CallbackProperty(positions, false),
+                show: new Cesium.CallbackProperty((time) => {
+                    return Cesium.Cartesian3.magnitude(arrowAt(time).vector) >= scale.minMagnitude;
+                }, false),
+                width: ARROW_WIDTH,
+                arcType: Cesium.ArcType.NONE,
+                material: new Cesium.PolylineArrowMaterialProperty(cesiumColor(cssColor))
+            }
+        });
+    }
+
+    #updateTracks({ trajectoryTransforms }) {
+        REFERENCE_SYSTEMS.forEach((system) => {
+            this.#tracks[system].setModelMatrix(trajectoryTransforms[system]);
+            this.#tracks[system].sync(this.#particle.trajectory(system));
+        });
+    }
+
+    #addFrames() {
+        const createAxes = () => PALETTE.frameAxes.map((cssColor) => this.#frameLines.add({
+            positions: [new Cesium.Cartesian3(0, 0, 0), new Cesium.Cartesian3(1, 0, 0)],
+            width: FRAME_LINE_WIDTH,
+            material: Cesium.Material.fromType("Color", { color: cesiumColor(cssColor) })
+        }));
+        return { ecef: createAxes(), eci: createAxes() };
+    }
+
+    #updateFrames({ referenceFrames }) {
+        REFERENCE_SYSTEMS.forEach((system) => {
+            const { position: origin, axes } = referenceFrames[system];
+            const length = FRAME_AXIS_PIXELS * this.#metersPerPixelAt(origin);
+            this.#frames[system].forEach((polyline, i) => {
+                polyline.positions = [Cesium.Cartesian3.clone(origin), pointAlong(origin, axes[i], length)];
+            });
+        });
+    }
+
+    #metersPerPixelAt(origin) {
+        const scene = this.#viewer.scene;
+        const sphere = this.#scratchPixelSphere;
+        sphere.center = origin;
+        sphere.radius = 0;
+        return scene.camera.getPixelSize(sphere, scene.drawingBufferWidth, scene.drawingBufferHeight);
+    }
+}
+
+const AXIS_HALF_LENGTH = 9000000;
+const AXIS_WIDTH = 1.5;
+
+const SPHERE_PICK_LIMIT = 10;
 
 class SceneView {
     #viewer;
     #vm;
     #camera;
-    #arrows;
-    #coriolisArrow;
-    #tracks;
-    #framePolylines;
+    #particleViews = new Map();
     #positionHandle;
     #velocityHandles;
-    #scratchPixelSphere = new Cesium.BoundingSphere();
 
     constructor(viewer, viewModel) {
         this.#viewer = viewer;
         this.#vm = viewModel;
         this.#camera = new CameraRig(viewer);
 
-        this.#addParticle();
-        const velocityArrow = { metersPerUnit: viewModel.velocityScale, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
-        this.#arrows = bySystem((system) => this.#addArrow(
-            VELOCITY_ARROW_NAMES[system], PALETTE[system], (frame) => frame.velocities[system], velocityArrow
-        ));
-        this.#coriolisArrow = this.#addArrow(
-            "Accelerazione di Coriolis orizzontale (ECEF)", PALETTE.coriolis, (frame) => frame.coriolis, CORIOLIS_ARROW
-        );
-        this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, cesiumColor(PALETTE[system])));
         this.#addRotationAxis();
-        this.#framePolylines = this.#addReferenceFrames();
         this.#positionHandle = this.#addHandle(
-            viewModel.startPositionControl, cartesianHandleShape, (frame) => frame.positionHandle
+            viewModel.startPositionControl, cartesianHandleShape, (state) => state.positionHandle
         );
         this.#velocityHandles = bySystem((system) => this.#addHandle(
-            viewModel.velocityControls[system], sphericalHandleShape, (frame) => frame.velocityHandles[system]
+            viewModel.velocityControls[system], sphericalHandleShape, (state) => state.velocityHandles[system]
         ));
-        this.#installPicking();
+        this.#installClick();
 
         viewModel.on("change", () => this.#render());
         viewModel.on("startPositionLocated", () => this.#frameStartPosition());
@@ -2527,9 +2835,7 @@ class SceneView {
 
     get testObjects() {
         return {
-            arrows: this.#arrows,
-            coriolisArrow: this.#coriolisArrow,
-            frames: this.#framePolylines,
+            ...this.#particleViews.get(this.#vm.particlesControl.selectedId)?.testObjects,
             positionHandle: this.#positionHandle.figures,
             velocityHandles: bySystem((system) => this.#velocityHandles[system].figures)
         };
@@ -2559,14 +2865,8 @@ class SceneView {
 
     #render() {
         const vm = this.#vm;
-        REFERENCE_SYSTEMS.forEach((system) => {
-            this.#arrows[system].show = vm.visibility.velocity[system];
-            this.#tracks[system].show = vm.visibility.track[system];
-            this.#framePolylines[system].forEach((polyline) => {
-                polyline.show = vm.visibility.frame[system];
-            });
-        });
-        this.#coriolisArrow.show = vm.visibility.coriolis.ecef;
+        this.#syncParticleViews();
+        this.#particleViews.forEach((view, id) => view.render(id === vm.particlesControl.selectedId));
 
         this.#viewer.canvas.style.cursor = vm.pickMode ? "crosshair" : "";
         this.#showCamera(this.#secondsAt());
@@ -2575,71 +2875,38 @@ class SceneView {
     #update(time) {
         const frame = this.#frameAt(time);
         this.#showCamera(frame.seconds);
-        this.#updateTracks(frame);
-        this.#updateReferenceFrames(frame);
+        this.#particleViews.forEach((view, id) => view.update(frame.particles.get(id)));
     }
 
-    #addParticle() {
-        const r = this.#vm.particleRadius;
-        this.#viewer.entities.add({
-            name: "Particella",
-            position: new Cesium.CallbackProperty((time, result) => {
-                return Cesium.Cartesian3.clone(this.#frameAt(time).sphereCenterEcef, result);
-            }, false),
-            ellipsoid: {
-                radii: new Cesium.Cartesian3(r, r, r),
-                material: cesiumColor(PALETTE.particle).withAlpha(0.85)
+    #syncParticleViews() {
+        const { particles, velocityScale } = this.#vm;
+        const ids = new Set(particles.map(({ id }) => id));
+        this.#particleViews.forEach((view, id) => {
+            if (!ids.has(id)) {
+                view.destroy();
+                this.#particleViews.delete(id);
             }
         });
-    }
-
-    #addArrow(name, cssColor, arrowOf, scale) {
-        const arrowAt = (time) => arrowOf(this.#frameAt(time));
-        const positions = (time) => {
-            const { position: center, vector } = arrowAt(time);
-            const magnitude = Cesium.Cartesian3.magnitude(vector);
-            if (magnitude < scale.minMagnitude) {
-                return [Cesium.Cartesian3.clone(center), Cesium.Cartesian3.clone(center)];
-            }
-            const direction = Cesium.Cartesian3.normalize(vector, new Cesium.Cartesian3());
-            const tail = pointAlong(center, direction, this.#vm.particleRadius);
-            return [tail, pointAlong(tail, direction, magnitude * scale.metersPerUnit)];
-        };
-
-        return this.#viewer.entities.add({
-            name: name,
-            polyline: {
-                positions: new Cesium.CallbackProperty(positions, false),
-                show: new Cesium.CallbackProperty((time) => {
-                    return Cesium.Cartesian3.magnitude(arrowAt(time).vector) >= scale.minMagnitude;
-                }, false),
-                width: ARROW_WIDTH,
-                arcType: Cesium.ArcType.NONE,
-                material: new Cesium.PolylineArrowMaterialProperty(cesiumColor(cssColor))
-            }
+        particles.filter(({ id }) => !this.#particleViews.has(id)).forEach((particle) => {
+            const stateAt = (time) => this.#frameAt(time).particles.get(particle.id);
+            this.#particleViews.set(
+                particle.id, new ParticleView(this.#viewer, particle, velocityScale, stateAt)
+            );
         });
     }
 
     #addHandle(control, shapeOf, poseOf) {
         return new HandleView(
-            this.#viewer, this.#vm, control, shapeOf(control), (time) => poseOf(this.#frameAt(time))
+            this.#viewer, this.#vm, control, shapeOf(control), (time) => poseOf(this.#frameAt(time).selected)
         );
-    }
-
-    #updateTracks(frame) {
-        REFERENCE_SYSTEMS.forEach((system) => {
-            this.#tracks[system].setModelMatrix(frame.trajectoryTransforms[system]);
-            this.#tracks[system].sync(this.#vm.trajectory(system));
-        });
     }
 
     #addRotationAxis() {
         const polarRadius = Cesium.Ellipsoid.WGS84.radii.z;
         const direction = this.#vm.rotationAxis;
         const along = (distance) => Cesium.Cartesian3.multiplyByScalar(direction, distance, new Cesium.Cartesian3());
-        [["Nord", +1], ["Sud", -1]].forEach(([pole, sign]) => {
+        [+1, -1].forEach((sign) => {
             this.#viewer.entities.add({
-                name: `Asse di rotazione (${pole})`,
                 polyline: {
                     positions: [along(sign * polarRadius), along(sign * AXIS_HALF_LENGTH)],
                     arcType: Cesium.ArcType.NONE,
@@ -2650,77 +2917,82 @@ class SceneView {
         });
     }
 
-    #addReferenceFrames() {
-        const collection = this.#viewer.scene.primitives.add(new Cesium.PolylineCollection());
-        const createAxes = () => PALETTE.frameAxes.map((cssColor) => collection.add({
-            positions: [new Cesium.Cartesian3(0, 0, 0), new Cesium.Cartesian3(1, 0, 0)],
-            width: FRAME_LINE_WIDTH,
-            material: Cesium.Material.fromType("Color", { color: cesiumColor(cssColor) })
-        }));
-        return { ecef: createAxes(), eci: createAxes() };
-    }
-
-    #updateReferenceFrames(frame) {
-        REFERENCE_SYSTEMS.forEach((system) => {
-            const { position: origin, axes } = frame.referenceFrames[system];
-            const length = FRAME_AXIS_PIXELS * this.#metersPerPixelAt(origin);
-            this.#framePolylines[system].forEach((polyline, i) => {
-                polyline.positions = [Cesium.Cartesian3.clone(origin), pointAlong(origin, axes[i], length)];
-            });
+    #installClick() {
+        const { LEFT_CLICK, LEFT_DOUBLE_CLICK } = Cesium.ScreenSpaceEventType;
+        [LEFT_CLICK, LEFT_DOUBLE_CLICK].forEach((type) => {
+            this.#viewer.screenSpaceEventHandler.removeInputAction(type);
         });
+        const handler = new Cesium.ScreenSpaceEventHandler(this.#viewer.canvas);
+        handler.setInputAction(({ position }) => {
+            if (this.#vm.pickMode) {
+                this.#pickStartPosition(position);
+            } else {
+                this.#selectParticle(position);
+            }
+        }, LEFT_CLICK);
     }
 
-    #metersPerPixelAt(origin) {
-        const scene = this.#viewer.scene;
-        const sphere = this.#scratchPixelSphere;
-        sphere.center = origin;
-        sphere.radius = 0;
-        return scene.camera.getPixelSize(sphere, scene.drawingBufferWidth, scene.drawingBufferHeight);
+    #pickStartPosition(position) {
+        const { camera, scene } = this.#viewer;
+        const ray = camera.getPickRay(position);
+        const picked = Cesium.defined(ray) ? scene.globe.pick(ray, scene) : undefined;
+        if (!Cesium.defined(picked)) {
+            return;
+        }
+        const cartographic = Cesium.Cartographic.fromCartesian(picked);
+        this.#vm.pickStartPosition(
+            Cesium.Math.toDegrees(cartographic.latitude),
+            Cesium.Math.toDegrees(cartographic.longitude)
+        );
     }
 
-    #installPicking() {
-        const viewer = this.#viewer;
-        const handler = new Cesium.ScreenSpaceEventHandler(viewer.canvas);
-        handler.setInputAction((click) => {
-            if (!this.#vm.pickMode) {
+    #selectParticle(position) {
+        const views = [...this.#particleViews];
+        for (const picked of this.#viewer.scene.drillPick(position, SPHERE_PICK_LIMIT)) {
+            const [id] = views.find(([, view]) => view.ownsSphere(picked)) ?? [];
+            if (id !== undefined) {
+                this.#vm.particlesControl.select(id);
                 return;
             }
-            const ray = viewer.camera.getPickRay(click.position);
-            const picked = Cesium.defined(ray) ? viewer.scene.globe.pick(ray, viewer.scene) : undefined;
-            if (!Cesium.defined(picked)) {
-                return;
-            }
-            const cartographic = Cesium.Cartographic.fromCartesian(picked);
-            const accepted = this.#vm.pickStartPosition(
-                Cesium.Math.toDegrees(cartographic.latitude),
-                Cesium.Math.toDegrees(cartographic.longitude)
-            );
-            if (accepted) {
-                viewer.selectedEntity = undefined;
-            }
-        }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+        }
     }
 }
 
 class HandleControl {
     #handle;
+    #modes;
     #isActive;
     #edit;
     #notify;
 
-    constructor(handle, { isActive, edit, notify }) {
+    constructor(handle, modes, { isActive, edit, notify }) {
         this.#handle = handle;
+        this.#modes = modes;
         this.#isActive = isActive;
         this.#edit = edit;
         this.#notify = notify;
     }
 
     get active() {
-        return this.#isActive();
+        return this.#handle !== null && this.#isActive();
+    }
+
+    get handle() {
+        return this.#handle;
+    }
+
+    setHandle(handle) {
+        if (handle === this.#handle) {
+            return;
+        }
+        const mode = this.handleMode;
+        this.#handle?.setMode(null);
+        this.#handle = handle;
+        this.#handle?.setMode(mode);
     }
 
     get coordinates() {
-        return this.#handle.target.coordinates;
+        return this.#handle?.target.coordinates ?? {};
     }
 
     change(changes) {
@@ -2732,15 +3004,15 @@ class HandleControl {
     }
 
     get handleModes() {
-        return this.#handle.modes;
+        return this.#modes;
     }
 
     get handleMode() {
-        return this.#handle.mode;
+        return this.#handle?.mode ?? null;
     }
 
     get handleSize() {
-        return this.#handle.size;
+        return this.#handle?.size;
     }
 
     get handleVisible() {
@@ -2748,7 +3020,7 @@ class HandleControl {
     }
 
     setHandleMode(mode) {
-        if (mode !== this.handleMode && (mode === null || this.active) && this.#handle.isModeAllowed(mode)) {
+        if (mode !== this.handleMode && (mode === null || this.isFieldActive(mode))) {
             this.#handle.setMode(mode);
             this.#notify();
         }
@@ -2759,17 +3031,21 @@ class HandleControl {
         if (this.handleVisible) {
             this.#handle.beginDrag();
         }
-        return this.#handle.dragging;
+        return this.#dragging;
     }
 
     drag(offset) {
-        if (this.#handle.dragging) {
+        if (this.#dragging) {
             this.#edit(() => this.#handle.drag(offset));
         }
     }
 
     endDrag() {
-        this.#handle.endDrag();
+        this.#handle?.endDrag();
+    }
+
+    get #dragging() {
+        return this.#handle?.dragging ?? false;
     }
 }
 
@@ -2778,7 +3054,7 @@ class CartesianControl extends HandleControl {
     altitudeStep;
 
     constructor(handle, { altitudeUnit, altitudeStep, ...options }) {
-        super(handle, options);
+        super(handle, Object.keys(CARTESIAN_HANDLE_COORDINATES), options);
         this.altitudeUnit = altitudeUnit;
         this.altitudeStep = altitudeStep;
     }
@@ -2792,7 +3068,8 @@ class CartesianControl extends HandleControl {
     }
 
     get altitude() {
-        return this.coordinates.altitude / this.altitudeUnit.meters;
+        const { altitude } = this.coordinates;
+        return altitude === undefined ? undefined : altitude / this.altitudeUnit.meters;
     }
 
     setLatitude(deg) {
@@ -2805,6 +3082,61 @@ class CartesianControl extends HandleControl {
 
     setAltitude(altitude) {
         this.change({ altitude: altitude * this.altitudeUnit.meters });
+    }
+}
+
+class ListControl {
+    #list;
+    #create;
+    #isActive;
+    #edit;
+    #onSelect;
+    #notify;
+
+    constructor(list, { create, isActive, edit, onSelect, notify }) {
+        this.#list = list;
+        this.#create = create;
+        this.#isActive = isActive;
+        this.#edit = edit;
+        this.#onSelect = onSelect;
+        this.#notify = notify;
+    }
+
+    get entries() {
+        return this.#list.entries.map(({ id, name }) => ({ id, name }));
+    }
+
+    get selectedId() {
+        return this.#list.selectedId;
+    }
+
+    get canAdd() {
+        return this.#isActive();
+    }
+
+    get canRemove() {
+        return this.#isActive() && !this.#list.isEmpty;
+    }
+
+    add() {
+        this.#changeList(() => this.#list.add(this.#create()));
+    }
+
+    remove() {
+        this.#changeList(() => this.#list.removeSelected());
+    }
+
+    select(id) {
+        this.#list.select(id);
+        this.#onSelect();
+        this.#notify();
+    }
+
+    #changeList(change) {
+        this.#edit(() => {
+            change();
+            this.#onSelect();
+        });
     }
 }
 
@@ -2823,15 +3155,77 @@ class Observable {
     }
 }
 
+class ParticleViewModel {
+    id;
+
+    visibility = {
+        frame: { eci: true, ecef: true },
+        track: { eci: true, ecef: true },
+        velocity: { eci: true, ecef: true },
+        coriolis: { ecef: true }
+    };
+
+    #particle;
+
+    constructor(id, particle) {
+        this.id = id;
+        this.#particle = particle;
+    }
+
+    get radius() {
+        return this.#particle.radius;
+    }
+
+    trajectory(system) {
+        const { points, revision } = this.#particle.trajectories[system];
+        return { points, revision };
+    }
+
+    stateAt(earth, seconds) {
+        const particle = this.#particle;
+        const state = particle.state;
+        const positionEcef = particle.pointTo(earth, seconds, state.position);
+        const velocities = bySystem((system) => particle.velocityArrows[system].expressedIn(earth, seconds));
+        const speedKmh = (system) => Cesium.Cartesian3.magnitude(velocities[system].vector) * KMH_PER_MS;
+        const coriolis = particle.coriolisArrow.expressedIn(earth, seconds);
+
+        return {
+            sphereCenterEcef: particle.pointTo(earth, seconds, state.sphereCenter),
+            velocities: velocities,
+            coriolis: coriolis,
+            referenceFrames: bySystem((system) => particle.startFrames[system].poseIn(earth, seconds)),
+            positionHandle: particle.positionHandle.poseIn(earth, seconds),
+            velocityHandles: bySystem((system) => particle.velocityHandles[system].poseIn(earth, seconds)),
+            trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),
+            status: {
+                ...geographicPosition(earth.model, positionEcef),
+                altitudeKm: state.altitude / 1000,
+                speedEcefKmh: speedKmh("ecef"),
+                speedEciKmh: speedKmh("eci"),
+                coriolisMs2: Cesium.Cartesian3.magnitude(coriolis.vector)
+            }
+        };
+    }
+}
+
+function geographicPosition(earthModel, pointEcef) {
+    const ellipsoidPoint = earthModel.ellipsoidPoint(pointEcef);
+    if (!Cesium.defined(ellipsoidPoint)) {
+        return { latitudeDeg: undefined, longitudeDeg: undefined };
+    }
+    const cartographic = Cesium.Cartographic.fromCartesian(ellipsoidPoint, WGS84);
+    return {
+        latitudeDeg: Cesium.Math.toDegrees(cartographic.latitude),
+        longitudeDeg: normalizeDegrees(Cesium.Math.toDegrees(cartographic.longitude))
+    };
+}
+
 class SphericalControl extends HandleControl {
     magnitudeUnit;
     magnitudeStep;
 
-    #handle;
-
     constructor(handle, { magnitudeUnit, magnitudeStep, ...options }) {
-        super(handle, options);
-        this.#handle = handle;
+        super(handle, Object.keys(SPHERICAL_HANDLE_COORDINATES), options);
         this.magnitudeUnit = magnitudeUnit;
         this.magnitudeStep = magnitudeStep;
     }
@@ -2849,7 +3243,7 @@ class SphericalControl extends HandleControl {
     }
 
     get length() {
-        return this.#handle.length;
+        return this.handle?.length;
     }
 
     setMagnitude(magnitude) {
@@ -2873,19 +3267,14 @@ class SimulationViewModel extends Observable {
 
     pickMode = false;
 
-    visibility = {
-        frame: { eci: true, ecef: true },
-        track: { eci: true, ecef: true },
-        velocity: { eci: true, ecef: true },
-        coriolis: { ecef: true }
-    };
+    particlesControl;
 
     startPositionControl;
 
     velocityControls;
 
     #simulation;
-    #particle;
+    #particleViewModels = new WeakMap();
     #clock;
     #geolocation;
     #frame;
@@ -2893,7 +3282,6 @@ class SimulationViewModel extends Observable {
     constructor(simulation, clock, geolocation) {
         super();
         this.#simulation = simulation;
-        this.#particle = simulation.particle;
         this.#clock = requireImplementation(clock, SimulationClock);
         this.#geolocation = requireImplementation(geolocation, GeolocationService);
         const atStart = {
@@ -2901,14 +3289,19 @@ class SimulationViewModel extends Observable {
             edit: (change) => this.#editAtStart(change),
             notify: () => this.emit("change")
         };
-        this.startPositionControl = new CartesianControl(
-            this.#particle.positionHandle,
-            { altitudeUnit: { name: "km", meters: 1000 }, altitudeStep: 10, ...atStart }
-        );
-        this.velocityControls = bySystem((system) => new SphericalControl(
-            this.#particle.velocityHandles[system],
-            { magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart }
-        ));
+        this.particlesControl = new ListControl(simulation.particles, {
+            ...atStart,
+            create: () => simulation.createParticle(),
+            onSelect: () => this.#followSelection(),
+            notify: () => this.#refreshFrame()
+        });
+        this.startPositionControl = new CartesianControl(null, {
+            altitudeUnit: { name: "km", meters: 1000 }, altitudeStep: 10, ...atStart
+        });
+        this.velocityControls = bySystem(() => new SphericalControl(null, {
+            magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
+        }));
+        this.#followSelection();
         this.#restarted();
     }
 
@@ -2928,8 +3321,29 @@ class SimulationViewModel extends Observable {
         return this.#simulation.earth.spherical;
     }
 
-    get particleRadius() {
-        return this.#particle.radius;
+    get canTogglePlay() {
+        return !this.#simulation.particles.isEmpty;
+    }
+
+    get canTogglePickMode() {
+        return this.editable && !this.#simulation.particles.isEmpty;
+    }
+
+    get particles() {
+        return this.#simulation.particles.entries.map(({ id, item }) => {
+            if (!this.#particleViewModels.has(item)) {
+                this.#particleViewModels.set(item, new ParticleViewModel(id, item));
+            }
+            return this.#particleViewModels.get(item);
+        });
+    }
+
+    get selectedParticle() {
+        return this.particles.find(({ id }) => id === this.particlesControl.selectedId);
+    }
+
+    get visibility() {
+        return this.selectedParticle?.visibility;
     }
 
     cameraPose(seconds) {
@@ -2945,22 +3359,19 @@ class SimulationViewModel extends Observable {
         return rotationAxis.axesIn(earth, 0)[2];
     }
 
-    trajectory(system) {
-        const { points, revision } = this.#particle.trajectories[system];
-        return { points, revision };
-    }
-
     get frame() {
         return this.#frame;
     }
 
     togglePlay() {
+        if (!this.canTogglePlay) {
+            return;
+        }
         this.#clock.running = !this.#clock.running;
         if (this.running) {
             this.pickMode = false;
-            [this.startPositionControl, ...Object.values(this.velocityControls)].forEach((control) => {
-                control.setHandleMode(null);
-            });
+            this.startPositionControl.setHandleMode(null);
+            Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
         }
         this.emit("change");
     }
@@ -2970,7 +3381,7 @@ class SimulationViewModel extends Observable {
     }
 
     togglePickMode() {
-        if (this.running) {
+        if (!this.canTogglePickMode) {
             return;
         }
         if (!this.pickMode && !this.editableAtStart) {
@@ -3009,34 +3420,36 @@ class SimulationViewModel extends Observable {
     }
 
     frameStartPosition(tanHalfFovWidth) {
-        const startFrame = this.#particle.startFrames.ecef;
-        Object.values(this.#simulation.cameras)
+        const { earth, cameras } = this.#simulation;
+        const startFrame = this.#simulation.defaultStartFrame();
+        Object.values(cameras)
             .filter((camera) => !camera.movedByUser)
-            .forEach((camera) => camera.frameStartPosition(startFrame, tanHalfFovWidth));
+            .forEach((camera) => camera.frameStartPosition(earth, startFrame, tanHalfFovWidth));
     }
 
     setVisibility(item, frame, show) {
-        this.visibility[item][frame] = show;
+        if (this.visibility) {
+            this.visibility[item][frame] = show;
+        }
         this.emit("change");
     }
 
     async locateStartPosition() {
-        const control = this.startPositionControl;
-        const fallbackLatitude = control.latitudeDeg;
-        const fallbackLongitude = control.longitudeDeg;
         const position = await this.#geolocation.getCurrentPosition();
-
-        const untouched =
-            control.active &&
-            control.latitudeDeg === fallbackLatitude &&
-            control.longitudeDeg === fallbackLongitude;
-        if (!position || !untouched) {
+        if (!position) {
             return;
         }
-        control.change({
-            latitudeDeg: position.latitudeDeg,
-            longitudeDeg: position.longitudeDeg
-        });
+        const { latitudeDeg, longitudeDeg } = position;
+        const { defaultPosition, particles } = this.#simulation;
+        const previous = defaultPosition.coordinates;
+        const current = this.startPositionControl.coordinates;
+        const untouched = particles.items.length === 1 &&
+            Object.keys(previous).every((name) => current[name] === previous[name]);
+
+        defaultPosition.change({ latitudeDeg, longitudeDeg });
+        if (untouched && this.editableAtStart) {
+            this.startPositionControl.change({ latitudeDeg, longitudeDeg });
+        }
         this.emit("startPositionLocated");
     }
 
@@ -3044,34 +3457,18 @@ class SimulationViewModel extends Observable {
         if (this.#frame && this.#frame.seconds === seconds) {
             return this.#frame;
         }
+        const { earth } = this.#simulation;
         this.#simulation.advanceTo(seconds);
 
-        const earth = this.#simulation.earth;
-        const particle = this.#particle;
-        const state = particle.state;
-        const particlePositionEcef = particle.pointTo(earth, seconds, state.position);
-        const velocities = bySystem((system) => particle.velocityArrows[system].expressedIn(earth, seconds));
-        const speedKmh = (system) => Cesium.Cartesian3.magnitude(velocities[system].vector) * KMH_PER_MS;
-        const coriolis = particle.coriolisArrow.expressedIn(earth, seconds);
-
+        const particles = new Map(this.particles.map((particle) => [
+            particle.id, particle.stateAt(earth, seconds)
+        ]));
+        const selected = particles.get(this.particlesControl.selectedId);
         this.#frame = {
             seconds: seconds,
-            particlePositionEcef: particlePositionEcef,
-            sphereCenterEcef: particle.pointTo(earth, seconds, state.sphereCenter),
-            velocities: velocities,
-            coriolis: coriolis,
-            referenceFrames: bySystem((system) => particle.startFrames[system].poseIn(earth, seconds)),
-            positionHandle: particle.positionHandle.poseIn(earth, seconds),
-            velocityHandles: bySystem((system) => particle.velocityHandles[system].poseIn(earth, seconds)),
-            trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),
-            status: {
-                ...geographicPosition(earth.model, particlePositionEcef),
-                timeSeconds: seconds,
-                altitudeKm: state.altitude / 1000,
-                speedEcefKmh: speedKmh("ecef"),
-                speedEciKmh: speedKmh("eci"),
-                coriolisMs2: Cesium.Cartesian3.magnitude(coriolis.vector)
-            }
+            particles: particles,
+            selected: selected,
+            status: { timeSeconds: seconds, ...selected?.status }
         };
         this.emit("frame", this.#frame);
         return this.#frame;
@@ -3089,9 +3486,22 @@ class SimulationViewModel extends Observable {
     #restarted() {
         this.#simulation.reset();
         this.#clock.reset();
+        this.#refreshFrame(0);
+    }
+
+    #refreshFrame(seconds = this.#frame.seconds) {
         this.#frame = undefined;
-        this.frameAt(0);
+        this.frameAt(seconds);
         this.emit("change");
+    }
+
+    #followSelection() {
+        const particle = this.#simulation.particles.selected;
+        this.startPositionControl.setHandle(particle?.positionHandle ?? null);
+        Object.entries(this.velocityControls).forEach(([system, control]) => {
+            control.setHandle(particle?.velocityHandles[system] ?? null);
+        });
+        this.pickMode = this.pickMode && particle !== null;
     }
 
     #editAtStart(change) {
@@ -3107,23 +3517,13 @@ class SimulationViewModel extends Observable {
     }
 }
 
-function geographicPosition(earthModel, pointEcef) {
-    const ellipsoidPoint = earthModel.ellipsoidPoint(pointEcef);
-    if (!Cesium.defined(ellipsoidPoint)) {
-        return { latitudeDeg: undefined, longitudeDeg: undefined };
-    }
-    const cartographic = Cesium.Cartographic.fromCartesian(ellipsoidPoint, WGS84);
-    return {
-        latitudeDeg: Cesium.Math.toDegrees(cartographic.latitude),
-        longitudeDeg: normalizeDegrees(Cesium.Math.toDegrees(cartographic.longitude))
-    };
-}
-
 const TIME_SCALE = 600;
 
 const viewer = new Cesium.Viewer("cesiumContainer", {
     animation: false,
     timeline: false,
+    infoBox: false,
+    selectionIndicator: false,
     orderIndependentTranslucency: false
 });
 
@@ -3142,9 +3542,13 @@ viewModel.locateStartPosition();
 window.__coriolis = {
     viewer: viewer,
     simulation: simulation,
-    particle: simulation.particle,
+    get particle() {
+        return simulation.particles.selected;
+    },
     get cameraMode() {
         return viewModel.cameraMode;
     },
-    ...sceneView.testObjects
+    get sceneObjects() {
+        return sceneView.testObjects;
+    }
 };

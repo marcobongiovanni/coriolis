@@ -8,6 +8,10 @@
 //                              -> ControlHandle (modello)
 //   condizione di attivazione  -> isActive()
 //   effetto della modifica     -> edit(change)
+// La grandezza può appartenere all'elemento selezionato di un insieme:
+// quando la selezione cambia, setHandle() passa il controllo alla maniglia
+// del nuovo elemento. Senza maniglia il controllo non è attivo.
+//
 // La sezione del pannello e le etichette dei campi sono scelte da
 // PanelView. Le sottoclassi aggiungono le singole coordinate della
 // grandezza e le loro unità.
@@ -15,17 +19,22 @@
 
 export class HandleControl {
     #handle;
+    #modes;
     #isActive;
     #edit;
     #notify;
 
-    // "handle": maniglia con la grandezza che modifica (ControlHandle);
+    // "handle": maniglia con la grandezza che modifica (ControlHandle) o
+    //   null;
+    // "modes": modalità della maniglia, nell'ordine delle figure rossa,
+    //   verde e blu;
     // "isActive()": vero se la grandezza si può modificare;
     // "edit(change)": esegue la modifica change() con i suoi effetti
     //   sull'applicazione, oppure la ignora se il controllo non è attivo;
     // "notify()": avvisa le viste che lo stato del controllo è cambiato.
-    constructor(handle, { isActive, edit, notify }) {
+    constructor(handle, modes, { isActive, edit, notify }) {
         this.#handle = handle;
+        this.#modes = modes;
         this.#isActive = isActive;
         this.#edit = edit;
         this.#notify = notify;
@@ -33,16 +42,34 @@ export class HandleControl {
 
     // Vero se il controllo è attivo.
     get active() {
-        return this.#isActive();
+        return this.#handle !== null && this.#isActive();
+    }
+
+    // Maniglia attuale (ControlHandle) o null: per le sottoclassi.
+    get handle() {
+        return this.#handle;
+    }
+
+    // Passa alla maniglia "handle" (o null). La modalità attiva passa alla
+    // nuova maniglia, se la ammette.
+    setHandle(handle) {
+        if (handle === this.#handle) {
+            return;
+        }
+        const mode = this.handleMode;
+        this.#handle?.setMode(null);
+        this.#handle = handle;
+        this.#handle?.setMode(mode);
     }
 
     // --------------------------------------------------
     // COORDINATE
     // --------------------------------------------------
 
-    // Copia delle coordinate della grandezza controllata.
+    // Copia delle coordinate della grandezza controllata; senza maniglia
+    // non ne contiene nessuna.
     get coordinates() {
-        return this.#handle.target.coordinates;
+        return this.#handle?.target.coordinates ?? {};
     }
 
     // Modifica una o più coordinate ("changes" come nel metodo change
@@ -63,17 +90,17 @@ export class HandleControl {
     // Modalità della maniglia, nell'ordine delle figure rossa, verde e
     // blu.
     get handleModes() {
-        return this.#handle.modes;
+        return this.#modes;
     }
 
     // Modalità attiva (una di handleModes) o null.
     get handleMode() {
-        return this.#handle.mode;
+        return this.#handle?.mode ?? null;
     }
 
-    // Dimensione della maniglia [m].
+    // Dimensione della maniglia [m]; undefined senza maniglia.
     get handleSize() {
-        return this.#handle.size;
+        return this.#handle?.size;
     }
 
     // La maniglia si vede quando ha una modalità, il controllo è attivo e
@@ -86,7 +113,7 @@ export class HandleControl {
     // modalità è accettata solo se il controllo è attivo e la maniglia la
     // ammette. Restituisce true se la modalità richiesta è quella attiva.
     setHandleMode(mode) {
-        if (mode !== this.handleMode && (mode === null || this.active) && this.#handle.isModeAllowed(mode)) {
+        if (mode !== this.handleMode && (mode === null || this.isFieldActive(mode))) {
             this.#handle.setMode(mode);
             this.#notify();
         }
@@ -99,19 +126,24 @@ export class HandleControl {
         if (this.handleVisible) {
             this.#handle.beginDrag();
         }
-        return this.#handle.dragging;
+        return this.#dragging;
     }
 
     // Trascinamento: "offset" è lo spostamento dall'inizio nella modalità
     // attiva, in gradi sugli angoli e in metri sulle lunghezze.
     drag(offset) {
-        if (this.#handle.dragging) {
+        if (this.#dragging) {
             this.#edit(() => this.#handle.drag(offset));
         }
     }
 
     // Fine del trascinamento.
     endDrag() {
-        this.#handle.endDrag();
+        this.#handle?.endDrag();
+    }
+
+    // Vero durante un trascinamento.
+    get #dragging() {
+        return this.#handle?.dragging ?? false;
     }
 }

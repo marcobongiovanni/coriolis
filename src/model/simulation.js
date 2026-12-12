@@ -1,6 +1,6 @@
 // ============================================================
-// simulation.js — Modello: particella che si muove attorno alla
-// Terra in rotazione.
+// simulation.js — Modello: particelle che si muovono attorno alla
+// Terra in rotazione, senza interagire tra loro.
 //
 // Contiene ciò che è comune a tutte le particelle: la gerarchia della
 // scena, il tempo simulato, l'integrazione e gli urti. Lo stato e le
@@ -10,15 +10,16 @@
 // Gerarchia della scena (padre -> figli, vedi SceneNode):
 //   World (radice, coordinate ECI)
 //     -> Terra (coordinate ECEF, contiene il modello di Terra attivo)
-//          -> terna locale relativa, traiettoria relativa,
-//             freccia della velocità relativa,
-//             freccia dell'accelerazione di Coriolis, maniglia della
-//             posizione, maniglia della velocità relativa, Telecamera ECEF
+//          -> Telecamera ECEF
+//          -> per ogni particella: terna locale relativa, traiettoria
+//             relativa, freccia della velocità relativa, freccia
+//             dell'accelerazione di Coriolis, maniglia della posizione,
+//             maniglia della velocità relativa
 //     -> asse di rotazione
-//     -> particella
-//     -> terna locale assoluta, traiettoria assoluta,
-//        freccia della velocità assoluta, maniglia della velocità
-//        assoluta, Telecamera ECI
+//     -> Telecamera ECI
+//     -> per ogni particella: la particella, terna locale assoluta,
+//        traiettoria assoluta, freccia della velocità assoluta, maniglia
+//        della velocità assoluta
 // Le telecamere non partecipano alla dinamica.
 //
 // Non dipende dal livello di presentazione (né Viewer, né DOM, né
@@ -35,15 +36,22 @@
 import * as Cesium from "cesium";
 import { bySystem } from "../geometry/referenceFrames.js";
 import { Camera } from "./camera.js";
+import { ControlledPoint } from "./controlledPoint.js";
 import { Earth } from "./earth.js";
 import { Particle } from "./particle.js";
+import { freePositionNear } from "./particlePlacement.js";
 import { RotationAxis } from "./rotationAxis.js";
 import { SceneNode } from "./sceneNode.js";
+import { SelectableList } from "./selectableList.js";
 
 const MAX_PHYSICS_STEP = 0.5;  // Passo massimo di integrazione [s]
 const MAX_SUBSTEPS = 20000;           // Limite di sicurezza per chiamata
 const MAX_CONTACTS_PER_STEP = 5;      // Urti risolti in un singolo passo
 const CONTACT_BISECTIONS = 40;        // Iterazioni per l'istante di contatto
+
+// Posizione predefinita finché il browser non fornisce la posizione
+// geografica del PC.
+const DEFAULT_START_POSITION = { latitudeDeg: 45.0, longitudeDeg: 7.1, altitude: 0 };
 
 export class Simulation {
     // Radice della gerarchia della scena (coordinate ECI).
@@ -54,7 +62,16 @@ export class Simulation {
     // Terra: nodo ECEF con il modello usato da gravità e urti.
     earth = new Earth(this.rotationAxis);
 
-    particle = new Particle(this.rotationAxis);
+    // Posizione iniziale della particella che si aggiunge quando non ce ne
+    // sono altre.
+    defaultPosition = new ControlledPoint(DEFAULT_START_POSITION);
+
+    // Particelle, di cui una selezionata. I nodi di ognuna sono nella
+    // gerarchia della scena finché la particella è nell'insieme.
+    particles = new SelectableList("Particella", {
+        onAdd: (particle) => this.#forEachNode(particle, (parent, node) => parent.addChild(node)),
+        onRemove: (particle) => this.#forEachNode(particle, (parent, node) => parent.removeChild(node))
+    });
 
     // Telecamere ECI (figlia di World) ed ECEF (figlia della Terra). Il
     // reset non le sposta.
@@ -76,32 +93,57 @@ export class Simulation {
         this.reset();
     }
 
-    // Costruisce la gerarchia della scena (vedi l'intestazione del file).
+    // Costruisce la parte della gerarchia della scena comune a tutte le
+    // particelle (vedi l'intestazione del file).
     #buildScene() {
-        const { world, earth, particle, cameras } = this;
-
+        const { world, earth, cameras } = this;
         world.addChild(earth);
         world.addChild(this.rotationAxis);
-        world.addChild(particle);
-        world.addChild(particle.startFrames.eci);    // Terna locale assoluta
-        world.addChild(particle.trajectories.eci);   // Traiettoria assoluta
-        world.addChild(particle.velocityArrows.eci); // Freccia della velocità assoluta
-        world.addChild(particle.velocityHandles.eci); // Maniglia della velocità assoluta
         world.addChild(cameras.eci);
-
-        earth.addChild(particle.startFrames.ecef);    // Terna locale relativa
-        earth.addChild(particle.trajectories.ecef);   // Traiettoria relativa
-        earth.addChild(particle.velocityArrows.ecef); // Freccia della velocità relativa
-        earth.addChild(particle.coriolisArrow);       // Freccia dell'accelerazione di Coriolis
-        earth.addChild(particle.positionHandle);      // Maniglia della posizione
-        earth.addChild(particle.velocityHandles.ecef); // Maniglia della velocità relativa
         earth.addChild(cameras.ecef);
     }
+
+    // Chiama action(parent, node) per ogni nodo della scena della
+    // particella, con il padre che gli spetta.
+    #forEachNode(particle, action) {
+        const { eci, ecef } = particle.sceneNodes;
+        eci.forEach((node) => action(this.world, node));
+        ecef.forEach((node) => action(this.earth, node));
+    }
+
+    // --------------------------------------------------
+    // PARTICELLE
+    // --------------------------------------------------
+
+    // Nuova particella, ferma rispetto alla Terra, da aggiungere a
+    // "particles": accanto a quella selezionata o, se non ce ne sono,
+    // nella posizione predefinita.
+    createParticle() {
+        const { selected, items } = this.particles;
+        const position = selected
+            ? freePositionNear(selected, items, this.earth.model)
+            : this.defaultPosition.coordinates;
+        return new Particle(this.rotationAxis, position);
+    }
+
+    // Terna locale, con origine nel centro della sfera, di una particella
+    // nella posizione predefinita a t = 0 (in quell'istante le sue
+    // coordinate ECI ed ECEF coincidono). Non dipende dalle particelle
+    // presenti.
+    defaultStartFrame() {
+        const particle = new Particle(this.rotationAxis, this.defaultPosition.coordinates);
+        particle.reset(this.earth.model);
+        return particle.startFrames.ecef;
+    }
+
+    // --------------------------------------------------
+    // TEMPO
+    // --------------------------------------------------
 
     // Riporta la simulazione a t = 0, applicando le condizioni iniziali
     // correnti (modello di Terra e particelle).
     reset() {
-        this.particle.reset(this.earth.model);
+        this.particles.items.forEach((particle) => particle.reset(this.earth.model));
         this.time = 0;
     }
 
@@ -120,13 +162,14 @@ export class Simulation {
 
         const n = Math.min(Math.ceil(remaining / MAX_PHYSICS_STEP), MAX_SUBSTEPS);
         const h = remaining / n;
-        for (let i = 0; i < n; i++) {
-            this.#step(this.particle, h, 0);
-        }
-
+        this.particles.items.forEach((particle) => {
+            for (let i = 0; i < n; i++) {
+                this.#step(particle, h, 0);
+            }
+            particle.updateDerivedState(this.earth.model);
+            particle.recordTrajectory(target);
+        });
         this.time = target;
-        this.particle.updateDerivedState(this.earth.model);
-        this.particle.recordTrajectory(target);
     }
 
     // --------------------------------------------------

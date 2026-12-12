@@ -69,6 +69,16 @@ export const PANEL_CSS = `
     overflow: hidden;
     text-align: center;
 }
+/* Casella di elenco con la sua riga di pulsanti, a tutta larghezza. */
+#simPanel .sim-list {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 8px;
+}
+#simPanel .sim-list + .sim-buttons {
+    width: 100%;
+}
 /* Griglie: etichetta + due colonne di controlli. */
 #simPanel .sim-grid,
 #simPanel .sim-visibility {

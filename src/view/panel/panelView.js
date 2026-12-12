@@ -21,6 +21,7 @@ const ICON_PAUSE = '<svg viewBox="0 0 16 16"><path d="M3 1.5h3.5v13H3zM9.5 1.5H1
 const ICON_STOP = '<svg viewBox="0 0 16 16"><path d="M2.5 2.5h11v11h-11z"/></svg>';
 
 const ERROR_DURATION_MS = 4000;
+const LIST_ROWS = 5; // Righe visibili di una casella di elenco
 const STATUS_LABEL_WIDTH = 16; // Colonna dei valori (testo monospaziato)
 
 // Controlli della velocità iniziale, uno per colonna: sistema, titolo
@@ -72,9 +73,16 @@ function setIcon(button, svg, label) {
     button.setAttribute("aria-label", label);
 }
 
-// Valori mostrati con al massimo 3 decimali.
+// Valori mostrati con al massimo 3 decimali; nessun testo se il valore
+// non è definito.
 function formatNumber(x) {
-    return String(Number(x.toFixed(3)));
+    return x === undefined ? "" : String(Number(x.toFixed(3)));
+}
+
+// Valore dello stato con "digits" decimali e unità di misura; "-" se non
+// è definito.
+function formatStatus(x, digits, unit) {
+    return x === undefined ? "-" : x.toFixed(digits) + unit;
 }
 
 // Mostra "value" nel campo. Senza "force" non riscrive un campo che
@@ -179,6 +187,7 @@ export class PanelView {
 
         this.#panel.append(element("h2", { textContent: "Accelerazione di Coriolis" }));
         this.#buildSimulationSection();
+        this.#buildParticlesSection();
         this.#buildStartSection();
         this.#buildVelocitySection();
         this.#buildModelSection();
@@ -256,17 +265,13 @@ export class PanelView {
         if (ariaLabel) {
             input.setAttribute("aria-label", ariaLabel);
         }
-        const submit = () => {
+        input.addEventListener("input", () => {
             const value = parseFloat(input.value);
             if (isFinite(value)) {
                 write(value);
             }
-        };
-        input.addEventListener("input", submit);
-        input.addEventListener("change", () => {
-            submit();
-            showNumber(input, read(), true);
         });
+        input.addEventListener("change", () => showNumber(input, read(), true));
         this.#bind(() => {
             input.disabled = !enabled();
             showNumber(input, read(), false);
@@ -301,6 +306,35 @@ export class PanelView {
         parent.append(row);
     }
 
+    // Casella di elenco e pulsanti "Aggiungi" e "Rimuovi" del controllo a
+    // elenco "control" (ListControl). "ariaLabel" descrive l'elenco ai
+    // lettori di schermo.
+    #listFields(parent, control, ariaLabel) {
+        const list = element("select", { className: "sim-list", size: LIST_ROWS });
+        list.setAttribute("aria-label", ariaLabel);
+        list.addEventListener("change", () => control.select(Number(list.value)));
+
+        const add = this.#button(() => control.add(), { textContent: "Aggiungi" });
+        const remove = this.#button(() => control.remove(), { textContent: "Rimuovi" });
+
+        let shownIds = "";
+        this.#bind(() => {
+            // Le righe si riscrivono solo quando l'insieme cambia: l'elenco
+            // conserva la posizione di scorrimento.
+            const ids = control.entries.map(({ id }) => id).join();
+            if (ids !== shownIds) {
+                shownIds = ids;
+                list.replaceChildren(...control.entries.map(({ id, name }) =>
+                    element("option", { value: String(id), textContent: name })));
+            }
+            // Scorre fino all'elemento selezionato.
+            list.value = String(control.selectedId);
+            add.disabled = !control.canAdd;
+            remove.disabled = !control.canRemove;
+        });
+        parent.append(list, element("div", { className: "sim-buttons" }, [add, remove]));
+    }
+
     // --- Sezioni ---------------------------------------------------------
 
     // Pulsanti avvia/pausa e stop, con il riquadro degli errori.
@@ -313,12 +347,18 @@ export class PanelView {
         setIcon(stop, ICON_STOP, "Stop (reset)");
         this.#bind(() => {
             setIcon(play, vm.running ? ICON_PAUSE : ICON_PLAY, vm.running ? "Pausa" : "Avvia");
+            play.disabled = !vm.canTogglePlay;
             stop.disabled = !vm.editable;
         });
 
         // Messaggio di errore (non bloccante, scompare dopo alcuni secondi).
         this.#errorBox = element("div", { className: "sim-error" });
         section.append(element("div", { className: "sim-buttons" }, [play, stop]), this.#errorBox);
+    }
+
+    // Elenco delle particelle.
+    #buildParticlesSection() {
+        this.#listFields(this.#section("Particelle"), this.#vm.particlesControl, "Particelle");
     }
 
     // Selezione del punto sul globo e controllo della posizione
@@ -331,7 +371,7 @@ export class PanelView {
         this.#bind(() => {
             pick.textContent = vm.pickMode ? "Annulla" : "Posizione iniziale";
             pick.title = vm.pickMode ? "Clicca un punto sul globo, oppure premi qui per annullare" : "";
-            pick.disabled = !vm.editable;
+            pick.disabled = !vm.canTogglePickMode;
         });
         section.append(element("div", { className: "sim-buttons" }, [pick]));
 
@@ -412,7 +452,8 @@ export class PanelView {
         });
     }
 
-    // Caselle attive anche durante la simulazione.
+    // Caselle della particella selezionata, attive anche durante la
+    // simulazione, e scelta della telecamera.
     #buildVisibilitySection() {
         const vm = this.#vm;
         const section = this.#section("Visualizzazione");
@@ -432,7 +473,8 @@ export class PanelView {
                 });
                 checkbox.addEventListener("change", () => vm.setVisibility(item, frame, checkbox.checked));
                 this.#bind(() => {
-                    checkbox.checked = vm.visibility[item][frame];
+                    checkbox.disabled = !vm.visibility;
+                    checkbox.checked = vm.visibility?.[item][frame] ?? false;
                 });
                 grid.append(checkbox);
             });
@@ -481,18 +523,19 @@ export class PanelView {
         }
     }
 
-    // Righe "etichetta: valore" in colonna (testo monospaziato).
+    // Righe "etichetta: valore" in colonna (testo monospaziato). Senza
+    // particelle è definito solo il tempo.
     #showStatus(status) {
         const position = status.latitudeDeg === undefined
             ? "-"
-            : `${status.latitudeDeg.toFixed(2)}°, ${status.longitudeDeg.toFixed(2)}°`;
+            : `${formatStatus(status.latitudeDeg, 2, "°")}, ${formatStatus(status.longitudeDeg, 2, "°")}`;
         this.#status.textContent = [
             ["Posizione", position],
-            ["Tempo", status.timeSeconds.toFixed(1) + " s"],
-            ["Quota", status.altitudeKm.toFixed(1) + " km"],
-            ["Velocità ECEF", status.speedEcefKmh.toFixed(0) + " km/h"],
-            ["Velocità ECI", status.speedEciKmh.toFixed(0) + " km/h"],
-            ["Coriolis ECEF", status.coriolisMs2.toFixed(4) + " m/s²"]
+            ["Tempo", formatStatus(status.timeSeconds, 1, " s")],
+            ["Quota", formatStatus(status.altitudeKm, 1, " km")],
+            ["Velocità ECEF", formatStatus(status.speedEcefKmh, 0, " km/h")],
+            ["Velocità ECI", formatStatus(status.speedEciKmh, 0, " km/h")],
+            ["Coriolis ECEF", formatStatus(status.coriolisMs2, 4, " m/s²")]
         ].map(([label, value]) => (label + ":").padEnd(STATUS_LABEL_WIDTH) + value).join("\n");
     }
 }
