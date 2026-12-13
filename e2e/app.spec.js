@@ -109,14 +109,17 @@ function cameraPose(page) {
 }
 
 // Trascina il mouse da "from" a "to" (posizioni nella pagina) con il tasto
-// "button", tenendo premuto l'eventuale tasto "modifier".
-async function drag(page, from, to, { button = "left", modifier } = {}) {
+// "button", tenendo premuto l'eventuale tasto "modifier". Prima del
+// rilascio il mouse si ferma per "pause" ms: senza pausa una rotazione
+// della scena prosegue per inerzia.
+async function drag(page, from, to, { button = "left", modifier, pause = 150 } = {}) {
     if (modifier) {
         await page.keyboard.down(modifier);
     }
     await page.mouse.move(from.x, from.y);
     await page.mouse.down({ button });
     await page.mouse.move(to.x, to.y, { steps: 10 });
+    await page.waitForTimeout(pause);
     await page.mouse.up({ button });
     if (modifier) {
         await page.keyboard.up(modifier);
@@ -198,10 +201,10 @@ async function expectEarthExtentFraction(page, side, fraction) {
     }
 }
 
-// Verifica l'inquadratura iniziale: la telecamera guarda la particella da
-// azimuth 150° (sud-sud-est) ed elevazione 45° nella terna locale della posizione
-// iniziale, con Up complanare a normale e direzione di vista (e
-// rivolto verso l'alto), alla distanza in cui la Terra occupa il 95% della larghezza.
+// Verifica l'inquadratura iniziale: la telecamera guarda da azimuth 150°
+// (sud-sud-est) ed elevazione 45° nella terna locale della posizione
+// iniziale, con il Nord in alto, la Terra centrata in orizzontale e larga
+// il 95% della vista, la particella a metà altezza.
 async function expectEarthFramedOnStartPosition(page) {
     const framing = await page.evaluate(() => {
         const { viewer, particle } = window.__coriolis;
@@ -214,28 +217,26 @@ async function expectEarthFramedOnStartPosition(page) {
         const east = C3.normalize(C3.cross(C3.UNIT_Z, normal, new C3()), new C3());
         const north = C3.cross(normal, east, new C3());
 
-        // Direzione centro della sfera -> telecamera, nella terna Est-Nord-Su.
-        const offset = C3.subtract(camera.positionWC, particle.state.sphereCenter, new C3());
-        const local = new C3(C3.dot(offset, east), C3.dot(offset, north), C3.dot(offset, normal));
-        C3.normalize(local, local);
-
-        const toParticle = C3.normalize(C3.negate(offset, new C3()), new C3());
+        // Verso da cui guarda la telecamera, nella terna Est-Nord-Su.
+        const from = C3.negate(camera.directionWC, new C3());
+        const toCanvas = (point) => viewer.scene.cartesianToCanvasCoordinates(point);
+        const { clientWidth, clientHeight } = viewer.scene.canvas;
         return {
-            azimuth: Cesium.Math.toDegrees(Math.atan2(local.x, local.y)),
-            elevation: Cesium.Math.toDegrees(Math.asin(local.z)),
-            lookAtParticle: C3.dot(toParticle, camera.directionWC),
-            // Prodotto misto: 0 se Up, normale e direzione sono complanari.
-            coplanarity: C3.dot(camera.upWC, C3.cross(normal, camera.directionWC, new C3())),
-            upAlongNormal: C3.dot(camera.upWC, normal)
+            azimuth: Cesium.Math.toDegrees(Math.atan2(C3.dot(from, east), C3.dot(from, north))),
+            elevation: Cesium.Math.toDegrees(Math.asin(C3.dot(from, normal))),
+            horizontalAxisZ: camera.rightWC.z,
+            upZ: camera.upWC.z,
+            earthOffsetX: toCanvas(C3.ZERO).x - clientWidth / 2,
+            particleOffsetY: toCanvas(particle.state.sphereCenter).y - clientHeight / 2
         };
     });
     expect(framing.azimuth).toBeCloseTo(150, 3);
     expect(framing.elevation).toBeCloseTo(45, 3);
-    expect(framing.lookAtParticle).toBeCloseTo(1, 6);
-    expect(Math.abs(framing.coplanarity)).toBeLessThan(1e-6);
-    expect(framing.upAlongNormal).toBeGreaterThan(0);
+    expect(framing.horizontalAxisZ).toBeCloseTo(0, 9);
+    expect(framing.upZ).toBeGreaterThan(0);
+    expect(Math.abs(framing.earthOffsetX)).toBeLessThan(1);
+    expect(Math.abs(framing.particleOffsetY)).toBeLessThan(1);
     await expectEarthExtentFraction(page, "width", 0.95);
-    return framing;
 }
 
 test("la prima particella è a quota 0 e la Terra occupa il 95% della larghezza", async ({ page }) => {
@@ -457,48 +458,219 @@ test("la rotella fa zoom verso il punto sotto il mouse", async ({ page }) => {
     await expectNoErrors(page, errors);
 });
 
-// Difetto di Cesium: lo zoom con il mouse esattamente al centro della
-// vista può chiedere una rotazione attorno a un asse nullo, che lancia
-// un'eccezione e ferma il rendering. La telecamera deve ignorarla.
-test("una rotazione della telecamera attorno a un asse nullo non ferma il rendering", async ({ page }) => {
+// Angolo [°] tra la direzione di vista e il piano equatoriale e
+// longitudine [°] verso cui guarda la telecamera.
+function viewAngles({ direction }) {
+    const degrees = 180 / Math.PI;
+    return {
+        elevation: Math.asin(direction.z) * degrees,
+        longitude: Math.atan2(direction.y, direction.x) * degrees
+    };
+}
+
+// Componente Z dell'asse orizzontale dello schermo: 0 se è perpendicolare
+// all'asse polare.
+function horizontalAxisZ({ direction, up }) {
+    return direction.x * up.y - direction.y * up.x;
+}
+
+// Distanza dal centro della Terra.
+function earthDistance({ position }) {
+    return Math.hypot(position.x, position.y, position.z);
+}
+
+test("trascinamento orizzontale: la scena ruota attorno all'asse polare e segue il mouse", async ({ page }) => {
     const errors = await openApp(page);
-    const frameNumber = () => page.evaluate(() => window.__coriolis.viewer.scene.frameState.frameNumber);
-    await page.evaluate(() => window.__coriolis.viewer.camera.rotate(new Cesium.Cartesian3(0, 0, 0), 0.1));
-    const before = await frameNumber();
-    await expect.poll(frameNumber).toBeGreaterThan(before + 5);
-    expect(await page.evaluate(() => window.__coriolis.viewer.useDefaultRenderLoop)).toBe(true);
+    const center = await viewCenter(page);
+    for (const mode of ["Telecamera ECI", "Telecamera ECEF"]) {
+        await page.getByLabel(mode).check();
+        const before = await cameraPose(page);
+        await drag(page, center, { x: center.x + 150, y: center.y });
+        const after = await cameraPose(page);
+
+        // La scena gira verso Est, la telecamera verso Ovest.
+        const turn = viewAngles(after).longitude - viewAngles(before).longitude;
+        expect(turn).toBeLessThan(-5);
+        expect(viewAngles(after).elevation).toBeCloseTo(viewAngles(before).elevation, 6);
+        expect(after.position.z).toBeCloseTo(before.position.z, 1);
+        expect(earthDistance(after)).toBeCloseTo(earthDistance(before), 1);
+        expect(horizontalAxisZ(after)).toBeCloseTo(0, 9);
+
+        // Mouse fermo prima del rilascio: nessuna inerzia.
+        await page.waitForTimeout(300);
+        expectSamePose(await cameraPose(page), after);
+    }
     await expectNoErrors(page, errors);
 });
 
-test("i comandi della telecamera corrispondono al pannello di aiuto", async ({ page }) => {
+test("trascinamento verticale: la scena ruota attorno all'asse orizzontale e si ferma sull'asse polare", async ({ page }) => {
     const errors = await openApp(page);
     const center = await viewCenter(page);
+    const before = await cameraPose(page);
+    await drag(page, center, { x: center.x, y: center.y + 100 });
+    const after = await cameraPose(page);
 
-    const pose = () => page.evaluate(() => {
-        const camera = window.__coriolis.viewer.camera;
-        return {
-            distance: Cesium.Cartesian3.magnitude(camera.positionWC),
-            pitch: camera.pitch
-        };
-    });
+    // La scena scende: la telecamera sale verso Nord e guarda più in basso.
+    expect(viewAngles(after).elevation).toBeLessThan(viewAngles(before).elevation - 5);
+    expect(viewAngles(after).longitude).toBeCloseTo(viewAngles(before).longitude, 6);
+    expect(earthDistance(after)).toBeCloseTo(earthDistance(before), 1);
 
-    // Trascinamento verso il basso dal centro della vista.
-    async function dragDown(options) {
-        await drag(page, center, { x: center.x, y: center.y + 120 }, options);
-        await page.waitForTimeout(500); // inerzia
+    // Oltre il limite, nei due versi: la scena non si capovolge.
+    for (const [dy, limit] of [[300, -90], [-300, 90]]) {
+        for (let i = 0; i < 10; i++) {
+            await drag(page, center, { x: center.x, y: center.y + dy });
+        }
+        const pose = await cameraPose(page);
+        expect(viewAngles(pose).elevation).toBeCloseTo(limit, 3);
+        expect(horizontalAxisZ(pose)).toBeCloseTo(0, 9);
+        expect(earthDistance(pose)).toBeCloseTo(earthDistance(before), 1);
     }
 
-    // Trascinamento con il tasto destro: zoom (cambia la distanza).
-    const before = await pose();
-    await dragDown({ button: "right" });
-    const afterZoom = await pose();
-    expect(Math.abs(afterZoom.distance - before.distance)).toBeGreaterThan(1000);
+    // Dal limite si torna indietro, ancora con il Nord in alto.
+    await drag(page, center, { x: center.x + 80, y: center.y + 100 });
+    const back = await cameraPose(page);
+    expect(viewAngles(back).elevation).toBeLessThan(85);
+    expect(back.up.z).toBeGreaterThan(0);
+    await expectNoErrors(page, errors);
+});
 
-    // Ctrl + trascinamento con il tasto sinistro: tilt (cambia il pitch).
-    await dragDown({ modifier: "Control" });
-    const afterTilt = await pose();
-    expect(Math.abs(afterTilt.pitch - afterZoom.pitch)).toBeGreaterThan(0.01);
+test("inerzia: la rotazione prosegue su entrambi gli assi, rallenta e si ferma", async ({ page }) => {
+    const errors = await openApp(page);
+    const center = await viewCenter(page);
+    const start = viewAngles(await cameraPose(page));
+    await drag(page, center, { x: center.x + 60, y: center.y + 30 }, { pause: 0 });
+    const released = viewAngles(await cameraPose(page));
+    await page.waitForTimeout(500);
+    const later = viewAngles(await cameraPose(page));
+    await page.waitForTimeout(4000);
+    const stopped = await cameraPose(page);
+    const end = viewAngles(stopped);
 
+    // Stesso verso del trascinamento, sempre più piano.
+    for (const angle of ["longitude", "elevation"]) {
+        expect(released[angle]).toBeLessThan(start[angle]);
+        expect(later[angle]).toBeLessThan(released[angle] - 0.5);
+        expect(end[angle]).toBeLessThan(later[angle]);
+        expect(later[angle] - end[angle]).toBeLessThan(released[angle] - later[angle]);
+    }
+    expect(horizontalAxisZ(stopped)).toBeCloseTo(0, 9);
+    await page.waitForTimeout(300);
+    expectSamePose(await cameraPose(page), stopped);
+    await expectNoErrors(page, errors);
+});
+
+test("inerzia: si interrompe con un clic, con lo zoom e cambiando telecamera; il pan non ne ha", async ({ page }) => {
+    const errors = await openApp(page);
+    const center = await viewCenter(page);
+    const to = { x: center.x + 100, y: center.y };
+    const expectStill = async () => {
+        const pose = await cameraPose(page);
+        await page.waitForTimeout(300);
+        expectSamePose(await cameraPose(page), pose);
+    };
+    const interruptions = [
+        () => page.mouse.click(center.x, center.y),
+        async () => {
+            await page.mouse.wheel(0, 100);
+            await page.waitForTimeout(100);
+        },
+        () => page.getByLabel("Telecamera ECEF").check()
+    ];
+    for (const interrupt of interruptions) {
+        await drag(page, center, to, { pause: 0 });
+        await interrupt();
+        await expectStill();
+    }
+    await drag(page, center, to, { modifier: "Control", pause: 0 });
+    await expectStill();
+    await expectNoErrors(page, errors);
+});
+
+test("da vicino la rotazione è più lenta", async ({ page }) => {
+    await openApp(page);
+    const center = await viewCenter(page);
+    const turn = async () => {
+        const before = viewAngles(await cameraPose(page)).longitude;
+        await drag(page, center, { x: center.x + 50, y: center.y });
+        return Math.abs(viewAngles(await cameraPose(page)).longitude - before);
+    };
+    const far = await turn();
+    await page.mouse.wheel(0, -1000);
+    await page.waitForTimeout(100);
+    expect(await turn()).toBeLessThan(far / 3);
+});
+
+test("il comando è scelto alla pressione e non cambia se si rilascia Ctrl", async ({ page }) => {
+    await openApp(page);
+    const center = await viewCenter(page);
+    const before = await cameraPose(page);
+    await page.mouse.move(center.x, center.y);
+    await page.keyboard.down("Control");
+    await page.mouse.down();
+    await page.keyboard.up("Control");
+    await page.mouse.move(center.x + 100, center.y + 50, { steps: 5 });
+    await page.mouse.up();
+    const after = await cameraPose(page);
+    expect(distance(after.position, before.position)).toBeGreaterThan(1000);
+    expect(distance(after.direction, before.direction)).toBeLessThan(1e-9);
+});
+
+test("i comandi predefiniti di Cesium e il loro aiuto non ci sono", async ({ page }) => {
+    const errors = await openApp(page);
+    const center = await viewCenter(page);
+    const to = { x: center.x + 60, y: center.y + 120 };
+    const before = await cameraPose(page);
+    const unchanged = async () => {
+        await page.waitForTimeout(200);
+        expectSamePose(await cameraPose(page), before);
+    };
+    await expect(page.locator(".cesium-navigation-help-button")).toHaveCount(0);
+    for (const button of ["right", "middle"]) {
+        for (const modifier of [undefined, "Shift", "Control"]) {
+            await drag(page, center, to, { button, modifier });
+            await unchanged();
+        }
+    }
+
+    // Anche dopo il volo del pulsante della vista iniziale, al termine del
+    // quale Cesium riattiva i propri comandi.
+    await page.locator(".cesium-home-button").click();
+    await page.waitForTimeout(4500);
+    const home = await cameraPose(page);
+    expect(distance(home.position, before.position)).toBeGreaterThan(1000);
+    await drag(page, center, to, { button: "right" });
+    await page.waitForTimeout(200);
+    expectSamePose(await cameraPose(page), home);
+    await expectNoErrors(page, errors);
+});
+
+test("touch: un dito ruota la scena, il pizzico avvicina senza ruotare", async ({ page }) => {
+    const errors = await openApp(page);
+    const center = await viewCenter(page);
+    const touch = await page.context().newCDPSession(page);
+    // Evento touch con le dita nelle posizioni date (nella pagina).
+    const send = (type, ...points) => touch.send("Input.dispatchTouchEvent", {
+        type, touchPoints: points.map(([dx, dy], id) => ({ x: center.x + dx, y: center.y + dy, id }))
+    });
+
+    const start = await cameraPose(page);
+    await send("touchStart", [0, 0]);
+    await send("touchMove", [40, 0]);
+    await send("touchMove", [80, 0]);
+    await page.waitForTimeout(200); // Nessuna inerzia
+    await send("touchEnd");
+    const rotated = await cameraPose(page);
+    expect(viewAngles(rotated).longitude).toBeLessThan(viewAngles(start).longitude - 2);
+
+    await send("touchStart", [-50, 0]);
+    await send("touchStart", [-50, 0], [50, 0]);
+    await send("touchMove", [-75, 0], [75, 0]);
+    await send("touchMove", [-100, 0], [100, 0]);
+    await send("touchEnd");
+    await page.waitForTimeout(200);
+    const zoomed = await cameraPose(page);
+    expect(earthDistance(zoomed)).toBeLessThan(earthDistance(rotated) - 1e6);
+    expect(distance(zoomed.direction, rotated.direction)).toBeLessThan(1e-9);
     await expectNoErrors(page, errors);
 });
 
@@ -520,11 +692,10 @@ function expectSamePose(a, b) {
     expect(distance(a.up, b.up)).toBeLessThan(1e-9);
 }
 
-// Pan con Shift + trascinamento destro da "from" a "to" (coordinate
-// nella pagina), poi attesa della fine dell'inerzia.
-async function shiftRightDrag(page, from, to) {
-    await drag(page, from, to, { button: "right", modifier: "Shift" });
-    await page.waitForTimeout(300);
+// Pan con Ctrl + trascinamento sinistro da "from" a "to" (coordinate
+// nella pagina).
+async function panDrag(page, from, to) {
+    await drag(page, from, to, { modifier: "Control" });
 }
 
 test("telecamere ECI ed ECEF indipendenti", async ({ page }) => {
@@ -557,7 +728,7 @@ test("telecamere ECI ed ECEF indipendenti", async ({ page }) => {
 
     // Spostare la telecamera ECEF non cambia quella ECI.
     const center = await viewCenter(page);
-    await shiftRightDrag(page, center, { x: center.x + 150, y: center.y });
+    await panDrag(page, center, { x: center.x + 150, y: center.y });
     const ecefMoved = await cameraPose(page);
     expect(distance(ecefMoved.position, start.position)).toBeGreaterThan(1000);
 
@@ -573,7 +744,7 @@ test("telecamere ECI ed ECEF indipendenti", async ({ page }) => {
     await expectNoErrors(page, errors);
 });
 
-test("pan con Shift + trascinamento destro: trasla senza ruotare", async ({ page }) => {
+test("pan con Ctrl + trascinamento sinistro: trasla senza ruotare", async ({ page }) => {
     const errors = await openApp(page);
     const box = await viewBox(page);
     // Punto da scegliere sul globo, un po' sotto il centro della vista.
@@ -599,7 +770,7 @@ test("pan con Shift + trascinamento destro: trasla senza ruotare", async ({ page
         }, start);
         expect(before.grabbed).toBeDefined();
 
-        await shiftRightDrag(
+        await panDrag(
             page,
             { x: box.x + start.x, y: box.y + start.y },
             { x: box.x + start.x + delta.x, y: box.y + start.y + delta.y }
@@ -647,7 +818,7 @@ test("pan verticale in ECI: la Terra supera il centro della vista", async ({ pag
     const initial = await state();
     let previousY = initial.centerY;
     for (let i = 0; i < 4; i++) {
-        await shiftRightDrag(page, center, { x: center.x, y: center.y - 200 });
+        await panDrag(page, center, { x: center.x, y: center.y - 200 });
 
         const current = await state();
         expect(current.centerY).toBeLessThan(previousY - 50);

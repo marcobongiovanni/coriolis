@@ -490,8 +490,8 @@ export class PanelView {
         });
         section.append(element("div", {
             className: "sim-note",
-            textContent: "Rotella: zoom verso il puntatore del mouse. " +
-                "Spostamento laterale: Shift + trascinamento con tasto destro"
+            textContent: "Trascinamento: rotazione. Ctrl + trascinamento: spostamento. " +
+                "Rotella: zoom verso il puntatore del mouse"
         }));
     }
 

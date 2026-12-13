@@ -10,17 +10,26 @@ All'avvio non ci sono particelle: si aggiungono e si tolgono dalla sezione
 loro sfera. Posizione, velocità, visualizzazione e stato si riferiscono
 alla particella selezionata. La prima particella è a quota 0 nel punto in
 cui si trova il PC (il browser chiede il permesso di usare la posizione),
-ogni altra a est di quella selezionata. La telecamera guarda il punto della
-prima particella da sud-sud-est (azimuth 150°) con un'elevazione di 45° sopra
-l'orizzonte locale, senza rollio (la verticale del punto appare
-verticale), da una distanza a cui la Terra occupa il 95% della larghezza
-della vista.
+ogni altra a est di quella selezionata. La telecamera guarda da sud-sud-est
+della prima particella (azimuth 150°) con un'elevazione di 45° sopra
+l'orizzonte locale, con il Nord verso l'alto. La Terra è centrata in
+orizzontale e occupa il 95% della larghezza della vista.
 
 Le telecamere sono due, indipendenti: una ferma nello spazio inerziale
 (*Telecamera ECI*: la Terra ruota sullo schermo) e una solidale con la
 Terra (*Telecamera ECEF*). Entrambe partono dall'inquadratura iniziale;
 ognuna conserva la posa in cui l'utente l'ha lasciata, e il pannello
 sceglie quale mostrare.
+
+Comandi del mouse (vedi [CAMERA.md](CAMERA.md)):
+
+| Comando | Effetto |
+|---|---|
+| Trascinamento a destra o a sinistra | Ruota la scena attorno all'asse polare. |
+| Trascinamento in alto o in basso | Ruota la scena attorno all'asse orizzontale dello schermo. |
+| Ctrl + trascinamento | Sposta la scena parallelamente allo schermo. |
+| Rotella | Zoom verso il puntatore del mouse. |
+
 Se la posizione non è disponibile (permesso negato, pagina non in https,
 oppure un iframe che non la concede, come può succedere in Sandcastle)
 si parte da 45° N, 7.1° E.
@@ -72,7 +81,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/cartesianControl.js` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
 | `src/viewmodel/sphericalControl.js` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `SPHERICAL_CONTROL.md`). |
 | `src/view/panel/` | View | Pannello dei controlli (DOM) e suo stile. |
-| `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse e pan, maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
+| `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
 | `src/view/palette.js` | View | Colori comuni a scena e legenda. |
 | `src/main.js` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
 | `test/` | | Test unitari di modello e ViewModel (Vitest, in Node). |
@@ -293,7 +302,8 @@ controlli disattivati, stop dopo una simulazione (regressione del bug
 ciclica, latitudine limitata, coerenza delle velocità nei campi,
 particelle (pannello senza particelle, aggiunta, rimozione, selezione
 dall'elenco e con il clic nella scena, anche durante la simulazione),
-caselle di *Visualizzazione*, telecamere ECI ed ECEF indipendenti, pan,
+caselle di *Visualizzazione*, telecamere ECI ed ECEF indipendenti, comandi
+del mouse e del touch (rotazioni con inerzia, pan, zoom),
 maniglia della posizione (focus, trascinamento in latitudine e quota, anche
 lontano dalla Terra senza attenuazione, cambio
 di modalità con il clic), maniglie della velocità (una sola visibile,

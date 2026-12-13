@@ -28,6 +28,9 @@ const viewer = new Cesium.Viewer("cesiumContainer", {
     // La particella selezionata è indicata dalla sfera e dal pannello.
     infoBox: false,
     selectionIndicator: false,
+    // Descriverebbe i comandi del mouse di Cesium, sostituiti da quelli di
+    // CameraRig.
+    navigationHelpButton: false,
     // Oggetti semitrasparenti (sfera, frecce, figure inattive delle
     // maniglie) disegnati dal più lontano al più vicino. Il metodo
     // predefinito di Cesium, indipendente dall'ordine, non li mostra su

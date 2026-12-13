@@ -1,21 +1,22 @@
 // ============================================================
-// cameraFraming.js — Inquadratura iniziale: particella vista da
-// sud-sud-est con la Terra intera nella vista.
+// cameraFraming.js — Inquadratura iniziale: Terra intera in larghezza,
+// vista da sud-sud-est della particella, con il Nord verso l'alto.
 //
-// Funzioni pure, usate da Camera: della vista serve solo la tangente
+// Funzione pura, usata da Camera: della vista serve solo la tangente
 // del semiangolo del campo visivo lungo la larghezza.
 //
-// La telecamera guarda il centro della sfera della particella da una
-// direzione fissa nella terna locale Est-Nord-Su della posizione
-// predefinita (vedi Simulation.defaultStartFrame):
+// La direzione di vista è fissa nella terna locale Est-Nord-Su della
+// posizione predefinita (vedi Simulation.defaultStartFrame):
 //   - azimuth CAMERA_AZIMUTH_DEG, in senso orario dal Nord;
 //   - elevazione CAMERA_ELEVATION_DEG sopra l'orizzonte locale.
-// Il vettore Up sta nel piano formato dalla direzione di vista e dalla
-// normale alla superficie (nessun rollio): la verticale locale appare
-// verticale sullo schermo.
+// Il vettore Up sta nel piano formato dalla direzione di vista e
+// dall'asse polare: l'asse orizzontale dello schermo è perpendicolare
+// all'asse polare, condizione che i comandi del mouse conservano (vedi
+// cameraRig.js).
 //
-// La distanza è quella per cui il disco terrestre occupa la frazione
-// EARTH_WIDTH_FRACTION della larghezza della vista.
+// La Terra è centrata in orizzontale e il suo disco occupa la frazione
+// EARTH_WIDTH_FRACTION della larghezza della vista; il centro della
+// sfera della particella è a metà altezza.
 // ============================================================
 
 import * as Cesium from "cesium";
@@ -26,82 +27,39 @@ const CAMERA_AZIMUTH_DEG = 150;    // Dal Nord, in senso orario [°]
 const CAMERA_ELEVATION_DEG = 45;   // Sopra l'orizzonte locale [°]
 const EARTH_WIDTH_FRACTION = 0.95; // Larghezza della Terra / larghezza della vista
 
-// Frazione della larghezza della vista occupata dal diametro del disco
-// terrestre, visto da "position" lungo "direction" con il vettore "up"
-// (Infinity se la telecamera è troppo vicina).
+// Distanza [m] dal centro della Terra, lungo la direzione di vista, a cui
+// il disco terrestre occupa EARTH_WIDTH_FRACTION della larghezza.
 //
-// I bordi del disco sono dati dai due piani tangenti alla Terra che
-// contengono la retta per la telecamera parallela a Up: nel piano
-// (Destra, direzione) il centro della Terra sta all'angolo
-// a = atan2(x, z) e i piani tangenti a a ± asin(R / distanza).
-function earthWidthFraction(position, direction, up, tanHalfFovWidth) {
-    const C3 = Cesium.Cartesian3;
-    const right = C3.cross(direction, up, new C3());
-    const toCenter = C3.negate(position, new C3());
-    const x = C3.dot(toCenter, right);
-    const z = C3.dot(toCenter, direction);
-    const distance = Math.hypot(x, z);
-    const radius = Cesium.Ellipsoid.WGS84.maximumRadius;
-    if (distance <= radius) {
-        return Infinity;
-    }
-    const a = Math.atan2(x, z);
-    const b = Math.asin(radius / distance);
-    if (a + b >= Math.PI / 2 || a - b <= -Math.PI / 2) {
-        return Infinity;
-    }
-    return (Math.tan(a + b) - Math.tan(a - b)) / (2 * tanHalfFovWidth);
+// Con la Terra centrata in orizzontale i bordi del disco sono visti
+// all'angolo b dal centro, con sin(b) = R / distanza, e distano dal
+// centro tan(b) / tanHalfFovWidth semilarghezze della vista.
+function distanceForEarthWidth(tanHalfFovWidth) {
+    const b = Math.atan(EARTH_WIDTH_FRACTION * tanHalfFovWidth);
+    return Cesium.Ellipsoid.WGS84.maximumRadius / Math.sin(b);
 }
 
-// Punto della semiretta target + d·offset (offset versore) alla distanza
-// d a cui la Terra occupa EARTH_WIDTH_FRACTION della larghezza
-// (bisezione: allontanandosi la Terra rimpicciolisce).
-function positionForEarthWidth(target, offset, direction, up, tanHalfFovWidth) {
-    const candidate = new Cesium.Cartesian3();
-    // Vero se a "distance" la Terra occupa più della frazione voluta.
-    function tooLarge(distance) {
-        const fraction = earthWidthFraction(
-            pointAlong(target, offset, distance, candidate), direction, up, tanHalfFovWidth
-        );
-        return fraction > EARTH_WIDTH_FRACTION;
-    }
-
-    let near = 0;
-    let far = 1.0e7;
-    while (tooLarge(far)) {
-        far *= 2;
-    }
-    for (let i = 0; i < 50; i++) {
-        const mid = 0.5 * (near + far);
-        if (tooLarge(mid)) {
-            near = mid;
-        } else {
-            far = mid;
-        }
-    }
-    return pointAlong(target, offset, far);
-}
-
-// Posa { position, direction, up } che inquadra l'origine della terna
-// locale "frame" (EnuFrame con origine nel centro della sfera della
+// Posa { position, direction, up } dell'inquadratura iniziale per la
+// terna locale "frame" (EnuFrame con origine nel centro della sfera della
 // particella e asse Su lungo la normale locale), nel sistema del padre
-// della terna (World o Terra, con origine nel centro della Terra).
+// della terna (World o Terra: origine nel centro della Terra e asse Z
+// lungo l'asse polare).
 export function startPositionFraming(frame, tanHalfFovWidth) {
     const C3 = Cesium.Cartesian3;
-    const target = frame.position;
-    const normal = frame.axes[2];
 
-    // Versore dalla particella verso la telecamera.
-    const offset = frame.toCartesian(directionEnu(CAMERA_AZIMUTH_DEG, CAMERA_ELEVATION_DEG));
-    C3.normalize(offset, offset);
-    const direction = C3.negate(offset, new C3());
+    // Direzione di vista: opposta al versore dalla particella verso la
+    // telecamera.
+    const direction = frame.toCartesian(directionEnu(CAMERA_AZIMUTH_DEG, CAMERA_ELEVATION_DEG));
+    C3.normalize(C3.negate(direction, direction), direction);
 
-    // Up: componente della normale ortogonale alla direzione di vista.
-    const up = tangentialComponent(normal, direction);
+    // Up: componente dell'asse polare ortogonale alla direzione di vista.
+    const up = tangentialComponent(C3.UNIT_Z, direction);
     C3.normalize(up, up);
 
+    // Dal centro della Terra: indietro lungo la direzione di vista e, lungo
+    // Up, fino all'altezza della particella.
+    const behindEarth = C3.multiplyByScalar(direction, -distanceForEarthWidth(tanHalfFovWidth), new C3());
     return {
-        position: positionForEarthWidth(target, offset, direction, up, tanHalfFovWidth),
+        position: pointAlong(behindEarth, up, C3.dot(frame.position, up)),
         direction: direction,
         up: up
     };

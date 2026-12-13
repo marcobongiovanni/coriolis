@@ -27,20 +27,65 @@ codice.
 - **Posa**: posizione, direzione di vista e vettore Up di una
   telecamera.
 
-- **Inquadratura iniziale**: **Posa** che guarda il
+- **Asse orizzontale**: retta passante per il **Centro della Terra** e
+  parallela al lato orizzontale dello schermo. E' sempre perpendicolare
+  all'**Asse polare**: i comandi del mouse non inclinano mai la scena di
+  lato.
+
+- **Inquadratura iniziale**: **Posa** che dipende dal
   **Centro della sfera** di una **Particella** posta nella
-  **Posizione predefinita** a t = 0, da **Azimuth** = 150° ed
-  **Elevazione** = 45° nella sua **Terna locale relativa**, senza rollio.
-  Non dipende dalle particelle presenti nella scena. La distanza è quella
-  per cui il globo occupa il 95% della larghezza della vista.
+  **Posizione predefinita** a t = 0. La telecamera guarda da
+  **Azimuth** = 150° ed **Elevazione** = 45° nella
+  **Terna locale relativa** della **Particella**. Il vettore Up è rivolto
+  verso Nord, nel piano formato dalla direzione di vista e dalla direzione
+  dell'**Asse polare**. Il globo è centrato in orizzontale e occupa il 95%
+  della larghezza della vista. Il **Centro della sfera** è a metà altezza.
+  Non dipende dalle particelle presenti nella scena.
   Si applica solo alle telecamere non ancora spostate dall'utente, anche
   quando arriva la posizione geografica del PC.
   Nel codice: `startPositionFraming`, `Camera.frameStartPosition`.
 
 ## Comandi
 
-- **Pan**: spostamento laterale della **Telecamera attiva**, con Shift e
-  trascinamento con il tasto destro del mouse.
+Tutti i comandi agiscono sulla **Telecamera attiva**. Il comando di un
+trascinamento è scelto quando si preme il tasto del mouse e non cambia
+fino al rilascio.
+
+Le rotazioni della scena sono apparenti: è la telecamera che gira attorno
+alla **Terra**, nel verso opposto. La simulazione non cambia.
+
+- **Rotazione orizzontale**: rotazione della scena attorno
+  all'**Asse polare**. Si ottiene trascinando a destra o a sinistra con il
+  tasto sinistro del mouse. La scena segue il mouse.
+  Nel codice: `CameraRig`.
+
+- **Rotazione verticale**: rotazione della scena attorno
+  all'**Asse orizzontale**. Si ottiene trascinando in alto o in basso con
+  il tasto sinistro del mouse. La scena segue il mouse. Si ferma quando la
+  direzione di vista diventa parallela all'**Asse polare**: oltre, la scena
+  apparirebbe capovolta.
+  Nel codice: `CameraRig`.
+
+- **Velocità di rotazione**: angolo di cui ruota la scena per ogni pixel
+  percorso dal mouse, uguale per la **Rotazione orizzontale** e la
+  **Rotazione verticale**. E' la lunghezza che corrisponde a un pixel alla
+  distanza del punto della **Terra** su cui si è premuto, divisa per il
+  raggio della **Terra**. Da vicino la rotazione è quindi più lenta. Se si è
+  premuto nello spazio vale la distanza del **Centro della Terra**.
+
+- **Inerzia**: proseguimento della **Rotazione orizzontale** e della
+  **Rotazione verticale** dopo il rilascio del tasto del mouse. La scena
+  continua a ruotare con la velocità che aveva il mouse al rilascio, che
+  poi si dimezza ogni 0.3 s. Se il mouse era fermo prima del rilascio non
+  c'è inerzia. Si interrompe premendo nella scena, con lo zoom o cambiando
+  la **Telecamera attiva**. Il **Pan** e lo zoom non hanno inerzia.
+  Nel codice: `CameraRig` (`#coast`).
+
+- **Pan**: spostamento della **Telecamera attiva** parallelo allo schermo,
+  che si ottiene trascinando con il tasto sinistro e Ctrl. Non cambia
+  l'orientamento della telecamera: il punto su cui si è premuto segue il
+  mouse. Dopo un pan le rotazioni avvengono ancora attorno a rette
+  passanti per il **Centro della Terra**.
   Nel codice: `CameraRig`.
 
 - **Zoom con la rotella**: avvicinamento (rotella in avanti) o
@@ -50,3 +95,10 @@ codice.
   punto diventa 0.8 volte quella di prima (in avanti) o 1/0.8 volte
   (indietro).
   Nel codice: `CameraRig` (`#zoomTowards`).
+
+- **Comandi touch**: su uno schermo touch il trascinamento con un dito
+  equivale a quello con il tasto sinistro del mouse. Il pizzico equivale
+  allo **Zoom con la rotella**, rispetto al punto a metà tra le due dita.
+
+Non ci sono altri comandi: quelli predefiniti di Cesium sono disattivati e
+il suo pannello di aiuto "?", che li descrive, non è mostrato.

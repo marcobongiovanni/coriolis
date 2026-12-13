@@ -87,64 +87,23 @@ const CAMERA_AZIMUTH_DEG = 150;
 const CAMERA_ELEVATION_DEG = 45;
 const EARTH_WIDTH_FRACTION = 0.95;
 
-function earthWidthFraction(position, direction, up, tanHalfFovWidth) {
-    const C3 = Cesium.Cartesian3;
-    const right = C3.cross(direction, up, new C3());
-    const toCenter = C3.negate(position, new C3());
-    const x = C3.dot(toCenter, right);
-    const z = C3.dot(toCenter, direction);
-    const distance = Math.hypot(x, z);
-    const radius = Cesium.Ellipsoid.WGS84.maximumRadius;
-    if (distance <= radius) {
-        return Infinity;
-    }
-    const a = Math.atan2(x, z);
-    const b = Math.asin(radius / distance);
-    if (a + b >= Math.PI / 2 || a - b <= -Math.PI / 2) {
-        return Infinity;
-    }
-    return (Math.tan(a + b) - Math.tan(a - b)) / (2 * tanHalfFovWidth);
-}
-
-function positionForEarthWidth(target, offset, direction, up, tanHalfFovWidth) {
-    const candidate = new Cesium.Cartesian3();
-    function tooLarge(distance) {
-        const fraction = earthWidthFraction(
-            pointAlong(target, offset, distance, candidate), direction, up, tanHalfFovWidth
-        );
-        return fraction > EARTH_WIDTH_FRACTION;
-    }
-
-    let near = 0;
-    let far = 1.0e7;
-    while (tooLarge(far)) {
-        far *= 2;
-    }
-    for (let i = 0; i < 50; i++) {
-        const mid = 0.5 * (near + far);
-        if (tooLarge(mid)) {
-            near = mid;
-        } else {
-            far = mid;
-        }
-    }
-    return pointAlong(target, offset, far);
+function distanceForEarthWidth(tanHalfFovWidth) {
+    const b = Math.atan(EARTH_WIDTH_FRACTION * tanHalfFovWidth);
+    return Cesium.Ellipsoid.WGS84.maximumRadius / Math.sin(b);
 }
 
 function startPositionFraming(frame, tanHalfFovWidth) {
     const C3 = Cesium.Cartesian3;
-    const target = frame.position;
-    const normal = frame.axes[2];
 
-    const offset = frame.toCartesian(directionEnu(CAMERA_AZIMUTH_DEG, CAMERA_ELEVATION_DEG));
-    C3.normalize(offset, offset);
-    const direction = C3.negate(offset, new C3());
+    const direction = frame.toCartesian(directionEnu(CAMERA_AZIMUTH_DEG, CAMERA_ELEVATION_DEG));
+    C3.normalize(C3.negate(direction, direction), direction);
 
-    const up = tangentialComponent(normal, direction);
+    const up = tangentialComponent(C3.UNIT_Z, direction);
     C3.normalize(up, up);
 
+    const behindEarth = C3.multiplyByScalar(direction, -distanceForEarthWidth(tanHalfFovWidth), new C3());
     return {
-        position: positionForEarthWidth(target, offset, direction, up, tanHalfFovWidth),
+        position: pointAlong(behindEarth, up, C3.dot(frame.position, up)),
         direction: direction,
         up: up
     };
@@ -1798,8 +1757,8 @@ class PanelView {
         });
         section.append(element("div", {
             className: "sim-note",
-            textContent: "Rotella: zoom verso il puntatore del mouse. " +
-                "Spostamento laterale: Shift + trascinamento con tasto destro"
+            textContent: "Trascinamento: rotazione. Ctrl + trascinamento: spostamento. " +
+                "Rotella: zoom verso il puntatore del mouse"
         }));
     }
 
@@ -1850,38 +1809,27 @@ const MOVED_POSITION_TOLERANCE = 0.01;
 const MOVED_AXIS_TOLERANCE = 1e-8;
 
 const WHEEL_ZOOM_RATIO = 0.8;
-const WHEEL_STEP_DELTA = 100;
+const WHEEL_STEP_PIXELS = 100;
 
-function configureMouseControls(controller) {
-    const E = Cesium.CameraEventType;
-    const CTRL = Cesium.KeyboardEventModifier.CTRL;
-    const SHIFT = Cesium.KeyboardEventModifier.SHIFT;
+const WHEEL_PIXELS_PER_UNIT = [1, 40, 120];
 
-    controller.enableZoom = true;
-    controller.enableRotate = true;
-    controller.enableTranslate = true;
-    controller.enableTilt = true;
-    controller.enableLook = true;
+const ROTATION_RADIUS = Cesium.Ellipsoid.WGS84.maximumRadius;
 
-    controller.rotateEventTypes = E.LEFT_DRAG;
-    controller.zoomEventTypes = [E.RIGHT_DRAG, E.PINCH];
-    controller.tiltEventTypes = [
-        E.MIDDLE_DRAG,
-        E.PINCH,
-        { eventType: E.LEFT_DRAG, modifier: CTRL },
-        { eventType: E.RIGHT_DRAG, modifier: CTRL }
-    ];
-    controller.lookEventTypes = { eventType: E.LEFT_DRAG, modifier: SHIFT };
-    controller.translateEventTypes = E.LEFT_DRAG;
+const VELOCITY_WINDOW = 0.1;
+const INERTIA_HALF_LIFE = 0.3;
+const INERTIA_START_SPEED = 50;
+const INERTIA_STOP_SPEED = 1;
+
+function realSeconds() {
+    return performance.now() / 1000;
 }
 
-function ignoreZeroAxisRotations(camera) {
-    const rotate = camera.rotate.bind(camera);
-    camera.rotate = (axis, angle) => {
-        if (Cesium.Cartesian3.magnitudeSquared(axis) > 0) {
-            rotate(axis, angle);
-        }
-    };
+function disableCesiumControls(controller) {
+    controller.enableRotate = false;
+    controller.enableTranslate = false;
+    controller.enableZoom = false;
+    controller.enableTilt = false;
+    controller.enableLook = false;
 }
 
 function setCameraPose(camera, position, direction, up) {
@@ -1896,21 +1844,19 @@ function setCameraPose(camera, position, direction, up) {
 }
 
 class CameraRig {
-
     #viewer;
     #camera;
-    #handler;
     #applied;
-    #panDepth;
+    #pointers = new Map();
+    #drag;
+    #inertia;
 
     constructor(viewer) {
         this.#viewer = viewer;
         this.#camera = viewer.camera;
-        this.#handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
-        ignoreZeroAxisRotations(viewer.camera);
-        configureMouseControls(viewer.scene.screenSpaceCameraController);
-        this.#installPan();
-        this.#installWheelZoom();
+        disableCesiumControls(viewer.scene.screenSpaceCameraController);
+        this.#installMouse();
+        viewer.scene.preUpdate.addEventListener(() => this.#coast());
     }
 
     get tanHalfFovWidth() {
@@ -1921,6 +1867,9 @@ class CameraRig {
     }
 
     apply(system, seconds, pose) {
+        if (system !== this.#applied?.system) {
+            this.#inertia = undefined;
+        }
         setCameraPose(this.#camera, pose.position, pose.direction, pose.up);
         this.#applied = { system: system, seconds: seconds, pose: this.#currentPose() };
     }
@@ -1952,69 +1901,156 @@ class CameraRig {
             distance(camera.upWC, pose.up) > MOVED_AXIS_TOLERANCE;
     }
 
-    #installPan() {
-        const scene = this.#viewer.scene;
-        const handler = this.#handler;
-        const SHIFT = Cesium.KeyboardEventModifier.SHIFT;
-        const T = Cesium.ScreenSpaceEventType;
-        const endPan = () => {
-            this.#panDepth = undefined;
-        };
-
-        handler.setInputAction((click) => {
-            this.#panDepth = this.#depthAt(click.position);
-        }, T.RIGHT_DOWN, SHIFT);
-
-        handler.setInputAction((movement) => {
-            if (this.#panDepth === undefined) {
-                return;
-            }
-            const camera = this.#camera;
-            const height = scene.canvas.clientHeight || 1;
-            const metersPerPixel = 2 * this.#panDepth * Math.tan(camera.frustum.fovy / 2) / height;
-            camera.moveLeft((movement.endPosition.x - movement.startPosition.x) * metersPerPixel);
-            camera.moveUp((movement.endPosition.y - movement.startPosition.y) * metersPerPixel);
-        }, T.MOUSE_MOVE, SHIFT);
-
-        handler.setInputAction(endPan, T.RIGHT_UP);
-        handler.setInputAction(endPan, T.RIGHT_UP, SHIFT);
-    }
-
-    #depthAt(windowPosition) {
-        return this.#distanceAlong(this.#camera.directionWC, this.#targetAt(windowPosition));
-    }
-
-    #targetAt(windowPosition) {
-        const picked = this.#camera.pickEllipsoid(windowPosition, Cesium.Ellipsoid.WGS84);
-        return Cesium.defined(picked) ? picked : Cesium.Cartesian3.ZERO;
-    }
-
-    #distanceAlong(direction, target) {
-        const offset = Cesium.Cartesian3.subtract(target, this.#camera.positionWC, new Cesium.Cartesian3());
-        return Math.max(Cesium.Cartesian3.dot(offset, direction), 1);
-    }
-
-    #installWheelZoom() {
+    #installMouse() {
         const canvas = this.#viewer.scene.canvas;
-        let cursor;
-        canvas.addEventListener("pointermove", (event) => {
-            cursor = canvasPosition(canvas, event);
+        const release = (event) => this.#release(event.pointerId);
+
+        canvas.parentElement.addEventListener("pointerdown", () => {
+            this.#inertia = undefined;
+        }, true);
+        canvas.addEventListener("pointerdown", (event) => {
+            if (event.button === 0) {
+                canvas.setPointerCapture(event.pointerId);
+                this.#press(event.pointerId, canvasPosition(canvas, event), event.ctrlKey);
+            }
         });
-        this.#handler.setInputAction((delta) => {
-            const center = new Cesium.Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2);
-            this.#zoomTowards(cursor ?? center, delta);
-        }, Cesium.ScreenSpaceEventType.WHEEL);
+        canvas.addEventListener("pointermove", (event) => {
+            if (this.#pointers.has(event.pointerId)) {
+                this.#move(event.pointerId, canvasPosition(canvas, event));
+            }
+        });
+        canvas.addEventListener("pointerup", release);
+        canvas.addEventListener("pointercancel", release);
+        canvas.addEventListener("wheel", (event) => {
+            this.#inertia = undefined;
+            event.preventDefault();
+            const steps = event.deltaY * WHEEL_PIXELS_PER_UNIT[event.deltaMode] / WHEEL_STEP_PIXELS;
+            this.#zoomTowards(canvasPosition(canvas, event), Math.pow(WHEEL_ZOOM_RATIO, -steps));
+        });
     }
 
-    #zoomTowards(windowPosition, delta) {
+    #press(id, position, ctrlKey) {
+        this.#pointers.set(id, position);
+        if (this.#pointers.size > 1) {
+            this.#drag = undefined;
+            return;
+        }
+        const metersPerPixel = this.#metersPerPixelAt(position);
+        const radiansPerPixel = metersPerPixel / ROTATION_RADIUS;
+        const command = ctrlKey ?
+            (dx, dy) => this.#pan(dx * metersPerPixel, dy * metersPerPixel) :
+            (dx, dy) => this.#rotateScene(dx * radiansPerPixel, dy * radiansPerPixel);
+        this.#drag = { command: command, hasInertia: !ctrlKey, moves: [] };
+    }
+
+    #move(id, position) {
+        const previous = this.#pointers.get(id);
+        this.#pointers.set(id, position);
+        if (this.#drag) {
+            this.#dragBy(position.x - previous.x, position.y - previous.y);
+        }
+        if (this.#pointers.size === 2) {
+            const [other] = [...this.#pointers.keys()].filter((key) => key !== id);
+            this.#pinch(this.#pointers.get(other), previous, position);
+        }
+    }
+
+    #dragBy(dx, dy) {
+        const drag = this.#drag;
+        drag.command(dx, dy);
+        drag.moves = [...this.#recentMoves(), { time: realSeconds(), dx, dy }];
+    }
+
+    #recentMoves() {
+        const oldest = realSeconds() - VELOCITY_WINDOW;
+        return this.#drag.moves.filter(({ time }) => time >= oldest);
+    }
+
+    #release(id) {
+        this.#pointers.delete(id);
+        if (this.#drag?.hasInertia) {
+            this.#startInertia();
+        }
+        this.#drag = undefined;
+    }
+
+    #pinch(fixed, from, to) {
+        const C2 = Cesium.Cartesian2;
+        const before = Math.max(C2.distance(fixed, from), 1);
+        const after = Math.max(C2.distance(fixed, to), 1);
+        this.#zoomTowards(C2.lerp(fixed, to, 0.5, new C2()), before / after);
+    }
+
+    #startInertia() {
+        const moves = this.#recentMoves();
+        const speedAlong = (axis) => moves.reduce((sum, move) => sum + move[axis], 0) / VELOCITY_WINDOW;
+        const vx = speedAlong("dx");
+        const vy = speedAlong("dy");
+        if (Math.hypot(vx, vy) > INERTIA_START_SPEED) {
+            this.#inertia = { command: this.#drag.command, vx, vy, time: realSeconds() };
+        }
+    }
+
+    #coast() {
+        const inertia = this.#inertia;
+        if (!inertia) {
+            return;
+        }
+        const now = realSeconds();
+        const decay = Math.pow(0.5, (now - inertia.time) / INERTIA_HALF_LIFE);
+        const seconds = INERTIA_HALF_LIFE / Math.LN2 * (1 - decay);
+        inertia.command(inertia.vx * seconds, inertia.vy * seconds);
+
+        const vx = inertia.vx * decay;
+        const vy = inertia.vy * decay;
+        this.#inertia = Math.hypot(vx, vy) > INERTIA_STOP_SPEED ?
+            { ...inertia, vx, vy, time: now } :
+            undefined;
+    }
+
+    #rotateScene(yaw, pitch) {
+        const camera = this.#camera;
+        camera.rotate(Cesium.Cartesian3.UNIT_Z, yaw);
+
+        const limit = Cesium.Math.PI_OVER_TWO;
+        const elevation = Math.atan2(camera.direction.z, camera.up.z);
+        const newElevation = Cesium.Math.clamp(elevation - pitch, -limit, limit);
+        camera.rotate(camera.right, elevation - newElevation);
+    }
+
+    #pan(right, down) {
+        this.#camera.moveLeft(right);
+        this.#camera.moveUp(down);
+    }
+
+    #zoomTowards(windowPosition, ratio) {
         const camera = this.#camera;
         const ray = camera.getPickRay(windowPosition);
         if (!Cesium.defined(ray)) {
             return;
         }
-        const distance = this.#distanceAlong(ray.direction, this.#targetAt(windowPosition));
-        const newDistance = distance * Math.pow(WHEEL_ZOOM_RATIO, delta / WHEEL_STEP_DELTA);
-        camera.move(ray.direction, distance - newDistance);
+        const target = this.#pickEarth(windowPosition) ?? Cesium.Cartesian3.ZERO;
+        const distance = Math.max(this.#distanceAlong(ray.direction, target), 1);
+        camera.move(ray.direction, distance * (1 - ratio));
+    }
+
+    #metersPerPixelAt(windowPosition) {
+        const camera = this.#camera;
+        const picked = this.#pickEarth(windowPosition);
+        const depth = picked ?
+            this.#distanceAlong(camera.directionWC, picked) :
+            Cesium.Cartesian3.magnitude(camera.positionWC);
+        const height = this.#viewer.scene.canvas.clientHeight || 1;
+        return 2 * depth * Math.tan(camera.frustum.fovy / 2) / height;
+    }
+
+    #pickEarth(windowPosition) {
+        return this.#camera.pickEllipsoid(windowPosition, Cesium.Ellipsoid.WGS84);
+    }
+
+    #distanceAlong(direction, target) {
+        const offset = Cesium.Cartesian3.subtract(target, this.#camera.positionWC, new Cesium.Cartesian3());
+        return Cesium.Cartesian3.dot(offset, direction);
     }
 }
 
@@ -3524,6 +3560,7 @@ const viewer = new Cesium.Viewer("cesiumContainer", {
     timeline: false,
     infoBox: false,
     selectionIndicator: false,
+    navigationHelpButton: false,
     orderIndependentTranslucency: false
 });
 

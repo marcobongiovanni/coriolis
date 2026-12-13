@@ -56,18 +56,38 @@ describe("posa", function () {
 });
 
 describe("inquadratura iniziale", function () {
-    it("guarda il bersaglio con Up verso l'alto e la Terra intera nella vista", function () {
+    // Inquadratura iniziale, in ECEF, per un punto a quota 125 km.
+    function framingAt(longitudeDeg, latitudeDeg, tanHalfFovWidth) {
         const { eci: world, ecef: earth } = createSystemNodes();
         const camera = world.addChild(new Camera());
-        const surface = C3.fromDegrees(7.1, 45, 0);
-        const target = C3.fromDegrees(7.1, 45, 125000);
         const frame = earth.addChild(new EnuFrame());
+        const surface = C3.fromDegrees(longitudeDeg, latitudeDeg, 0);
+        const target = C3.fromDegrees(longitudeDeg, latitudeDeg, 125000);
         frame.placeAt(target, Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(surface));
-        camera.frameStartPosition(earth, frame, Math.tan(Cesium.Math.toRadians(30)));
+        camera.frameStartPosition(earth, frame, tanHalfFovWidth);
         const pose = camera.expressedIn(earth, 0);
-        const toTarget = C3.normalize(C3.subtract(target, pose.position, new C3()), new C3());
-        expect(C3.dot(toTarget, pose.direction)).toBeCloseTo(1, 12);
-        expect(C3.dot(pose.up, C3.normalize(surface, new C3()))).toBeGreaterThan(0);
-        expect(C3.magnitude(pose.position)).toBeGreaterThan(2 * Cesium.Ellipsoid.WGS84.maximumRadius);
+        return { ...pose, right: C3.cross(pose.direction, pose.up, new C3()), target, frame };
+    }
+
+    it.each([
+        [7.1, 45], [7.1, -45], [120, 0], [-70, 89], [0, 90], [0, -90]
+    ])("longitudine %d°, latitudine %d°: Nord in alto e globo al centro in orizzontale", function (longitude, latitude) {
+        const tanHalfFovWidth = Math.tan(Cesium.Math.toRadians(30));
+        const { position, direction, up, right, target, frame } = framingAt(longitude, latitude, tanHalfFovWidth);
+
+        // Elevazione di 45° sull'orizzonte locale.
+        expect(C3.dot(direction, frame.axes[2])).toBeCloseTo(-Math.SQRT1_2, 12);
+        // Asse orizzontale dello schermo perpendicolare all'asse polare.
+        expect(right.z).toBeCloseTo(0, 12);
+        expect(up.z).toBeGreaterThan(0);
+        // Globo centrato in orizzontale, particella a metà altezza.
+        expect(C3.dot(position, right)).toBeCloseTo(0, 5);
+        expect(C3.dot(C3.subtract(target, position, new C3()), up)).toBeCloseTo(0, 5);
+
+        // Il piano per la telecamera, parallelo a Up, che passa per il 95%
+        // della semilarghezza è tangente alla Terra.
+        const edge = Math.atan(0.95 * tanHalfFovWidth);
+        const distanceFromCenter = -C3.dot(position, direction) * Math.sin(edge);
+        expect(distanceFromCenter).toBeCloseTo(Cesium.Ellipsoid.WGS84.maximumRadius, 4);
     });
 });

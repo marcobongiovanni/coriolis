@@ -52,10 +52,10 @@ export class Camera extends SceneNode {
         this.setPoseFrom(node, pose.position, [direction, up, right], seconds);
     }
 
-    // Inquadratura iniziale (vedi cameraFraming.js): l'origine della
-    // terna locale "frame" (centro della sfera di una particella nella
-    // posizione predefinita), espressa nelle coordinate del nodo "node",
-    // vista da una direzione fissa nella terna, a t = 0.
+    // Inquadratura iniziale (vedi cameraFraming.js): la Terra vista da una
+    // direzione fissa nella terna locale "frame" (origine nel centro della
+    // sfera di una particella nella posizione predefinita), espressa nelle
+    // coordinate del nodo "node", a t = 0.
     frameStartPosition(node, frame, tanHalfFovWidth) {
         this.setFrom(node, startPositionFraming(frame, tanHalfFovWidth), 0);
     }
