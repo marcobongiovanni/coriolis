@@ -8,7 +8,9 @@ sistema inerziale **ECI** e visualizzata anche nel sistema terrestre
 All'avvio non ci sono particelle: si aggiungono e si tolgono dalla sezione
 *Particelle* del pannello e si selezionano dall'elenco o con un clic sulla
 loro sfera. Posizione, velocità, visualizzazione e stato si riferiscono
-alla particella selezionata. La prima particella è a quota 0 nel punto in
+alla particella selezionata. Con *Salva...* e *Apri...* le particelle si
+salvano in un file JSON e si riaprono (il formato è in
+[USER_PANEL.md](USER_PANEL.md)). La prima particella è a quota 0 nel punto in
 cui si trova il PC (il browser chiede il permesso di usare la posizione),
 ogni altra a est di quella selezionata. La telecamera guarda da sud-sud-est
 della prima particella (azimuth 150°) con un'elevazione di 45° sopra
@@ -46,7 +48,8 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
             ▲                               │                Particle)
             └──────── eventi "change", ─────┘──▶ interfacce dei servizi
                       "frame", ...                (SimulationClock,
-                                                   GeolocationService)
+                                                   GeolocationService,
+                                                   FileService)
 ```
 
 | Percorso | Livello | Contenuto |
@@ -71,16 +74,17 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/selectableList.js` | Model | `SelectableList`: insieme ordinato di elementi con nome progressivo, di cui uno selezionato. |
 | `src/model/particlePlacement.js` | Model | Posizione iniziale di una nuova particella accanto a quella selezionata, nel primo posto libero. |
 | `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione e urti. |
-| `src/services/interfaces.js` | servizi | Interfacce `SimulationClock` e `GeolocationService`. |
-| `src/services/cesiumClock.js`, `browserGeolocation.js` | servizi | Implementazioni con l'orologio di Cesium e la Geolocation API. |
+| `src/services/interfaces.js` | servizi | Interfacce `SimulationClock`, `GeolocationService` e `FileService`. |
+| `src/services/cesiumClock.js`, `browserGeolocation.js`, `browserFiles.js` | servizi | Implementazioni con l'orologio di Cesium, la Geolocation API e le finestre di apertura e salvataggio del browser. |
 | `src/viewmodel/simulationViewModel.js` | ViewModel | Stato mostrato, comandi, regole dell'interfaccia (es. controlli bloccati durante la simulazione), collegamento dei controlli alla particella selezionata. |
 | `src/viewmodel/particleViewModel.js` | ViewModel | `ParticleViewModel`: visibilità degli elementi di una particella e suo stato a ogni istante in coordinate ECEF. |
 | `src/viewmodel/observable.js` | ViewModel | `Observable`: notifica di eventi con nome, base di `SimulationViewModel`. |
-| `src/viewmodel/listControl.js` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (vedi `LIST_CONTROL.md`). |
+| `src/viewmodel/listControl.js` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme, li salva in un file e li riapre (vedi `LIST_CONTROL.md`). |
+| `src/viewmodel/listFile.js`, `fileData.js`, `particleData.js` | ViewModel | File JSON di un controllo a elenco: formato comune, lettura controllata dei dati (`FileData`, `InvalidFileError`) e dati di una particella. |
 | `src/viewmodel/handleControl.js` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `HANDLE_CONTROL.md`). |
 | `src/viewmodel/cartesianControl.js` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
 | `src/viewmodel/sphericalControl.js` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `SPHERICAL_CONTROL.md`). |
-| `src/view/panel/` | View | Pannello dei controlli (DOM) e suo stile. |
+| `src/view/panel/` | View | Pannello dei controlli (DOM), suo stile e finestra che chiede il nome del file. |
 | `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
 | `src/view/palette.js` | View | Colori comuni a scena e legenda. |
 | `src/main.js` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
@@ -281,11 +285,11 @@ il resto del codice.
 minima della scena e configurare particelle e simulazioni.
 
 **Unitari del ViewModel** (`test/viewModel.test.js`, senza browser, con
-orologio e geolocalizzazione finti): play/pausa e blocco dei controlli,
+orologio, geolocalizzazione e file finti): play/pausa e blocco dei controlli,
 Reset, posizione iniziale e velocità iniziale bloccate in pausa,
 longitudine ai poli, maniglie della posizione e della velocità (modalità e
 trascinamento),
-particelle (aggiunta, rimozione, selezione),
+particelle (aggiunta, rimozione, selezione, salvataggio e apertura),
 selezione del punto,
 posizione del PC, stato di ogni istante, traiettorie, telecamere
 indipendenti.
@@ -301,7 +305,8 @@ controlli disattivati, stop dopo una simulazione (regressione del bug
 "This object was destroyed"), pulsante *Posizione iniziale*, longitudine
 ciclica, latitudine limitata, coerenza delle velocità nei campi,
 particelle (pannello senza particelle, aggiunta, rimozione, selezione
-dall'elenco e con il clic nella scena, anche durante la simulazione),
+dall'elenco e con il clic nella scena, anche durante la simulazione,
+salvataggio e apertura di un file),
 caselle di *Visualizzazione*, telecamere ECI ed ECEF indipendenti, comandi
 del mouse e del touch (rotazioni con inerzia, pan, zoom),
 maniglia della posizione (focus, trascinamento in latitudine e quota, anche

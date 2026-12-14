@@ -12,6 +12,7 @@
 
 import { REFERENCE_SYSTEMS } from "../../geometry/referenceFrames.js";
 import { PALETTE } from "../palette.js";
+import { element } from "./dom.js";
 import { PANEL_CSS, PANEL_WIDTH } from "./panelStyle.js";
 
 // Icone SVG (stessa resa su tutti i sistemi, a differenza dei
@@ -52,13 +53,6 @@ const LEGEND = [
 // --------------------------------------------------
 // STRUMENTI DOM
 // --------------------------------------------------
-
-// Crea un elemento DOM con le proprietà e i figli indicati.
-function element(tag, properties, children) {
-    const node = Object.assign(document.createElement(tag), properties);
-    node.append(...(children || []));
-    return node;
-}
 
 // Icona SVG del pulsante, con descrizione per tooltip e lettori di
 // schermo. Un'icona già mostrata non viene riscritta: sostituire l'SVG
@@ -306,9 +300,8 @@ export class PanelView {
         parent.append(row);
     }
 
-    // Casella di elenco e pulsanti "Aggiungi" e "Rimuovi" del controllo a
-    // elenco "control" (ListControl). "ariaLabel" descrive l'elenco ai
-    // lettori di schermo.
+    // Casella di elenco e pulsanti del controllo a elenco "control"
+    // (ListControl). "ariaLabel" descrive l'elenco ai lettori di schermo.
     #listFields(parent, control, ariaLabel) {
         const list = element("select", { className: "sim-list", size: LIST_ROWS });
         list.setAttribute("aria-label", ariaLabel);
@@ -316,6 +309,8 @@ export class PanelView {
 
         const add = this.#button(() => control.add(), { textContent: "Aggiungi" });
         const remove = this.#button(() => control.remove(), { textContent: "Rimuovi" });
+        const open = this.#button(() => control.open(), { textContent: "Apri..." });
+        const save = this.#button(() => control.save(), { textContent: "Salva..." });
 
         let shownIds = "";
         this.#bind(() => {
@@ -329,10 +324,13 @@ export class PanelView {
             }
             // Scorre fino all'elemento selezionato.
             list.value = String(control.selectedId);
-            add.disabled = !control.canAdd;
+            add.disabled = !control.canEdit;
             remove.disabled = !control.canRemove;
+            open.disabled = !control.canEdit;
+            save.disabled = !control.canSave;
         });
-        parent.append(list, element("div", { className: "sim-buttons" }, [add, remove]));
+        parent.append(list, ...[[add, remove], [open, save]].map((buttons) =>
+            element("div", { className: "sim-buttons sim-list-buttons" }, buttons)));
     }
 
     // --- Sezioni ---------------------------------------------------------

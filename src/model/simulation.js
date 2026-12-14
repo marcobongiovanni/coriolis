@@ -116,14 +116,19 @@ export class Simulation {
     // --------------------------------------------------
 
     // Nuova particella, ferma rispetto alla Terra, da aggiungere a
-    // "particles": accanto a quella selezionata o, se non ce ne sono,
-    // nella posizione predefinita.
-    createParticle() {
+    // "particles". "position": posizione iniziale (coordinate di
+    // ControlledPoint).
+    createParticle(position = this.#nextPosition()) {
+        return new Particle(this.rotationAxis, position);
+    }
+
+    // Posizione iniziale della prossima particella: accanto a quella
+    // selezionata o, se non ce ne sono, la posizione predefinita.
+    #nextPosition() {
         const { selected, items } = this.particles;
-        const position = selected
+        return selected
             ? freePositionNear(selected, items, this.earth.model)
             : this.defaultPosition.coordinates;
-        return new Particle(this.rotationAxis, position);
     }
 
     // Terna locale, con origine nel centro della sfera, di una particella

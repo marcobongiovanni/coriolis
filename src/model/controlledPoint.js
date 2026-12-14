@@ -16,9 +16,11 @@ function isPoleLatitude(latitudeDeg) {
 }
 
 export class ControlledPoint extends ControlledQuantity {
-    // "coordinates" e "onChange": vedi ControlledQuantity.
+    // "coordinates" e "onChange": vedi ControlledQuantity. La longitudine
+    // iniziale vale anche ai poli, dove poi non cambia.
     constructor(coordinates = {}, onChange) {
-        super({ latitudeDeg: 0, longitudeDeg: 0, altitude: 0 }, coordinates, onChange);
+        const longitudeDeg = normalizeDegrees(coordinates.longitudeDeg ?? 0);
+        super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
     }
 
     // Latitudine limitata a [-90°, +90°], longitudine ricondotta a

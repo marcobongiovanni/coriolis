@@ -2,18 +2,19 @@
 // Test unitari del ViewModel (Vitest, in Node).
 //
 // Il ViewModel non dipende dall'interfaccia: si prova senza browser,
-// con implementazioni finte di SimulationClock e GeolocationService.
+// con implementazioni finte di SimulationClock, GeolocationService e
+// FileService.
 // ============================================================
 
 import { describe, it, expect, beforeEach } from "vitest";
 import * as Cesium from "cesium";
 import { Simulation } from "../src/model/simulation.js";
-import { GeolocationService, SimulationClock } from "../src/services/interfaces.js";
+import { FileService, GeolocationService, SimulationClock } from "../src/services/interfaces.js";
 import {
     PICK_REQUIRES_RESET_MESSAGE,
     SimulationViewModel
 } from "../src/viewmodel/simulationViewModel.js";
-import { eciToEcef } from "./helpers.js";
+import { FakeFiles, eciToEcef } from "./helpers.js";
 
 // --------------------------------------------------
 // Implementazioni finte delle interfacce
@@ -48,6 +49,7 @@ class FakeGeolocation extends GeolocationService {
 // --------------------------------------------------
 
 let clock;
+let files;
 let simulation;
 let vm;
 let events;
@@ -55,8 +57,9 @@ let events;
 // ViewModel con "particles" particelle; "position" è la posizione del PC.
 function createViewModel(position, particles = 1) {
     clock = new FakeClock();
+    files = new FakeFiles();
     simulation = new Simulation();
-    vm = new SimulationViewModel(simulation, clock, new FakeGeolocation(position));
+    vm = new SimulationViewModel(simulation, clock, new FakeGeolocation(position), files);
     for (let i = 0; i < particles; i++) {
         vm.particlesControl.add();
     }
@@ -85,13 +88,17 @@ beforeEach(function () {
 describe("dipendenze", function () {
     it("accetta solo implementazioni delle interfacce", function () {
         const geolocation = new FakeGeolocation();
-        expect(() => new SimulationViewModel(new Simulation(), {}, geolocation)).toThrow(TypeError);
-        expect(() => new SimulationViewModel(new Simulation(), new FakeClock(), {})).toThrow(TypeError);
+        const create = (...services) => () => new SimulationViewModel(new Simulation(), ...services);
+        expect(create({}, geolocation, files)).toThrow(TypeError);
+        expect(create(new FakeClock(), {}, files)).toThrow(TypeError);
+        expect(create(new FakeClock(), geolocation, {})).toThrow(TypeError);
     });
 
     it("le interfacce non implementate segnalano l'errore", function () {
         expect(() => new SimulationClock().reset()).toThrow(/non implementato/);
         expect(() => new GeolocationService().getCurrentPosition()).toThrow(/non implementato/);
+        expect(() => new FileService().open()).toThrow(/non implementato/);
+        expect(() => new FileService().save("a.json", "")).toThrow(/non implementato/);
     });
 });
 
@@ -396,7 +403,7 @@ describe("particelle", function () {
     it("in pausa non si aggiunge né si toglie; lo stop non toglie le particelle", function () {
         vm.particlesControl.add();
         runAndPause();
-        expect([vm.particlesControl.canAdd, vm.particlesControl.canRemove]).toEqual([false, false]);
+        expect([vm.particlesControl.canEdit, vm.particlesControl.canRemove]).toEqual([false, false]);
         vm.particlesControl.remove();
         vm.stop();
         expect(vm.particles.map(({ id }) => id)).toEqual([1, 2]);
@@ -574,5 +581,125 @@ describe("posizione geografica del PC", function () {
         await vm.locateStartPosition();
         expect(vm.startPositionControl.latitudeDeg).toBe(45);
         expect(events).not.toContain("startPositionLocated");
+    });
+});
+
+describe("file delle particelle", function () {
+    // Contenuto del file salvato.
+    const savedContent = () => JSON.parse(files.saved.text);
+
+    // Riapre il file salvato in una scena nuova, con una particella in più
+    // da sostituire.
+    async function reopenInNewScene(position) {
+        const content = files.saved.text;
+        createViewModel(position);
+        files.content = content;
+        await vm.particlesControl.open();
+    }
+
+    it("salva posizione, velocità relativa e visibilità nelle unità del pannello", async function () {
+        vm.startPositionControl.setAltitude(300);
+        vm.velocityControls.ecef.change({ magnitude: 500, azimuthDeg: 90, elevationDeg: 30 });
+        vm.setVisibility("velocity", "eci", false);
+        await vm.particlesControl.save();
+        expect(files.saved.name).toBe("particelle.json");
+        expect(savedContent()).toEqual({
+            version: 1,
+            selected: 1,
+            elements: [{
+                number: 1,
+                position: { latitude: 45, longitude: 7.1, altitude: 300 },
+                velocity: { magnitude: 500, azimuth: 90, elevation: 30 },
+                visibility: {
+                    frame: { eci: true, ecef: true },
+                    track: { eci: true, ecef: true },
+                    velocity: { eci: false, ecef: true },
+                    coriolis: { ecef: true }
+                }
+            }]
+        });
+    });
+
+    it("una velocità assegnata come assoluta è salvata come relativa", async function () {
+        vm.velocityControls.eci.change({ magnitude: 0 });
+        const { magnitude, azimuthDeg } = vm.velocityControls.ecef.coordinates;
+        await vm.particlesControl.save();
+        const { velocity } = savedContent().elements[0];
+        expect(velocity.magnitude).toBeCloseTo(magnitude, 6);
+        expect(velocity.azimuth).toBeCloseTo(azimuthDeg, 6);
+
+        await reopenInNewScene();
+        expect(vm.velocityControls.eci.coordinates.magnitude).toBeCloseTo(0, 3);
+    });
+
+    it("riaprendo il file si ritrovano le particelle, la selezione e la visibilità", async function () {
+        vm.particlesControl.add();
+        vm.startPositionControl.change({ latitudeDeg: -30, longitudeDeg: 200, altitude: 50000 });
+        vm.setVisibility("track", "ecef", false);
+        vm.particlesControl.add();
+        vm.particlesControl.select(1);
+        vm.particlesControl.remove();
+        await vm.particlesControl.save();
+        const content = savedContent();
+
+        await reopenInNewScene();
+        expect(vm.particlesControl.entries.map(({ name }) => name)).toEqual(["Particella 2", "Particella 3"]);
+        expect(vm.particlesControl.selectedId).toBe(2);
+        expect(vm.startPositionControl.coordinates).toEqual({ latitudeDeg: -30, longitudeDeg: 200, altitude: 50000 });
+        expect(vm.visibility.track).toEqual({ eci: true, ecef: false });
+        expect(vm.frame.particles.size).toBe(2);
+        await vm.particlesControl.save();
+        expect(savedContent()).toEqual(content);
+    });
+
+    it("al polo conserva la longitudine", async function () {
+        vm.startPositionControl.change({ longitudeDeg: 30 });
+        vm.startPositionControl.change({ latitudeDeg: 90 });
+        await vm.particlesControl.save();
+        await reopenInNewScene();
+        expect(vm.startPositionControl.coordinates).toEqual({ latitudeDeg: 90, longitudeDeg: 30, altitude: 0 });
+    });
+
+    it("in pausa si salva la situazione a t = 0 ma non si apre; durante la simulazione nessuno dei due", async function () {
+        await vm.particlesControl.save();
+        const atStart = files.saved.text;
+        runAndPause();
+        expect([vm.particlesControl.canEdit, vm.particlesControl.canSave]).toEqual([false, true]);
+        await vm.particlesControl.save();
+        expect(files.saved.text).toBe(atStart);
+        vm.togglePlay();
+        expect([vm.particlesControl.canEdit, vm.particlesControl.canSave]).toEqual([false, false]);
+    });
+
+    it("l'apertura non cambia il modello di Terra né la telecamera attiva", async function () {
+        await vm.particlesControl.save();
+        files.content = files.saved.text;
+        vm.setSphericalEarth(false);
+        vm.setCameraMode("ecef");
+        await vm.particlesControl.open();
+        expect([vm.sphericalEarth, vm.cameraMode]).toEqual([false, "ecef"]);
+    });
+
+    it("la posizione del PC non sposta una particella letta da un file", async function () {
+        await vm.particlesControl.save();
+        await reopenInNewScene({ latitudeDeg: 10, longitudeDeg: 20 });
+        await vm.locateStartPosition();
+        expect(vm.startPositionControl.latitudeDeg).toBe(45);
+        expect(simulation.defaultPosition.latitudeDeg).toBe(10);
+    });
+
+    it("un valore non ammesso è segnalato e la scena non cambia", async function () {
+        await vm.particlesControl.save();
+        const content = savedContent();
+        content.elements[0].position.latitude = 91;
+        files.content = JSON.stringify(content);
+        vm.startPositionControl.setLatitude(12);
+        events.length = 0;
+        await vm.particlesControl.open();
+        expect(events).toEqual([
+            "error",
+            ["error", 'File non valido: "elements[0].position.latitude" deve essere un numero tra -90 e 90.']
+        ]);
+        expect(vm.startPositionControl.latitudeDeg).toBe(12);
     });
 });

@@ -1,7 +1,8 @@
 // ============================================================
 // listControl.js — Controllo a elenco generico: stato e comandi
-// dell'elenco e dei pulsanti con cui si aggiungono, si tolgono e si
-// selezionano gli elementi di un insieme (vedi LIST_CONTROL.md).
+// dell'elenco e dei pulsanti con cui si aggiungono, si tolgono, si
+// selezionano, si salvano e si riaprono gli elementi di un insieme (vedi
+// LIST_CONTROL.md).
 //
 // Parametri di un'istanza:
 //   insieme controllato e nome base -> SelectableList (modello)
@@ -9,9 +10,15 @@
 //   condizione di modifica          -> isActive()
 //   effetto della modifica          -> edit(change)
 //   effetto della selezione         -> onSelect()
+//   nome del file                   -> fileName
+//   dati dell'elemento              -> writeItem(item), readItem(data)
+//   condizione di salvataggio       -> isSavable()
 // La sezione del pannello e la figura degli elementi sono scelte dalle
 // viste.
 // ============================================================
+
+import { InvalidFileError } from "./fileData.js";
+import { formatListFile, parseListFile } from "./listFile.js";
 
 export class ListControl {
     #list;
@@ -20,6 +27,7 @@ export class ListControl {
     #edit;
     #onSelect;
     #notify;
+    #file; // Parametri del file (vedi constructor)
 
     // "list": insieme controllato (SelectableList);
     // "create()": restituisce un nuovo elemento da aggiungere;
@@ -27,14 +35,23 @@ export class ListControl {
     // "edit(change)": esegue la modifica change() con i suoi effetti
     //   sull'applicazione, oppure la ignora se non è permessa;
     // "onSelect()": chiamata dopo ogni cambio dell'elemento selezionato;
-    // "notify()": avvisa le viste che la selezione è cambiata.
-    constructor(list, { create, isActive, edit, onSelect, notify }) {
+    // "notify()": avvisa le viste che la selezione è cambiata;
+    // "file": parametri del file dell'elenco:
+    //   "service": finestre di apertura e salvataggio (FileService);
+    //   "fileName": nome proposto;
+    //   "isSavable()": vero se si può salvare un insieme non vuoto;
+    //   "writeItem(item)": dati di un elemento da scrivere;
+    //   "readItem(data, id)": nuovo elemento, con numero "id", creato dai
+    //     suoi dati (FileData);
+    //   "showError(message)": mostra un errore (undefined = nascondi).
+    constructor(list, { create, isActive, edit, onSelect, notify, file }) {
         this.#list = list;
         this.#create = create;
         this.#isActive = isActive;
         this.#edit = edit;
         this.#onSelect = onSelect;
         this.#notify = notify;
+        this.#file = file;
     }
 
     // Elementi nell'ordine dell'elenco: [{ id, name }].
@@ -47,14 +64,19 @@ export class ListControl {
         return this.#list.selectedId;
     }
 
-    // Vero se si può aggiungere un elemento.
-    get canAdd() {
+    // Vero se si può aggiungere un elemento o aprire un file.
+    get canEdit() {
         return this.#isActive();
     }
 
     // Vero se si può togliere l'elemento selezionato.
     get canRemove() {
-        return this.#isActive() && !this.#list.isEmpty;
+        return this.canEdit && !this.#list.isEmpty;
+    }
+
+    // Vero se si può salvare il file.
+    get canSave() {
+        return this.#file.isSavable() && !this.#list.isEmpty;
     }
 
     // Aggiunge un nuovo elemento e lo seleziona.
@@ -73,6 +95,57 @@ export class ListControl {
         this.#list.select(id);
         this.#onSelect();
         this.#notify();
+    }
+
+    // Sostituisce gli elementi con quelli di un file scelto dall'utente. Se
+    // il file non si può leggere o non è valido l'insieme non cambia.
+    async open() {
+        if (!this.canEdit) {
+            return;
+        }
+        const { service, showError } = this.#file;
+        showError(undefined);
+        let text;
+        try {
+            text = await service.open();
+        } catch {
+            showError("Non è stato possibile aprire il file.");
+            return;
+        }
+        if (text !== undefined) {
+            this.#replaceWithFile(text);
+        }
+    }
+
+    // Salva gli elementi in un file scelto dall'utente.
+    async save() {
+        if (!this.canSave) {
+            return;
+        }
+        const { service, fileName, writeItem, showError } = this.#file;
+        const text = formatListFile(this.#list, writeItem);
+        showError(undefined);
+        try {
+            await service.save(fileName, text);
+        } catch {
+            showError("Non è stato possibile salvare il file.");
+        }
+    }
+
+    // Sostituisce gli elementi con quelli del file "text", se è valido.
+    #replaceWithFile(text) {
+        const { readItem, showError } = this.#file;
+        let content;
+        try {
+            content = parseListFile(text, readItem);
+        } catch (error) {
+            if (!(error instanceof InvalidFileError)) {
+                throw error;
+            }
+            showError(`File non valido: ${error.message}`);
+            return;
+        }
+        this.#changeList(() => this.#list.replaceAll(content.entries, content.selectedId));
     }
 
     // Modifica dell'insieme, che cambia anche l'elemento selezionato.

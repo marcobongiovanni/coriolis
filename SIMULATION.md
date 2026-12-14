@@ -66,7 +66,7 @@ corrispondente nel codice.
   **Quota** = 0 e **Latitudine** e **Longitudine** del PC, chieste al browser
   all'avvio; finché non sono disponibili valgono 45° e 7.1°. Se arrivano
   dopo l'aggiunta della prima **Particella**, anche questa viene spostata,
-  purché sia l'unica, l'utente non ne abbia cambiato la
-  **Posizione iniziale** e la simulazione sia ferma a t = 0.
+  purché sia l'unica, non provenga da un file, l'utente non ne abbia
+  cambiato la **Posizione iniziale** e la simulazione sia ferma a t = 0.
   Nel codice: `simulation.defaultPosition`,
   `viewModel.locateStartPosition`.

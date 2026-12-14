@@ -1,5 +1,5 @@
 // ============================================================
-// Strumenti comuni ai test unitari del modello.
+// Strumenti comuni ai test unitari.
 // ============================================================
 
 import * as Cesium from "cesium";
@@ -7,6 +7,7 @@ import { Earth } from "../src/model/earth.js";
 import { RotationAxis } from "../src/model/rotationAxis.js";
 import { SceneNode } from "../src/model/sceneNode.js";
 import { Simulation } from "../src/model/simulation.js";
+import { FileService } from "../src/services/interfaces.js";
 
 // Riferimento indipendente dal modello per le trasformazioni tra ECI ed
 // ECEF: rotazione attorno all'asse Z di -angle (ECI -> ECEF) o di
@@ -56,6 +57,31 @@ export function createSimulation(options = {}) {
     configureParticle(simulation.particles.selected, options);
     simulation.reset();
     return simulation;
+}
+
+// FileService finto: "open()" restituisce "content" ("undefined" =
+// annullato) e "save()" ricorda in "saved" il nome e il testo. Con "fails"
+// vero le due operazioni falliscono.
+export class FakeFiles extends FileService {
+    content = undefined;
+    saved = undefined;
+    fails = false;
+
+    async open() {
+        this.#check();
+        return this.content;
+    }
+
+    async save(name, text) {
+        this.#check();
+        this.saved = { name, text };
+    }
+
+    #check() {
+        if (this.fails) {
+            throw new Error("File non accessibile");
+        }
+    }
 }
 
 // Ambiente di prova per un controllo generico (CartesianControl,

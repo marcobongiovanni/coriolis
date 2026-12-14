@@ -24,7 +24,7 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   Nel codice: `viewModel.stop`, `PanelView.#buildSimulationSection`.
 
 - **Messaggio di errore**: avviso mostrato sotto i pulsanti quando un
-  comando non è permesso. Scompare dopo 4 s.
+  comando non è permesso o non riesce. Scompare dopo 4 s.
   Nel codice: evento `"error"`, `PanelView.#showError`.
 
 ## Particelle
@@ -46,7 +46,11 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
     posizione e della velocità, delle **Caselle di visibilità** e del
     **Riquadro di stato** con i valori della nuova
     **Particella selezionata**. La simulazione non si ferma e non torna a
-    t = 0.
+    t = 0;
+  - il **Nome del file** è "particelle.json";
+  - i **Dati dell'elemento** sono i **Dati della particella**;
+  - la **Condizione di salvataggio** è la simulazione non in corso: ferma a
+    t = 0 o in pausa.
 
   Nel codice: `viewModel.particlesControl` (`ListControl`),
   `simulation.particles` (`SelectableList`),
@@ -67,6 +71,48 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   (oltre circa 88°), la **Latitudine** si sposta di 3 raggi verso l'equatore
   e la ricerca ricomincia.
   Nel codice: `simulation.createParticle`, `freePositionNear`.
+
+- **Dati della particella**: dati di ogni **Particella** salvati nel file.
+  Descrivono la situazione a t = 0, anche se si salva in pausa:
+  - `position`: **Posizione iniziale**, con `latitude` [°], `longitude` [°]
+    e `altitude` [km];
+  - `velocity`: **Velocità iniziale**, sempre come **Velocità relativa**,
+    con `magnitude` [km/h], `azimuth` [°] ed `elevation` [°]. All'apertura
+    del file la **Velocità assoluta** viene ricalcolata;
+  - `visibility`: **Caselle di visibilità**, con `true` per quelle
+    selezionate. `frame` sono le terne, `track` le traiettorie, `velocity`
+    le velocità e `coriolis` l'accelerazione di Coriolis. Ognuna ha una
+    voce per colonna (`eci`, `ecef`).
+
+  I valori ammessi sono gli stessi dei campi del pannello. Un angolo
+  circolare (`longitude`, `azimuth`) può avere qualsiasi valore ed è
+  riportato tra 0° e 360°.
+
+  Il modello di **Terra** e le telecamere non sono salvati: l'apertura di un
+  file non li cambia.
+  Nel codice: `writeParticleData`, `readParticleData`.
+
+  Esempio di file con una sola **Particella**:
+
+  ```json
+  {
+      "version": 1,
+      "selected": 1,
+      "elements": [
+          {
+              "number": 1,
+              "position": { "latitude": 45, "longitude": 7.1, "altitude": 0 },
+              "velocity": { "magnitude": 500, "azimuth": 90, "elevation": 30 },
+              "visibility": {
+                  "frame": { "eci": true, "ecef": true },
+                  "track": { "eci": true, "ecef": true },
+                  "velocity": { "eci": false, "ecef": true },
+                  "coriolis": { "ecef": true }
+              }
+          }
+      ]
+  }
+  ```
 
 ## Posizione iniziale
 

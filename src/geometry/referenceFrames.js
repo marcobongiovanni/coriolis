@@ -11,6 +11,7 @@
 import * as Cesium from "cesium";
 
 export const KMH_PER_MS = 3.6; // Conversione m/s -> km/h
+export const METERS_PER_KM = 1000;
 
 // Asse Z comune ai sistemi ECI ed ECEF (verso il Polo Nord): l'asse
 // attorno al quale ruota la Terra. Definisce l'Est della terna locale.

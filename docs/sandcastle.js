@@ -5,6 +5,7 @@
 // ============================================================
 
 const KMH_PER_MS = 3.6;
+const METERS_PER_KM = 1000;
 
 const EARTH_ROTATION_AXIS = Cesium.Cartesian3.UNIT_Z;
 
@@ -267,7 +268,8 @@ function isPoleLatitude(latitudeDeg) {
 
 class ControlledPoint extends ControlledQuantity {
     constructor(coordinates = {}, onChange) {
-        super({ latitudeDeg: 0, longitudeDeg: 0, altitude: 0 }, coordinates, onChange);
+        const longitudeDeg = normalizeDegrees(coordinates.longitudeDeg ?? 0);
+        super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
     }
 
     validated({ latitudeDeg, longitudeDeg, altitude }) {
@@ -903,10 +905,24 @@ class SelectableList {
     }
 
     add(item) {
-        const id = ++this.#lastId;
+        this.#append(this.#lastId + 1, item);
+    }
+
+    replaceAll(entries, selectedId) {
+        const removed = this.items;
+        this.#entries = [];
+        this.#selectedEntry = null;
+        this.#lastId = 0;
+        removed.forEach((item) => this.#onRemove(item));
+        entries.forEach(({ id, item }) => this.#append(id, item));
+        this.select(selectedId);
+    }
+
+    #append(id, item) {
         const entry = { id: id, name: `${this.#baseName} ${id}`, item: item };
         this.#entries.push(entry);
         this.#selectedEntry = entry;
+        this.#lastId = Math.max(this.#lastId, id);
         this.#onAdd(item);
     }
 
@@ -978,12 +994,15 @@ class Simulation {
         ecef.forEach((node) => action(this.earth, node));
     }
 
-    createParticle() {
+    createParticle(position = this.#nextPosition()) {
+        return new Particle(this.rotationAxis, position);
+    }
+
+    #nextPosition() {
         const { selected, items } = this.particles;
-        const position = selected
+        return selected
             ? freePositionNear(selected, items, this.earth.model)
             : this.defaultPosition.coordinates;
-        return new Particle(this.rotationAxis, position);
     }
 
     defaultStartFrame() {
@@ -1131,6 +1150,85 @@ class GeolocationService {
     }
 }
 
+class FileService {
+    open() {
+        return notImplemented("FileService.open()");
+    }
+
+    save(name, text) {
+        return notImplemented("FileService.save()");
+    }
+}
+
+const JSON_MIME_TYPE = "application/json";
+const JSON_EXTENSION = ".json";
+const DOWNLOAD_URL_LIFETIME_MS = 10000;
+
+function withJsonExtension(name) {
+    return name.toLowerCase().endsWith(JSON_EXTENSION) ? name : name + JSON_EXTENSION;
+}
+
+function downloadFile(name, blob) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), DOWNLOAD_URL_LIFETIME_MS);
+}
+
+class BrowserFileService extends FileService {
+    #askFileName;
+
+    constructor(askFileName) {
+        super();
+        this.#askFileName = askFileName;
+    }
+
+    open() {
+        return new Promise((resolve, reject) => {
+            const input = document.createElement("input");
+            input.type = "file";
+            input.accept = `${JSON_EXTENSION},${JSON_MIME_TYPE}`;
+            input.addEventListener("change", () => input.files[0].text().then(resolve, reject));
+            input.addEventListener("cancel", () => resolve(undefined));
+            input.click();
+        });
+    }
+
+    async save(name, text) {
+        const blob = new Blob([text], { type: JSON_MIME_TYPE });
+        const picked = await this.#pickSaveFile(name);
+        if (picked.cancelled) {
+            return;
+        }
+        if (picked.file) {
+            const stream = await picked.file.createWritable();
+            await stream.write(blob);
+            await stream.close();
+            return;
+        }
+        const chosenName = await this.#askFileName(name);
+        if (chosenName !== undefined) {
+            downloadFile(withJsonExtension(chosenName), blob);
+        }
+    }
+
+    async #pickSaveFile(name) {
+        if (!window.showSaveFilePicker) {
+            return {};
+        }
+        try {
+            const file = await window.showSaveFilePicker({
+                suggestedName: name,
+                types: [{ description: "File JSON", accept: { [JSON_MIME_TYPE]: [JSON_EXTENSION] } }]
+            });
+            return { file };
+        } catch (error) {
+            return { cancelled: error.name === "AbortError" };
+        }
+    }
+}
+
 const GEOLOCATION_OPTIONS = {
     enableHighAccuracy: false,
     timeout: 15000,
@@ -1199,6 +1297,35 @@ class CesiumSimulationClock extends SimulationClock {
     }
 }
 
+function element(tag, properties, children) {
+    const node = Object.assign(document.createElement(tag), properties);
+    node.append(...(children || []));
+    return node;
+}
+
+function askFileName(defaultName) {
+    return new Promise((resolve) => {
+        const input = element("input", { type: "text", value: defaultName, required: true });
+        const form = element("form", { method: "dialog" }, [
+            element("label", {}, ["Nome del file", input]),
+            element("p", { textContent: "Il file sarà salvato nella cartella dei download." }),
+            element("div", { className: "sim-dialog-buttons" }, [
+                element("button", { value: "save", textContent: "Salva" }),
+                element("button", { value: "", textContent: "Annulla", formNoValidate: true })
+            ])
+        ]);
+        const dialog = element("dialog", { className: "sim-dialog" }, [form]);
+        dialog.addEventListener("close", () => {
+            dialog.remove();
+            resolve(dialog.returnValue === "save" ? input.value.trim() || defaultName : undefined);
+        });
+        document.body.append(dialog);
+        dialog.showModal();
+        input.focus();
+        input.setSelectionRange(0, defaultName.lastIndexOf("."));
+    });
+}
+
 const PALETTE = {
     eci: "red",
     ecef: "lime",
@@ -1215,19 +1342,23 @@ function cesiumColor(cssName) {
 const PANEL_WIDTH = 340;
 
 const PANEL_CSS = `
+/* Aspetto comune al pannello e alle sue finestre. */
+#simPanel,
+.sim-dialog {
+    box-sizing: border-box;
+    background: #1e1f22;
+    color: #e8e8e8;
+    font: 13px/1.4 sans-serif;
+}
 #simPanel {
     position: absolute;
     top: 0;
     left: 0;
     bottom: 0;
     width: ${PANEL_WIDTH}px;
-    box-sizing: border-box;
     overflow-y: auto;
     padding: 12px 14px;
-    background: #1e1f22;
     border-right: 1px solid #3a3b3f;
-    color: #e8e8e8;
-    font: 13px/1.4 sans-serif;
     z-index: 100;
 }
 #simPanel h2 {
@@ -1279,15 +1410,15 @@ const PANEL_CSS = `
     overflow: hidden;
     text-align: center;
 }
-/* Casella di elenco con la sua riga di pulsanti, a tutta larghezza. */
+/* Casella di elenco con le sue righe di pulsanti, a tutta larghezza. */
 #simPanel .sim-list {
     display: block;
     width: 100%;
     box-sizing: border-box;
-    margin-bottom: 8px;
 }
-#simPanel .sim-list + .sim-buttons {
+#simPanel .sim-list-buttons {
     width: 100%;
+    margin-top: 8px;
 }
 /* Griglie: etichetta + due colonne di controlli. */
 #simPanel .sim-grid,
@@ -1371,6 +1502,37 @@ const PANEL_CSS = `
     height: 3px;
     border-radius: 2px;
 }
+/* Finestra che chiede il nome del file. */
+.sim-dialog {
+    width: 320px;
+    padding: 16px;
+    border: 1px solid #3a3b3f;
+    border-radius: 6px;
+}
+.sim-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+}
+.sim-dialog input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 6px;
+    padding: 6px;
+}
+.sim-dialog p {
+    margin: 8px 0 14px 0;
+    font-size: 11px;
+    color: #9a9ca3;
+}
+.sim-dialog-buttons {
+    display: flex;
+    gap: 8px;
+}
+.sim-dialog-buttons button {
+    flex: 1 1 0;
+    height: 32px;
+    cursor: pointer;
+}
 `;
 
 const ICON_PLAY = '<svg viewBox="0 0 16 16"><path d="M3 1.5v13l11-6.5z"/></svg>';
@@ -1399,12 +1561,6 @@ const LEGEND = [
     [PALETTE.coriolis, "Accelerazione di Coriolis orizzontale (ECEF)"],
     [PALETTE.rotationAxis, "Asse di rotazione terrestre"]
 ];
-
-function element(tag, properties, children) {
-    const node = Object.assign(document.createElement(tag), properties);
-    node.append(...(children || []));
-    return node;
-}
 
 function setIcon(button, svg, label) {
     if (button.title === label) {
@@ -1610,6 +1766,8 @@ class PanelView {
 
         const add = this.#button(() => control.add(), { textContent: "Aggiungi" });
         const remove = this.#button(() => control.remove(), { textContent: "Rimuovi" });
+        const open = this.#button(() => control.open(), { textContent: "Apri..." });
+        const save = this.#button(() => control.save(), { textContent: "Salva..." });
 
         let shownIds = "";
         this.#bind(() => {
@@ -1620,10 +1778,13 @@ class PanelView {
                     element("option", { value: String(id), textContent: name })));
             }
             list.value = String(control.selectedId);
-            add.disabled = !control.canAdd;
+            add.disabled = !control.canEdit;
             remove.disabled = !control.canRemove;
+            open.disabled = !control.canEdit;
+            save.disabled = !control.canSave;
         });
-        parent.append(list, element("div", { className: "sim-buttons" }, [add, remove]));
+        parent.append(list, ...[[add, remove], [open, save]].map((buttons) =>
+            element("div", { className: "sim-buttons sim-list-buttons" }, buttons)));
     }
 
     #buildSimulationSection() {
@@ -2871,7 +3032,7 @@ class SceneView {
 
     get testObjects() {
         return {
-            ...this.#particleViews.get(this.#vm.particlesControl.selectedId)?.testObjects,
+            ...this.#particleViews.get(this.#vm.selectedParticle)?.testObjects,
             positionHandle: this.#positionHandle.figures,
             velocityHandles: bySystem((system) => this.#velocityHandles[system].figures)
         };
@@ -2902,7 +3063,7 @@ class SceneView {
     #render() {
         const vm = this.#vm;
         this.#syncParticleViews();
-        this.#particleViews.forEach((view, id) => view.render(id === vm.particlesControl.selectedId));
+        this.#particleViews.forEach((view, particle) => view.render(particle === vm.selectedParticle));
 
         this.#viewer.canvas.style.cursor = vm.pickMode ? "crosshair" : "";
         this.#showCamera(this.#secondsAt());
@@ -2911,22 +3072,21 @@ class SceneView {
     #update(time) {
         const frame = this.#frameAt(time);
         this.#showCamera(frame.seconds);
-        this.#particleViews.forEach((view, id) => view.update(frame.particles.get(id)));
+        this.#particleViews.forEach((view, { id }) => view.update(frame.particles.get(id)));
     }
 
     #syncParticleViews() {
         const { particles, velocityScale } = this.#vm;
-        const ids = new Set(particles.map(({ id }) => id));
-        this.#particleViews.forEach((view, id) => {
-            if (!ids.has(id)) {
+        this.#particleViews.forEach((view, particle) => {
+            if (!particles.includes(particle)) {
                 view.destroy();
-                this.#particleViews.delete(id);
+                this.#particleViews.delete(particle);
             }
         });
-        particles.filter(({ id }) => !this.#particleViews.has(id)).forEach((particle) => {
+        particles.filter((particle) => !this.#particleViews.has(particle)).forEach((particle) => {
             const stateAt = (time) => this.#frameAt(time).particles.get(particle.id);
             this.#particleViews.set(
-                particle.id, new ParticleView(this.#viewer, particle, velocityScale, stateAt)
+                particle, new ParticleView(this.#viewer, particle, velocityScale, stateAt)
             );
         });
     }
@@ -2985,9 +3145,9 @@ class SceneView {
     #selectParticle(position) {
         const views = [...this.#particleViews];
         for (const picked of this.#viewer.scene.drillPick(position, SPHERE_PICK_LIMIT)) {
-            const [id] = views.find(([, view]) => view.ownsSphere(picked)) ?? [];
-            if (id !== undefined) {
-                this.#vm.particlesControl.select(id);
+            const [particle] = views.find(([, view]) => view.ownsSphere(picked)) ?? [];
+            if (particle) {
+                this.#vm.particlesControl.select(particle.id);
                 return;
             }
         }
@@ -3121,6 +3281,125 @@ class CartesianControl extends HandleControl {
     }
 }
 
+class InvalidFileError extends Error {}
+
+function describeRange(min, max) {
+    if (Number.isFinite(min) && Number.isFinite(max)) {
+        return `un numero tra ${min} e ${max}`;
+    }
+    return Number.isFinite(min) ? `un numero maggiore o uguale a ${min}` : "un numero";
+}
+
+class FileData {
+    #value;
+    #path;
+
+    constructor(value, path = "") {
+        this.#value = value;
+        this.#path = path;
+    }
+
+    static parse(text) {
+        try {
+            return new FileData(JSON.parse(text));
+        } catch {
+            throw new InvalidFileError("il testo non è in formato JSON.");
+        }
+    }
+
+    object(name) {
+        const child = this.#child(name);
+        child.#requireObject();
+        return child;
+    }
+
+    objects(name) {
+        const child = this.#child(name);
+        child.#require(Array.isArray(child.#value), "un elenco tra parentesi quadre");
+        return child.#value.map((value, i) => {
+            const item = new FileData(value, `${child.#path}[${i}]`);
+            item.#requireObject();
+            return item;
+        });
+    }
+
+    number(name, { min = -Infinity, max = Infinity } = {}) {
+        const child = this.#child(name);
+        const value = child.#value;
+        child.#require(Number.isFinite(value) && value >= min && value <= max, describeRange(min, max));
+        return value;
+    }
+
+    positiveInteger(name) {
+        const child = this.#child(name);
+        child.#require(Number.isInteger(child.#value) && child.#value > 0, "un numero intero maggiore di 0");
+        return child.#value;
+    }
+
+    boolean(name) {
+        const child = this.#child(name);
+        child.#require(typeof child.#value === "boolean", "true o false");
+        return child.#value;
+    }
+
+    #requireObject() {
+        const value = this.#value;
+        const isObject = typeof value === "object" && value !== null && !Array.isArray(value);
+        this.#require(isObject, "un gruppo di dati tra parentesi graffe");
+    }
+
+    #child(name) {
+        this.#requireObject();
+        const path = this.#path ? `${this.#path}.${name}` : name;
+        if (!Object.hasOwn(this.#value, name)) {
+            throw new InvalidFileError(`manca "${path}".`);
+        }
+        return new FileData(this.#value[name], path);
+    }
+
+    #require(condition, expected) {
+        if (!condition) {
+            const subject = this.#path ? `"${this.#path}"` : "il contenuto";
+            throw new InvalidFileError(`${subject} deve essere ${expected}.`);
+        }
+    }
+}
+
+const FILE_VERSION = 1;
+const FILE_INDENT = 4;
+
+function formatListFile(list, writeItem) {
+    const content = {
+        version: FILE_VERSION,
+        selected: list.selectedId,
+        elements: list.entries.map(({ id, item }) => ({ number: id, ...writeItem(item) }))
+    };
+    return JSON.stringify(content, null, FILE_INDENT) + "\n";
+}
+
+function parseListFile(text, readItem) {
+    const data = FileData.parse(text);
+    if (data.number("version") !== FILE_VERSION) {
+        throw new InvalidFileError("la versione del formato è sconosciuta.");
+    }
+    const entries = data.objects("elements").map((element) => {
+        const id = element.positiveInteger("number");
+        return { id: id, item: readItem(element, id) };
+    });
+    if (entries.length === 0) {
+        throw new InvalidFileError("non contiene elementi.");
+    }
+    const ids = new Set(entries.map(({ id }) => id));
+    if (ids.size < entries.length) {
+        throw new InvalidFileError(`due elementi hanno lo stesso "number".`);
+    }
+    const selectedId = data.positiveInteger("selected");
+    if (!ids.has(selectedId)) {
+        throw new InvalidFileError(`"selected" non è il numero di un elemento.`);
+    }
+    return { entries, selectedId };
+}
+
 class ListControl {
     #list;
     #create;
@@ -3128,14 +3407,16 @@ class ListControl {
     #edit;
     #onSelect;
     #notify;
+    #file;
 
-    constructor(list, { create, isActive, edit, onSelect, notify }) {
+    constructor(list, { create, isActive, edit, onSelect, notify, file }) {
         this.#list = list;
         this.#create = create;
         this.#isActive = isActive;
         this.#edit = edit;
         this.#onSelect = onSelect;
         this.#notify = notify;
+        this.#file = file;
     }
 
     get entries() {
@@ -3146,12 +3427,16 @@ class ListControl {
         return this.#list.selectedId;
     }
 
-    get canAdd() {
+    get canEdit() {
         return this.#isActive();
     }
 
     get canRemove() {
-        return this.#isActive() && !this.#list.isEmpty;
+        return this.canEdit && !this.#list.isEmpty;
+    }
+
+    get canSave() {
+        return this.#file.isSavable() && !this.#list.isEmpty;
     }
 
     add() {
@@ -3166,6 +3451,53 @@ class ListControl {
         this.#list.select(id);
         this.#onSelect();
         this.#notify();
+    }
+
+    async open() {
+        if (!this.canEdit) {
+            return;
+        }
+        const { service, showError } = this.#file;
+        showError(undefined);
+        let text;
+        try {
+            text = await service.open();
+        } catch {
+            showError("Non è stato possibile aprire il file.");
+            return;
+        }
+        if (text !== undefined) {
+            this.#replaceWithFile(text);
+        }
+    }
+
+    async save() {
+        if (!this.canSave) {
+            return;
+        }
+        const { service, fileName, writeItem, showError } = this.#file;
+        const text = formatListFile(this.#list, writeItem);
+        showError(undefined);
+        try {
+            await service.save(fileName, text);
+        } catch {
+            showError("Non è stato possibile salvare il file.");
+        }
+    }
+
+    #replaceWithFile(text) {
+        const { readItem, showError } = this.#file;
+        let content;
+        try {
+            content = parseListFile(text, readItem);
+        } catch (error) {
+            if (!(error instanceof InvalidFileError)) {
+                throw error;
+            }
+            showError(`File non valido: ${error.message}`);
+            return;
+        }
+        this.#changeList(() => this.#list.replaceAll(content.entries, content.selectedId));
     }
 
     #changeList(change) {
@@ -3191,20 +3523,24 @@ class Observable {
     }
 }
 
-class ParticleViewModel {
-    id;
-
-    visibility = {
+function allVisible() {
+    return {
         frame: { eci: true, ecef: true },
         track: { eci: true, ecef: true },
         velocity: { eci: true, ecef: true },
         coriolis: { ecef: true }
     };
+}
+
+class ParticleViewModel {
+    id;
+    visibility;
 
     #particle;
 
-    constructor(id, particle) {
+    constructor(id, particle, visibility = allVisible()) {
         this.id = id;
+        this.visibility = visibility;
         this.#particle = particle;
     }
 
@@ -3235,7 +3571,7 @@ class ParticleViewModel {
             trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),
             status: {
                 ...geographicPosition(earth.model, positionEcef),
-                altitudeKm: state.altitude / 1000,
+                altitudeKm: state.altitude / METERS_PER_KM,
                 speedEcefKmh: speedKmh("ecef"),
                 speedEciKmh: speedKmh("eci"),
                 coriolisMs2: Cesium.Cartesian3.magnitude(coriolis.vector)
@@ -3254,6 +3590,59 @@ function geographicPosition(earthModel, pointEcef) {
         latitudeDeg: Cesium.Math.toDegrees(cartographic.latitude),
         longitudeDeg: normalizeDegrees(Cesium.Math.toDegrees(cartographic.longitude))
     };
+}
+
+const FILE_DECIMALS = 9;
+
+function fileNumber(x) {
+    return Number(x.toFixed(FILE_DECIMALS));
+}
+
+function writeParticleData(particle, visibility) {
+    const { latitudeDeg, longitudeDeg, altitude } = particle.startPosition;
+    const { magnitude, azimuthDeg, elevationDeg } = particle.velocity.ecef;
+    return {
+        position: {
+            latitude: fileNumber(latitudeDeg),
+            longitude: fileNumber(longitudeDeg),
+            altitude: fileNumber(altitude / METERS_PER_KM)
+        },
+        velocity: {
+            magnitude: fileNumber(magnitude),
+            azimuth: fileNumber(azimuthDeg),
+            elevation: fileNumber(elevationDeg)
+        },
+        visibility: visibility
+    };
+}
+
+function readParticleData(data) {
+    const position = data.object("position");
+    const velocity = data.object("velocity");
+    return {
+        position: {
+            latitudeDeg: position.number("latitude", { min: -90, max: 90 }),
+            longitudeDeg: position.number("longitude"),
+            altitude: position.number("altitude", { min: 0 }) * METERS_PER_KM
+        },
+        velocity: {
+            magnitude: velocity.number("magnitude", { min: 0 }),
+            azimuthDeg: velocity.number("azimuth"),
+            elevationDeg: velocity.number("elevation", { min: -90, max: 90 })
+        },
+        visibility: readVisibility(data.object("visibility"))
+    };
+}
+
+function readVisibility(data) {
+    const visibility = allVisible();
+    Object.entries(visibility).forEach(([item, systems]) => {
+        const choices = data.object(item);
+        Object.keys(systems).forEach((system) => {
+            systems[system] = choices.boolean(system);
+        });
+    });
+    return visibility;
 }
 
 class SphericalControl extends HandleControl {
@@ -3295,6 +3684,8 @@ class SphericalControl extends HandleControl {
     }
 }
 
+const PARTICLES_FILE_NAME = "particelle.json";
+
 const PICK_REQUIRES_RESET_MESSAGE =
     "Per selezionare un nuovo punto premi prima il pulsante Stop.";
 
@@ -3311,11 +3702,12 @@ class SimulationViewModel extends Observable {
 
     #simulation;
     #particleViewModels = new WeakMap();
+    #particlesFromFile = new WeakSet();
     #clock;
     #geolocation;
     #frame;
 
-    constructor(simulation, clock, geolocation) {
+    constructor(simulation, clock, geolocation, files) {
         super();
         this.#simulation = simulation;
         this.#clock = requireImplementation(clock, SimulationClock);
@@ -3329,10 +3721,18 @@ class SimulationViewModel extends Observable {
             ...atStart,
             create: () => simulation.createParticle(),
             onSelect: () => this.#followSelection(),
-            notify: () => this.#refreshFrame()
+            notify: () => this.#refreshFrame(),
+            file: {
+                service: requireImplementation(files, FileService),
+                fileName: PARTICLES_FILE_NAME,
+                isSavable: () => this.editable,
+                writeItem: (particle) => writeParticleData(particle, this.#particleViewModels.get(particle).visibility),
+                readItem: (data, id) => this.#readParticle(data, id),
+                showError: (message) => this.emit("error", message)
+            }
         });
         this.startPositionControl = new CartesianControl(null, {
-            altitudeUnit: { name: "km", meters: 1000 }, altitudeStep: 10, ...atStart
+            altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10, ...atStart
         });
         this.velocityControls = bySystem(() => new SphericalControl(null, {
             magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
@@ -3480,6 +3880,7 @@ class SimulationViewModel extends Observable {
         const previous = defaultPosition.coordinates;
         const current = this.startPositionControl.coordinates;
         const untouched = particles.items.length === 1 &&
+            !this.#particlesFromFile.has(particles.selected) &&
             Object.keys(previous).every((name) => current[name] === previous[name]);
 
         defaultPosition.change({ latitudeDeg, longitudeDeg });
@@ -3531,6 +3932,15 @@ class SimulationViewModel extends Observable {
         this.emit("change");
     }
 
+    #readParticle(data, id) {
+        const { position, velocity, visibility } = readParticleData(data);
+        const particle = this.#simulation.createParticle(position);
+        particle.velocity.ecef.change(velocity);
+        this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, visibility));
+        this.#particlesFromFile.add(particle);
+        return particle;
+    }
+
     #followSelection() {
         const particle = this.#simulation.particles.selected;
         this.startPositionControl.setHandle(particle?.positionHandle ?? null);
@@ -3568,7 +3978,8 @@ const simulation = new Simulation();
 const viewModel = new SimulationViewModel(
     simulation,
     new CesiumSimulationClock(viewer.clock, TIME_SCALE),
-    new BrowserGeolocationService(navigator.geolocation)
+    new BrowserGeolocationService(navigator.geolocation),
+    new BrowserFileService(askFileName)
 );
 
 new PanelView(viewer.container, viewModel);

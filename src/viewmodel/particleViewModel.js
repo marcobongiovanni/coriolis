@@ -5,25 +5,31 @@
 // ============================================================
 
 import * as Cesium from "cesium";
-import { KMH_PER_MS, bySystem, normalizeDegrees } from "../geometry/referenceFrames.js";
+import { KMH_PER_MS, METERS_PER_KM, bySystem, normalizeDegrees } from "../geometry/referenceFrames.js";
 import { WGS84 } from "../model/earth.js";
 
-export class ParticleViewModel {
-    id; // Numero della particella nell'insieme
-
-    // Elementi visibili, per tipo e sistema di riferimento.
-    visibility = {
+// Elementi di una particella che si possono nascondere, per tipo e
+// sistema di riferimento, tutti visibili.
+export function allVisible() {
+    return {
         frame: { eci: true, ecef: true },
         track: { eci: true, ecef: true },
         velocity: { eci: true, ecef: true },
         coriolis: { ecef: true } // Solo relativa alla Terra
     };
+}
+
+export class ParticleViewModel {
+    id;         // Numero della particella nell'insieme
+    visibility; // Elementi visibili (vedi allVisible)
 
     #particle;
 
-    // "id": numero della particella nell'insieme; "particle": Particle.
-    constructor(id, particle) {
+    // "id": numero della particella nell'insieme; "particle": Particle;
+    // "visibility": elementi visibili.
+    constructor(id, particle, visibility = allVisible()) {
         this.id = id;
+        this.visibility = visibility;
         this.#particle = particle;
     }
 
@@ -71,7 +77,7 @@ export class ParticleViewModel {
             // Valori mostrati nel pannello.
             status: {
                 ...geographicPosition(earth.model, positionEcef),
-                altitudeKm: state.altitude / 1000,
+                altitudeKm: state.altitude / METERS_PER_KM,
                 speedEcefKmh: speedKmh("ecef"),
                 speedEciKmh: speedKmh("eci"),
                 coriolisMs2: Cesium.Cartesian3.magnitude(coriolis.vector)

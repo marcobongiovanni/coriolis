@@ -1435,3 +1435,129 @@ test("durante la simulazione si seleziona con l'elenco e con il clic, ma non si 
     await expect(addButton(page)).toBeEnabled();
     await expectNoErrors(page, errors);
 });
+
+// --------------------------------------------------
+// Apertura e salvataggio delle particelle
+// --------------------------------------------------
+
+const openFileButton = (page) => page.getByRole("button", { name: "Apri..." });
+const saveFileButton = (page) => page.getByRole("button", { name: "Salva..." });
+
+// Apre un file con il contenuto "text" dalla finestra di scelta del file.
+async function openFile(page, text) {
+    const chooser = page.waitForEvent("filechooser");
+    await openFileButton(page).click();
+    await (await chooser).setFiles({
+        name: "particelle.json", mimeType: "application/json", buffer: Buffer.from(text)
+    });
+}
+
+// Finestra "Salva con nome" del sistema operativo: assente (outcome
+// "missing"), non permessa ("denied"), annullata ("cancelled") o conclusa
+// ("saved", con il testo in window.__saved).
+async function stubSavePicker(page, outcome) {
+    await page.evaluate((outcome) => {
+        window.__saved = undefined;
+        window.showSaveFilePicker = outcome === "missing" ? undefined : async ({ suggestedName }) => {
+            if (outcome !== "saved") {
+                throw new DOMException("", outcome === "denied" ? "SecurityError" : "AbortError");
+            }
+            return {
+                createWritable: async () => ({
+                    write: async (blob) => {
+                        window.__saved = { name: suggestedName, text: await blob.text() };
+                    },
+                    close: async () => {}
+                })
+            };
+        };
+    }, outcome);
+}
+
+test("Salva con la finestra del sistema operativo e Apri ritrovano le particelle", async ({ page }) => {
+    const errors = await openApp(page, { particles: 0 });
+    await expect(openFileButton(page)).toBeEnabled();
+    await expect(saveFileButton(page)).toBeDisabled();
+    await addButton(page).click();
+    await addButton(page).click();
+    await setField(page.getByLabel("Quota [km]"), 300);
+    await page.getByTitle("Terne ECEF").uncheck();
+
+    await stubSavePicker(page, "cancelled");
+    await saveFileButton(page).click();
+    await page.waitForTimeout(200);
+    await expect(page.locator("dialog")).toHaveCount(0);
+    await expect(page.locator(".sim-error")).toBeHidden();
+
+    await stubSavePicker(page, "saved");
+    await saveFileButton(page).click();
+    await page.waitForFunction(() => window.__saved);
+    const { name, text } = await page.evaluate(() => window.__saved);
+    expect(name).toBe("particelle.json");
+
+    // I numeri sono gli stessi delle particelle sostituite: la scena deve
+    // comunque mostrare quelle nuove.
+    await setField(page.getByLabel("Quota [km]"), 900);
+    const counts = () => page.evaluate(() => {
+        const { viewer } = window.__coriolis;
+        return [viewer.entities.values.length, viewer.scene.primitives.length];
+    });
+    const before = await counts();
+    await openFile(page, text);
+    await expect(page.getByLabel("Quota [km]")).toHaveValue("300");
+    await expect(page.getByTitle("Terne ECEF")).not.toBeChecked();
+    expect(await selectedName(page)).toBe("Particella 2");
+    await page.waitForTimeout(200);
+    expect(await counts()).toEqual(before);
+    await clickSphere(page, 1);
+    expect(await selectedName(page)).toBe("Particella 1");
+
+    await runFor(page, 500);
+    await expect(openFileButton(page)).toBeDisabled();
+    await expect(saveFileButton(page)).toBeEnabled();
+    await expectNoErrors(page, errors);
+});
+
+test("Salva senza la finestra del sistema operativo: il nome è chiesto dalla pagina", async ({ page }) => {
+    const errors = await openApp(page);
+    const dialog = page.locator("dialog");
+    const nameField = page.getByLabel("Nome del file");
+    for (const outcome of ["missing", "denied"]) {
+        await stubSavePicker(page, outcome);
+
+        // Annullando non viene scaricato nulla.
+        let downloads = 0;
+        const count = () => downloads++;
+        page.on("download", count);
+        for (const cancel of [
+            () => page.getByRole("button", { name: "Annulla" }).click(), () => page.keyboard.press("Escape")
+        ]) {
+            await saveFileButton(page).click();
+            await expect(nameField).toHaveValue("particelle.json");
+            await cancel();
+            await expect(dialog).toHaveCount(0);
+        }
+        await page.waitForTimeout(200);
+        expect(downloads).toBe(0);
+        page.off("download", count);
+
+        // Il nome proposto è selezionato senza l'estensione.
+        await saveFileButton(page).click();
+        await page.keyboard.type("prova");
+        await expect(nameField).toHaveValue("prova.json");
+        await nameField.fill("caduta libera");
+        const download = page.waitForEvent("download");
+        await page.keyboard.press("Enter");
+        expect((await download).suggestedFilename()).toBe("caduta libera.json");
+        await expect(dialog).toHaveCount(0);
+    }
+    await expectNoErrors(page, errors);
+});
+
+test("Apri un file non valido: mostra il motivo e la scena non cambia", async ({ page }) => {
+    const errors = await openApp(page);
+    await openFile(page, "{ non valido");
+    await expect(page.locator(".sim-error")).toContainText("File non valido");
+    await expect(particleList(page).locator("option")).toHaveText(["Particella 1"]);
+    await expectNoErrors(page, errors);
+});

@@ -20,7 +20,7 @@
 - For the simulation (simulated time, set of particles, initial conditions, reset) refer to the file SIMULATION.md.
 - For the user panel (commands, controls and their scene handles, status, legend) refer to the file USER_PANEL.md.
 - For the cameras (definitions, initial framing, mouse commands) refer to the file CAMERA.md.
-- For the generic list control (creation, removal and selection of the elements of a given set, from the panel and from the scene) refer to the file LIST_CONTROL.md.
+- For the generic list control (creation, removal and selection of the elements of a given set, from the panel and from the scene, and their file format) refer to the file LIST_CONTROL.md.
 - For what is common to the generic controls with a scene handle refer to the file HANDLE_CONTROL.md.
 - For the generic cartesian control (latitude, longitude and altitude of a given point with respect to the Earth) refer to the file CARTESIAN_CONTROL.md.
 - For the generic spherical control (magnitude, azimuth and elevation of a given vector in a given local frame) refer to the file SPHERICAL_CONTROL.md.

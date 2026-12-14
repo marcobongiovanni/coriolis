@@ -50,7 +50,7 @@ classDiagram
         particles
         cameras eci/ecef
         time
-        createParticle()
+        createParticle(position)
         defaultStartFrame()
         reset()
         advanceTo(target)
@@ -64,6 +64,7 @@ classDiagram
         selectedId
         add(item)
         removeSelected()
+        replaceAll(entries, selectedId)
         select(id)
     }
 

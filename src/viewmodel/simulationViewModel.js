@@ -2,8 +2,9 @@
 // simulationViewModel.js — Stato e comandi dell'interfaccia.
 //
 // Collega le viste al modello (Simulation). Non conosce componenti
-// dell'interfaccia: riceve il tempo e la posizione geografica tramite
-// le interfacce SimulationClock e GeolocationService.
+// dell'interfaccia: riceve il tempo, la posizione geografica e i file
+// tramite le interfacce SimulationClock, GeolocationService e
+// FileService.
 //
 // Ogni elemento della scena corrisponde a un nodo della gerarchia del
 // modello (SceneNode, vedi Simulation):
@@ -27,14 +28,19 @@
 //                         del PC
 // ============================================================
 
-import { bySystem } from "../geometry/referenceFrames.js";
+import { METERS_PER_KM, bySystem } from "../geometry/referenceFrames.js";
 import { VELOCITY_METERS_PER_MS } from "../model/particle.js";
-import { GeolocationService, SimulationClock, requireImplementation } from "../services/interfaces.js";
+import {
+    FileService, GeolocationService, SimulationClock, requireImplementation
+} from "../services/interfaces.js";
 import { CartesianControl } from "./cartesianControl.js";
 import { ListControl } from "./listControl.js";
 import { Observable } from "./observable.js";
+import { readParticleData, writeParticleData } from "./particleData.js";
 import { ParticleViewModel } from "./particleViewModel.js";
 import { SphericalControl } from "./sphericalControl.js";
+
+const PARTICLES_FILE_NAME = "particelle.json";
 
 export const PICK_REQUIRES_RESET_MESSAGE =
     "Per selezionare un nuovo punto premi prima il pulsante Stop.";
@@ -61,13 +67,14 @@ export class SimulationViewModel extends Observable {
 
     #simulation;
     #particleViewModels = new WeakMap(); // Particle -> ParticleViewModel
+    #particlesFromFile = new WeakSet();  // Particelle lette da un file
     #clock;
     #geolocation;
     #frame;
 
-    // "clock" e "geolocation" devono implementare SimulationClock e
-    // GeolocationService. Parte da t = 0.
-    constructor(simulation, clock, geolocation) {
+    // "clock", "geolocation" e "files" devono implementare
+    // SimulationClock, GeolocationService e FileService. Parte da t = 0.
+    constructor(simulation, clock, geolocation, files) {
         super();
         this.#simulation = simulation;
         this.#clock = requireImplementation(clock, SimulationClock);
@@ -83,10 +90,18 @@ export class SimulationViewModel extends Observable {
             ...atStart,
             create: () => simulation.createParticle(),
             onSelect: () => this.#followSelection(),
-            notify: () => this.#refreshFrame()
+            notify: () => this.#refreshFrame(),
+            file: {
+                service: requireImplementation(files, FileService),
+                fileName: PARTICLES_FILE_NAME,
+                isSavable: () => this.editable,
+                writeItem: (particle) => writeParticleData(particle, this.#particleViewModels.get(particle).visibility),
+                readItem: (data, id) => this.#readParticle(data, id),
+                showError: (message) => this.emit("error", message)
+            }
         });
         this.startPositionControl = new CartesianControl(null, {
-            altitudeUnit: { name: "km", meters: 1000 }, altitudeStep: 10, ...atStart
+            altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10, ...atStart
         });
         this.velocityControls = bySystem(() => new SphericalControl(null, {
             magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
@@ -277,8 +292,8 @@ export class SimulationViewModel extends Observable {
 
     // Usa la posizione del PC come latitudine e longitudine della
     // posizione predefinita. Sposta anche l'unica particella presente, se
-    // è ancora nella posizione predefinita precedente e la simulazione è
-    // ferma a t = 0.
+    // non proviene da un file, è ancora nella posizione predefinita
+    // precedente e la simulazione è ferma a t = 0.
     async locateStartPosition() {
         const position = await this.#geolocation.getCurrentPosition();
         if (!position) {
@@ -289,6 +304,7 @@ export class SimulationViewModel extends Observable {
         const previous = defaultPosition.coordinates;
         const current = this.startPositionControl.coordinates;
         const untouched = particles.items.length === 1 &&
+            !this.#particlesFromFile.has(particles.selected) &&
             Object.keys(previous).every((name) => current[name] === previous[name]);
 
         defaultPosition.change({ latitudeDeg, longitudeDeg });
@@ -361,6 +377,16 @@ export class SimulationViewModel extends Observable {
         this.#frame = undefined;
         this.frameAt(seconds);
         this.emit("change");
+    }
+
+    // Crea la particella con numero "id" dai suoi dati nel file (FileData).
+    #readParticle(data, id) {
+        const { position, velocity, visibility } = readParticleData(data);
+        const particle = this.#simulation.createParticle(position);
+        particle.velocity.ecef.change(velocity);
+        this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, visibility));
+        this.#particlesFromFile.add(particle);
+        return particle;
     }
 
     // Collega i controlli della posizione e della velocità alla particella

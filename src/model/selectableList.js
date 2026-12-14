@@ -5,7 +5,8 @@
 //
 // Ogni elemento riceve un numero progressivo, mai riutilizzato, che lo
 // identifica e ne determina il nome ("Nome base" + numero). Se l'insieme
-// non è vuoto è sempre selezionato un solo elemento.
+// non è vuoto è sempre selezionato un solo elemento. La numerazione
+// ricomincia solo se tutti gli elementi sono sostituiti.
 // ============================================================
 
 export class SelectableList {
@@ -52,10 +53,28 @@ export class SelectableList {
 
     // Aggiunge "item" in fondo all'insieme e lo seleziona.
     add(item) {
-        const id = ++this.#lastId;
+        this.#append(this.#lastId + 1, item);
+    }
+
+    // Sostituisce tutti gli elementi con "entries" ([{ id, item }], con
+    // numeri distinti) e seleziona quello con numero "selectedId". La
+    // numerazione riprende dal numero più alto.
+    replaceAll(entries, selectedId) {
+        const removed = this.items;
+        this.#entries = [];
+        this.#selectedEntry = null;
+        this.#lastId = 0;
+        removed.forEach((item) => this.#onRemove(item));
+        entries.forEach(({ id, item }) => this.#append(id, item));
+        this.select(selectedId);
+    }
+
+    // Aggiunge in fondo "item" con il numero "id" e lo seleziona.
+    #append(id, item) {
         const entry = { id: id, name: `${this.#baseName} ${id}`, item: item };
         this.#entries.push(entry);
         this.#selectedEntry = entry;
+        this.#lastId = Math.max(this.#lastId, id);
         this.#onAdd(item);
     }
 

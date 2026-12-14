@@ -3,8 +3,8 @@
 // ViewModel.
 //
 // Il ViewModel conosce solo queste classi astratte: le
-// implementazioni concrete (orologio di Cesium, geolocalizzazione del
-// browser, finti oggetti nei test) vengono scelte in main.js.
+// implementazioni concrete (orologio di Cesium, geolocalizzazione e file
+// del browser, finti oggetti nei test) vengono scelte in main.js.
 // ============================================================
 
 // Errore lanciato dai metodi di un'interfaccia non implementati.
@@ -49,5 +49,21 @@ export class GeolocationService {
     // la posizione non è disponibile (mai rifiutata).
     getCurrentPosition() {
         return notImplemented("GeolocationService.getCurrentPosition()");
+    }
+}
+
+// File di testo scelti dall'utente in una finestra.
+export class FileService {
+    // Promise del testo del file scelto, oppure di undefined se l'utente
+    // annulla. È rifiutata se il file non si può leggere.
+    open() {
+        return notImplemented("FileService.open()");
+    }
+
+    // Salva "text" in un file, proponendo il nome "name". La Promise
+    // termina quando il file è salvato o se l'utente annulla; è rifiutata
+    // se il file non si può scrivere.
+    save(name, text) {
+        return notImplemented("FileService.save()");
     }
 }

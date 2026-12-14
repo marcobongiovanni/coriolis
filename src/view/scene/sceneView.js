@@ -37,7 +37,7 @@ export class SceneView {
     #viewer;
     #vm;
     #camera;
-    #particleViews = new Map(); // Numero della particella -> ParticleView
+    #particleViews = new Map(); // ParticleViewModel -> ParticleView
     #positionHandle;
     #velocityHandles;
 
@@ -68,7 +68,7 @@ export class SceneView {
     // selezionata (se c'è) e le maniglie.
     get testObjects() {
         return {
-            ...this.#particleViews.get(this.#vm.particlesControl.selectedId)?.testObjects,
+            ...this.#particleViews.get(this.#vm.selectedParticle)?.testObjects,
             positionHandle: this.#positionHandle.figures,
             velocityHandles: bySystem((system) => this.#velocityHandles[system].figures)
         };
@@ -111,7 +111,7 @@ export class SceneView {
     #render() {
         const vm = this.#vm;
         this.#syncParticleViews();
-        this.#particleViews.forEach((view, id) => view.render(id === vm.particlesControl.selectedId));
+        this.#particleViews.forEach((view, particle) => view.render(particle === vm.selectedParticle));
 
         this.#viewer.canvas.style.cursor = vm.pickMode ? "crosshair" : "";
         // Subito, senza attendere il frame: la telecamera attiva può
@@ -125,7 +125,7 @@ export class SceneView {
         this.#showCamera(frame.seconds);
         // Dopo la telecamera: la dimensione a schermo delle terne usa la
         // sua posa.
-        this.#particleViews.forEach((view, id) => view.update(frame.particles.get(id)));
+        this.#particleViews.forEach((view, { id }) => view.update(frame.particles.get(id)));
     }
 
     // --------------------------------------------------
@@ -135,17 +135,18 @@ export class SceneView {
     // Aggiunge alla scena le particelle nuove e toglie quelle rimosse.
     #syncParticleViews() {
         const { particles, velocityScale } = this.#vm;
-        const ids = new Set(particles.map(({ id }) => id));
-        this.#particleViews.forEach((view, id) => {
-            if (!ids.has(id)) {
+        // Non si confrontano i numeri: le particelle lette da un file
+        // possono avere quelli delle particelle che sostituiscono.
+        this.#particleViews.forEach((view, particle) => {
+            if (!particles.includes(particle)) {
                 view.destroy();
-                this.#particleViews.delete(id);
+                this.#particleViews.delete(particle);
             }
         });
-        particles.filter(({ id }) => !this.#particleViews.has(id)).forEach((particle) => {
+        particles.filter((particle) => !this.#particleViews.has(particle)).forEach((particle) => {
             const stateAt = (time) => this.#frameAt(time).particles.get(particle.id);
             this.#particleViews.set(
-                particle.id, new ParticleView(this.#viewer, particle, velocityScale, stateAt)
+                particle, new ParticleView(this.#viewer, particle, velocityScale, stateAt)
             );
         });
     }
@@ -230,9 +231,9 @@ export class SceneView {
     #selectParticle(position) {
         const views = [...this.#particleViews];
         for (const picked of this.#viewer.scene.drillPick(position, SPHERE_PICK_LIMIT)) {
-            const [id] = views.find(([, view]) => view.ownsSphere(picked)) ?? [];
-            if (id !== undefined) {
-                this.#vm.particlesControl.select(id);
+            const [particle] = views.find(([, view]) => view.ownsSphere(picked)) ?? [];
+            if (particle) {
+                this.#vm.particlesControl.select(particle.id);
                 return;
             }
         }

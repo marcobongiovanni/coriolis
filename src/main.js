@@ -7,15 +7,18 @@
 //
 //   Modello      Simulation, Particle       (src/model)
 //   Servizi      CesiumSimulationClock,     (src/services)
-//                BrowserGeolocationService
+//                BrowserGeolocationService,
+//                BrowserFileService
 //   ViewModel    SimulationViewModel        (src/viewmodel)
 //   Viste        PanelView, SceneView       (src/view)
 // ============================================================
 
 import * as Cesium from "cesium";
 import { Simulation } from "./model/simulation.js";
+import { BrowserFileService } from "./services/browserFiles.js";
 import { BrowserGeolocationService } from "./services/browserGeolocation.js";
 import { CesiumSimulationClock } from "./services/cesiumClock.js";
+import { askFileName } from "./view/panel/fileNameDialog.js";
 import { PanelView } from "./view/panel/panelView.js";
 import { SceneView } from "./view/scene/sceneView.js";
 import { SimulationViewModel } from "./viewmodel/simulationViewModel.js";
@@ -42,7 +45,8 @@ const simulation = new Simulation();
 const viewModel = new SimulationViewModel(
     simulation,
     new CesiumSimulationClock(viewer.clock, TIME_SCALE),
-    new BrowserGeolocationService(navigator.geolocation)
+    new BrowserGeolocationService(navigator.geolocation),
+    new BrowserFileService(askFileName)
 );
 
 // Prima il pannello: dà alla vista 3D la sua dimensione definitiva,
