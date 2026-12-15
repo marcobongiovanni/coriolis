@@ -941,10 +941,13 @@ class SelectableList {
     }
 }
 
-const MAX_PHYSICS_STEP = 0.5;
+const MAX_PHYSICS_STEP = 2;
 const MAX_SUBSTEPS = 20000;
 const MAX_CONTACTS_PER_STEP = 5;
 const CONTACT_BISECTIONS = 40;
+
+const RESTING_HEIGHT = 1e-3;
+const RESTING_SPEED = 1e-3;
 
 const DEFAULT_START_POSITION = { latitudeDeg: 45.0, longitudeDeg: 7.1, altitude: 0 };
 
@@ -1047,6 +1050,13 @@ class Simulation {
         return Cesium.Cartesian3.dot(particle.state.velocity, n) < 0;
     }
 
+    #isResting(particle) {
+        const n = this.#scratch.normal;
+        const c = particle.clearance(this.earth.model, n);
+        return Cesium.defined(c) && Math.abs(c) < RESTING_HEIGHT &&
+            Math.abs(Cesium.Cartesian3.dot(particle.state.velocity, n)) < RESTING_SPEED;
+    }
+
     #reflectVelocity(particle) {
         const n = this.#scratch.normal;
         const v = particle.state.velocity;
@@ -1070,10 +1080,19 @@ class Simulation {
     }
 
     #step(particle, h, contacts) {
+        const resting = this.#isResting(particle);
         this.#saveState(particle);
         this.#verletStep(particle, h);
 
-        if (!this.#isCollidingInward(particle) || contacts >= MAX_CONTACTS_PER_STEP) {
+        if (!this.#isCollidingInward(particle)) {
+            return;
+        }
+        if (resting) {
+            this.#restoreState(particle);
+            this.#slideStep(particle, h);
+            return;
+        }
+        if (contacts >= MAX_CONTACTS_PER_STEP) {
             return;
         }
 
@@ -1112,6 +1131,29 @@ class Simulation {
 
         const a1 = earthModel.gravity(p, this.#scratch.accel1);
         C3.add(v, C3.multiplyByScalar(C3.add(a0, a1, temp), 0.5 * h, temp), v);
+    }
+
+    #slideStep(particle, h) {
+        const C3 = Cesium.Cartesian3;
+        const earthModel = this.earth.model;
+        const { position: p, velocity: v } = particle.state;
+        const { accel0, accel1, normal: n, temp } = this.#scratch;
+
+        particle.clearance(earthModel, n);
+        const a0 = tangentialComponent(earthModel.gravity(p, accel0), n, accel0);
+        C3.add(v, C3.multiplyByScalar(a0, 0.5 * h, temp), v);
+        C3.add(p, C3.multiplyByScalar(v, h, temp), p);
+
+        pointAlong(p, n, -particle.clearance(earthModel, n), temp);
+        C3.clone(temp, p);
+
+        const speed = C3.magnitude(v);
+        tangentialComponent(v, n, v);
+        if (speed > 0) {
+            C3.multiplyByScalar(v, speed / C3.magnitude(v), v);
+        }
+        const a1 = tangentialComponent(earthModel.gravity(p, accel1), n, accel1);
+        C3.add(v, C3.multiplyByScalar(a1, 0.5 * h, temp), v);
     }
 }
 

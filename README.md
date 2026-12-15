@@ -73,7 +73,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/camera.js`, `cameraFraming.js` | Model | `Camera`: telecamera ferma nel sistema del padre (World o Terra), con la sua posa e l'inquadratura iniziale. |
 | `src/model/selectableList.js` | Model | `SelectableList`: insieme ordinato di elementi con nome progressivo, di cui uno selezionato. |
 | `src/model/particlePlacement.js` | Model | Posizione iniziale di una nuova particella accanto a quella selezionata, nel primo posto libero. |
-| `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione e urti. |
+| `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione, urti e scivolamento. |
 | `src/services/interfaces.js` | servizi | Interfacce `SimulationClock`, `GeolocationService` e `FileService`. |
 | `src/services/cesiumClock.js`, `browserGeolocation.js`, `browserFiles.js` | servizi | Implementazioni con l'orologio di Cesium, la Geolocation API e le finestre di apertura e salvataggio del browser. |
 | `src/viewmodel/simulationViewModel.js` | ViewModel | Stato mostrato, comandi, regole dell'interfaccia (es. controlli bloccati durante la simulazione), collegamento dei controlli alla particella selezionata. |
@@ -272,7 +272,8 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
   inquadratura iniziale;
 - `test/simulation.test.js`: gravità con e senza J2 e J4, superficie, asse
   di rotazione, registrazione della traiettoria, conservazione
-  dell'energia, rimbalzi, deriva su Terra sferica ed ellissoidale.
+  dell'energia, rimbalzi, deriva su Terra sferica ed ellissoidale,
+  scivolamento sulla superficie e distacco.
 
 `test/modelDiagram.test.js` verifica che lo schema in `MODEL.md`
 contenga esattamente le classi esportate da `src/model/` e le loro

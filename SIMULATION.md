@@ -70,3 +70,20 @@ corrispondente nel codice.
   cambiato la **Posizione iniziale** e la simulazione sia ferma a t = 0.
   Nel codice: `simulation.defaultPosition`,
   `viewModel.locateStartPosition`.
+
+- **Scivolamento**: moto di una **Particella** appoggiata alla
+  **Superficie terrestre**. Inizia quando la **Quota** è 0 e la
+  **Velocità assoluta** non ha componente lungo la **Normale locale**, per
+  esempio a t = 0 con **Quota** = 0 ed **Elevazione** = 0°. La
+  **Particella** resta sulla **Superficie terrestre** senza rimbalzare e
+  la sua velocità resta orizzontale. Non c'è attrito: della gravità agisce
+  solo la componente tangente alla **Superficie terrestre**. Lo
+  scivolamento termina con il **Distacco**.
+  Nel codice: `Simulation.#isResting`, `Simulation.#slideStep`.
+
+- **Distacco**: fine dello **Scivolamento**. Avviene quando la
+  **Velocità assoluta** è così alta che la gravità non basta più a far
+  seguire alla **Particella** la curvatura della **Superficie terrestre**
+  (circa 7.9 km/s, cioè 28500 km/h). Da quel momento la **Particella** si
+  muove nello spazio, soggetta solo alla gravità, e può rimbalzare.
+  Nel codice: `Simulation.#step`.

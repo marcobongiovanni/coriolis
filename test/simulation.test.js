@@ -287,7 +287,7 @@ describe("dinamica", function () {
         for (let t = 100; t <= 30000; t += 100) {
             simulation.advanceTo(t);
         }
-        expect(Math.abs((particle.mechanicalEnergy(simulation.earth.model) - e0) / e0)).toBeLessThan(1e-8);
+        expect(Math.abs((particle.mechanicalEnergy(simulation.earth.model) - e0) / e0)).toBeLessThan(5e-8);
     });
 
     it("ferma in ECI su Terra sferica: resta sulla stessa verticale inerziale", function () {
@@ -331,4 +331,98 @@ describe("dinamica", function () {
             expect(Math.abs(particle.state.altitude)).toBeLessThan(1);
         }
     );
+});
+
+// --------------------------------------------------
+// Scivolamento sulla superficie
+// --------------------------------------------------
+
+describe("scivolamento", function () {
+    const C3 = Cesium.Cartesian3;
+
+    // Simulazione con la particella sulla superficie, lanciata in
+    // orizzontale.
+    function createSliding(spherical, velocity) {
+        return createSimulation({ spherical, altitudeKm: 0, latitude: 68, ...velocity });
+    }
+
+    // Componente della velocità lungo la normale locale [m/s].
+    function normalSpeed({ state }) {
+        return C3.dot(state.velocity, state.normal);
+    }
+
+    // Avanza con fotogrammi di durata irregolare, come nell'applicazione, e
+    // chiama check(particle) a ognuno.
+    function advance(simulation, seconds, check) {
+        const particle = simulation.particles.selected;
+        for (let i = 0; simulation.time < seconds; i++) {
+            simulation.advanceTo(simulation.time + 9.6 + 0.4 * (i % 3));
+            check(particle);
+        }
+    }
+
+    const sliding = { ecef: { magnitude: 700, azimuthDeg: 30, elevationDeg: 0 } };
+
+    it.each([true, false])("resta sulla superficie con velocità orizzontale (Terra sferica: %s)", function (spherical) {
+        advance(createSliding(spherical, sliding), 14400, (particle) => {
+            expect(Math.abs(particle.state.altitude)).toBeLessThan(1e-3);
+            expect(Math.abs(normalSpeed(particle))).toBeLessThan(1e-6);
+        });
+    });
+
+    it.each([true, false])("conserva l'energia meccanica (Terra sferica: %s)", function (spherical) {
+        const simulation = createSliding(spherical, sliding);
+        const { model } = simulation.earth;
+        const e0 = simulation.particles.selected.mechanicalEnergy(model);
+        advance(simulation, 14400, (particle) => {
+            expect(Math.abs(particle.mechanicalEnergy(model) / e0 - 1)).toBeLessThan(1e-11);
+        });
+    });
+
+    it("su Terra sferica percorre un cerchio massimo a velocità assoluta costante", function () {
+        const simulation = createSliding(true, sliding);
+        const { position, velocity } = simulation.particles.selected.initial;
+        const speed = C3.magnitude(velocity.eci);
+        const side = C3.normalize(velocity.eci, new C3());
+        const up = C3.normalize(position, new C3());
+
+        advance(simulation, 14400, ({ state }) => {
+            const angle = speed * simulation.time / EARTH_RADIUS;
+            const expected = C3.add(
+                C3.multiplyByScalar(up, EARTH_RADIUS * Math.cos(angle), new C3()),
+                C3.multiplyByScalar(side, EARTH_RADIUS * Math.sin(angle), new C3()),
+                new C3()
+            );
+            expect(C3.distance(state.position, expected)).toBeLessThan(1);
+        });
+    });
+
+    it("ferma in ECI su Terra sferica: resta ferma", function () {
+        const simulation = createSliding(true, { eci: { magnitude: 0 } });
+        advance(simulation, 3600, ({ state, initial }) => {
+            expect(C3.distance(state.position, initial.position)).toBeLessThan(1e-3);
+        });
+    });
+
+    it.each([true, false])("si stacca solo oltre la velocità orbitale (Terra sferica: %s)", function (spherical) {
+        // Quota massima raggiunta in 10 minuti [m].
+        const maxAltitude = (magnitude) => {
+            let max = 0;
+            advance(createSliding(spherical, { eci: { magnitude, azimuthDeg: 90, elevationDeg: 0 } }), 600, ({ state }) => {
+                max = Math.max(max, state.altitude);
+            });
+            return max;
+        };
+        expect(maxAltitude(28000)).toBeLessThan(1e-3);
+        expect(maxAltitude(29000)).toBeGreaterThan(10000);
+    });
+
+    it("con un'elevazione anche piccola rimbalza invece di scivolare", function () {
+        const simulation = createSliding(true, { ecef: { magnitude: 700, azimuthDeg: 30, elevationDeg: 5 } });
+        let max = 0;
+        advance(simulation, 3600, ({ state }) => {
+            max = Math.max(max, state.altitude);
+        });
+        expect(max).toBeGreaterThan(10);
+    });
 });

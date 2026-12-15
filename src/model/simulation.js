@@ -29,12 +29,15 @@
 // - Dinamica calcolata nel sistema inerziale ECI.
 // - Integrazione Velocity Verlet a passo variabile (<= MAX_PHYSICS_STEP)
 //   con ricerca dell'istante esatto di contatto.
+// - Scivolamento senza attrito di una particella appoggiata alla
+//   superficie, finché non è così veloce da staccarsi.
 // - Urto elastico e senza attrito lungo la normale della superficie del
 //   modello di Terra scelto (vedi earth.js).
 // ============================================================
 
 import * as Cesium from "cesium";
 import { bySystem } from "../geometry/referenceFrames.js";
+import { pointAlong, tangentialComponent } from "../geometry/vectors.js";
 import { Camera } from "./camera.js";
 import { ControlledPoint } from "./controlledPoint.js";
 import { Earth } from "./earth.js";
@@ -44,10 +47,15 @@ import { RotationAxis } from "./rotationAxis.js";
 import { SceneNode } from "./sceneNode.js";
 import { SelectableList } from "./selectableList.js";
 
-const MAX_PHYSICS_STEP = 0.5;  // Passo massimo di integrazione [s]
+const MAX_PHYSICS_STEP = 2;           // Passo massimo di integrazione [s]
 const MAX_SUBSTEPS = 20000;           // Limite di sicurezza per chiamata
 const MAX_CONTACTS_PER_STEP = 5;      // Urti risolti in un singolo passo
 const CONTACT_BISECTIONS = 40;        // Iterazioni per l'istante di contatto
+
+// Una particella è appoggiata alla superficie se la quota e la velocità
+// normale sono nulle, a meno degli errori di arrotondamento.
+const RESTING_HEIGHT = 1e-3;          // [m]
+const RESTING_SPEED = 1e-3;           // [m/s]
 
 // Posizione predefinita finché il browser non fornisce la posizione
 // geografica del PC.
@@ -178,7 +186,7 @@ export class Simulation {
     }
 
     // --------------------------------------------------
-    // INTEGRAZIONE E URTI
+    // INTEGRAZIONE, URTI E SCIVOLAMENTO
     // --------------------------------------------------
 
     // Vero se la particella compenetra la superficie e si sta ancora
@@ -190,6 +198,15 @@ export class Simulation {
             return false;
         }
         return Cesium.Cartesian3.dot(particle.state.velocity, n) < 0;
+    }
+
+    // Vero se la particella è appoggiata alla superficie: la tocca e non
+    // ha velocità lungo la normale.
+    #isResting(particle) {
+        const n = this.#scratch.normal;
+        const c = particle.clearance(this.earth.model, n);
+        return Cesium.defined(c) && Math.abs(c) < RESTING_HEIGHT &&
+            Math.abs(Cesium.Cartesian3.dot(particle.state.velocity, n)) < RESTING_SPEED;
     }
 
     // Urto elastico senza attrito: inverte la componente normale della
@@ -219,15 +236,27 @@ export class Simulation {
         Cesium.Cartesian3.clone(this.#scratch.savedVelocity, particle.state.velocity);
     }
 
-    // Un passo che gestisce l'urto all'istante esatto di contatto: se a
-    // fine passo c'è compenetrazione, si cerca per bisezione l'istante del
-    // contatto, si integra fino a lì, si riflette la velocità e si integra
-    // il tempo rimanente.
+    // Un passo di moto libero, corretto se a fine passo c'è
+    // compenetrazione:
+    // - una particella che era appoggiata alla superficie scivola (se
+    //   invece il moto libero la porta fuori, si è staccata);
+    // - le altre urtano: si cerca per bisezione l'istante del contatto, si
+    //   integra fino a lì, si riflette la velocità e si integra il tempo
+    //   rimanente.
     #step(particle, h, contacts) {
+        const resting = this.#isResting(particle);
         this.#saveState(particle);
         this.#verletStep(particle, h);
 
-        if (!this.#isCollidingInward(particle) || contacts >= MAX_CONTACTS_PER_STEP) {
+        if (!this.#isCollidingInward(particle)) {
+            return;
+        }
+        if (resting) {
+            this.#restoreState(particle);
+            this.#slideStep(particle, h);
+            return;
+        }
+        if (contacts >= MAX_CONTACTS_PER_STEP) {
             return;
         }
 
@@ -269,5 +298,32 @@ export class Simulation {
 
         const a1 = earthModel.gravity(p, this.#scratch.accel1);
         C3.add(v, C3.multiplyByScalar(C3.add(a0, a1, temp), 0.5 * h, temp), v);
+    }
+
+    // Velocity Verlet vincolato alla superficie, senza attrito: agisce solo
+    // la componente tangente della gravità. La posizione è riportata sulla
+    // superficie e la velocità sul piano tangente, senza cambiarne il
+    // modulo: la reazione della superficie non compie lavoro.
+    #slideStep(particle, h) {
+        const C3 = Cesium.Cartesian3;
+        const earthModel = this.earth.model;
+        const { position: p, velocity: v } = particle.state;
+        const { accel0, accel1, normal: n, temp } = this.#scratch;
+
+        particle.clearance(earthModel, n);
+        const a0 = tangentialComponent(earthModel.gravity(p, accel0), n, accel0);
+        C3.add(v, C3.multiplyByScalar(a0, 0.5 * h, temp), v); // Velocità a metà passo
+        C3.add(p, C3.multiplyByScalar(v, h, temp), p);
+
+        pointAlong(p, n, -particle.clearance(earthModel, n), temp);
+        C3.clone(temp, p);
+
+        const speed = C3.magnitude(v);
+        tangentialComponent(v, n, v);
+        if (speed > 0) {
+            C3.multiplyByScalar(v, speed / C3.magnitude(v), v);
+        }
+        const a1 = tangentialComponent(earthModel.gravity(p, accel1), n, accel1);
+        C3.add(v, C3.multiplyByScalar(a1, 0.5 * h, temp), v);
     }
 }

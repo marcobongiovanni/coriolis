@@ -1,0 +1,306 @@
+{
+    "version": 1,
+    "selected": 1,
+    "elements": [
+        {
+            "number": 1,
+            "position": {
+                "latitude": 72.1595,
+                "longitude": 12,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 0,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        },
+        {
+            "number": 2,
+            "position": {
+                "latitude": 71.2484,
+                "longitude": 19.3694,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 42.9095,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        },
+        {
+            "number": 3,
+            "position": {
+                "latitude": 69.0429,
+                "longitude": 22.7523,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 82.0052,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        },
+        {
+            "number": 4,
+            "position": {
+                "latitude": 66.5893,
+                "longitude": 21.6704,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 116.9202,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        },
+        {
+            "number": 5,
+            "position": {
+                "latitude": 64.7685,
+                "longitude": 17.5538,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 149.089,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        },
+        {
+            "number": 6,
+            "position": {
+                "latitude": 64.1046,
+                "longitude": 12,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 180,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        },
+        {
+            "number": 7,
+            "position": {
+                "latitude": 64.7685,
+                "longitude": 6.4462,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 210.911,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        },
+        {
+            "number": 8,
+            "position": {
+                "latitude": 66.5893,
+                "longitude": 2.3296,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 243.0798,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        },
+        {
+            "number": 9,
+            "position": {
+                "latitude": 69.0429,
+                "longitude": 1.2477,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 277.9948,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        },
+        {
+            "number": 10,
+            "position": {
+                "latitude": 71.2484,
+                "longitude": 4.6306,
+                "altitude": 0
+            },
+            "velocity": {
+                "magnitude": 700,
+                "azimuth": 317.0905,
+                "elevation": 0
+            },
+            "visibility": {
+                "frame": {
+                    "eci": false,
+                    "ecef": false
+                },
+                "track": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "velocity": {
+                    "eci": false,
+                    "ecef": true
+                },
+                "coriolis": {
+                    "ecef": false
+                }
+            }
+        }
+    ]
+}
