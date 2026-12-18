@@ -106,14 +106,14 @@ describe("gerarchia della simulazione", function () {
             earth, rotationAxis, cameras.eci,
             ...particles.flatMap((particle) => [
                 particle, particle.startFrames.eci, particle.trajectories.eci,
-                particle.velocityArrows.eci, particle.velocityHandles.eci
+                particle.velocityArrows.eci
             ])
         ]));
         expect(new Set(earth.children)).toEqual(new Set([
             cameras.ecef,
             ...particles.flatMap((particle) => [
                 particle.startFrames.ecef, particle.trajectories.ecef, particle.velocityArrows.ecef,
-                particle.coriolisArrow, particle.positionHandle, particle.velocityHandles.ecef
+                particle.coriolisArrow
             ])
         ]));
     }

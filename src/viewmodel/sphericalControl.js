@@ -4,12 +4,12 @@
 // vettore controllato (vedi SPHERICAL_CONTROL.md).
 //
 // Parametri di un'istanza, oltre a quelli comuni (vedi HandleControl):
-//   vettore controllato e scala del vettore -> SphericalHandle (modello)
+//   vettore controllato e scala del vettore -> SphericalHandle
 //   unità e passo del modulo   -> magnitudeUnit, magnitudeStep
 // ============================================================
 
 import { VECTOR_LIMITS } from "../model/controlledVector.js";
-import { SPHERICAL_HANDLE_COORDINATES } from "../model/sphericalHandle.js";
+import { SPHERICAL_HANDLE_COORDINATES } from "./sphericalHandle.js";
 import { HandleControl } from "./handleControl.js";
 
 export class SphericalControl extends HandleControl {

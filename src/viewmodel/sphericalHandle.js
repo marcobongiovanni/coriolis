@@ -2,8 +2,8 @@
 // sphericalHandle.js — Maniglia sferica: modifica un vettore
 // controllato trascinandola nella scena (vedi SPHERICAL_CONTROL.md).
 //
-// È la terna di riferimento del vettore, che è rappresentato a partire
-// dalla sua origine. Modalità (vedi ControlHandle):
+// Ha la posa della terna di riferimento del vettore, che è rappresentato a
+// partire dalla sua origine. Modalità (vedi ControlHandle):
 //   "magnitude" trascinamento lungo la retta del vettore;
 //   "azimuth"   trascinamento attorno all'asse Z (Su);
 //   "elevation" trascinamento nel piano verticale del vettore.
@@ -22,9 +22,11 @@ export class SphericalHandle extends ControlHandle {
     scale; // Scala del vettore: metri nella scena per unità del modulo
 
     // "vector": vettore controllato (ControlledVector);
-    // "size": dimensione della maniglia [m].
-    constructor(vector, size, scale) {
-        super(vector, SPHERICAL_HANDLE_COORDINATES, size);
+    // "frame": sua terna di riferimento (EnuFrame);
+    // "size": dimensione della maniglia [m];
+    // "scale": scala del vettore.
+    constructor(vector, frame, size, scale) {
+        super(vector, frame, SPHERICAL_HANDLE_COORDINATES, size);
         this.scale = scale;
     }
 

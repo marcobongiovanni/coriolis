@@ -5,7 +5,7 @@
 //
 // Parametri comuni di un'istanza:
 //   terna di riferimento e dimensione della maniglia
-//                              -> ControlHandle (modello)
+//                              -> ControlHandle
 //   condizione di attivazione  -> isActive()
 //   effetto della modifica     -> edit(change)
 // La grandezza può appartenere all'elemento selezionato di un insieme:

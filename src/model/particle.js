@@ -30,13 +30,11 @@
 //   - freccia della componente orizzontale dell'accelerazione di
 //     Coriolis;
 //   - terne locali assoluta e relativa nella posizione iniziale;
-//   - maniglie della posizione iniziale e della velocità iniziale;
 //   - traiettorie assoluta e relativa del centro della sfera.
-// Frecce, terne, maniglie e traiettorie sono nodi della scena che
-// Simulation appende a World (assoluti, chiave "eci") o alla Terra
-// (relativi, chiave "ecef", la freccia di Coriolis e la maniglia della
-// posizione), non alla particella: la particella li conserva come
-// riferimenti (vedi sceneNodes).
+// Frecce, terne e traiettorie sono nodi della scena che Simulation
+// appende a World (assoluti, chiave "eci") o alla Terra (relativi, chiave
+// "ecef", e la freccia di Coriolis), non alla particella: la particella li
+// conserva come riferimenti (vedi sceneNodes).
 //
 // Ciò che è comune a tutte le particelle (modello di Terra, tempo,
 // integrazione) è in Simulation. Il modello di Terra viene passato ai
@@ -50,20 +48,13 @@ import * as Cesium from "cesium";
 import { KMH_PER_MS, bySystem } from "../geometry/referenceFrames.js";
 import { pointAlong, tangentialComponent } from "../geometry/vectors.js";
 import { Arrow } from "./arrow.js";
-import { CartesianHandle } from "./cartesianHandle.js";
 import { ControlledPoint } from "./controlledPoint.js";
 import { ControlledVector } from "./controlledVector.js";
 import { EnuFrame } from "./enuFrame.js";
 import { SceneNode } from "./sceneNode.js";
-import { SphericalHandle } from "./sphericalHandle.js";
 import { Trajectory } from "./trajectory.js";
 
 export const DEFAULT_PARTICLE_RADIUS = 125000; // [m] raggio della sfera disegnata
-
-// Scala con cui le velocità sono rappresentate nella scena (frecce e
-// maniglie): lunghezza pari allo spazio percorso in 600 s a velocità
-// costante (es. 1 km/s -> 600 km).
-export const VELOCITY_METERS_PER_MS = 600; // [m per m/s]
 
 export class Particle extends SceneNode {
     // Raggio della sfera con cui la particella è disegnata [m]: non
@@ -118,15 +109,6 @@ export class Particle extends SceneNode {
     // centro della sfera a t = 0.
     startFrames;
 
-    // Maniglia della posizione iniziale: stessa posa della terna locale
-    // relativa, dimensione pari al raggio della sfera.
-    positionHandle;
-
-    // Maniglie della velocità iniziale assoluta (eci) e relativa (ecef):
-    // stessa posa della terna locale corrispondente, dimensione pari al
-    // raggio della sfera.
-    velocityHandles;
-
     // Traiettorie assoluta (eci) e relativa (ecef): posizioni del centro
     // della sfera dall'inizio della simulazione.
     trajectories;
@@ -154,10 +136,6 @@ export class Particle extends SceneNode {
             return tangentialComponent(coriolis, state.normal, coriolis);
         });
         this.startFrames = bySystem(() => new EnuFrame());
-        this.positionHandle = new CartesianHandle(this.startPosition, radius);
-        this.velocityHandles = bySystem((system) => new SphericalHandle(
-            this.velocity[system], radius, VELOCITY_METERS_PER_MS / KMH_PER_MS
-        ));
         this.trajectories = bySystem(() => new Trajectory());
     }
 
@@ -167,12 +145,11 @@ export class Particle extends SceneNode {
         const ofSystem = (system) => [
             this.startFrames[system],     // Terna locale
             this.trajectories[system],    // Traiettoria
-            this.velocityArrows[system],  // Freccia della velocità
-            this.velocityHandles[system]  // Maniglia della velocità
+            this.velocityArrows[system]   // Freccia della velocità
         ];
         return {
             eci: [this, ...ofSystem("eci")],
-            ecef: [...ofSystem("ecef"), this.coriolisArrow, this.positionHandle]
+            ecef: [...ofSystem("ecef"), this.coriolisArrow]
         };
     }
 
@@ -196,15 +173,11 @@ export class Particle extends SceneNode {
         this.updateDerivedState(earthModel);
         C3.clone(this.state.sphereCenter, initial.sphereCenter);
 
-        // Terne e maniglie con origine nel centro della sfera e asse Su
+        // Terne con origine nel centro della sfera e asse Su
         // lungo la normale locale del modello di Terra; ai poli Est è
         // quello del meridiano della longitudine iniziale.
         C3.clone(this.state.normal, initial.normal);
-        [
-            ...Object.values(this.startFrames),
-            this.positionHandle,
-            ...Object.values(this.velocityHandles)
-        ].forEach((frame) => {
+        Object.values(this.startFrames).forEach((frame) => {
             frame.placeAt(initial.sphereCenter, initial.normal, this, 0, start.longitudeDeg);
         });
         this.#computeInitialVelocity();

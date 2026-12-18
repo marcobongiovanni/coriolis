@@ -466,104 +466,6 @@ class Arrow extends SceneNode {
     }
 }
 
-class EnuFrame extends SceneNode {
-    #scratchTranspose = new Cesium.Matrix3();
-
-    placeAt(origin, up, source, seconds = 0, poleLongitudeDeg = 0) {
-        const axes = matrixAxes(enuRotation(up, poleLongitudeDeg));
-        if (source) {
-            this.setPoseFrom(source, origin, axes, seconds);
-        } else {
-            this.setPose(origin, axes);
-        }
-    }
-
-    toCartesian(local, result = new Cesium.Cartesian3()) {
-        return Cesium.Matrix3.multiplyByVector(this.orientation, local, result);
-    }
-
-    toLocal(vector, result = new Cesium.Cartesian3()) {
-        const transpose = Cesium.Matrix3.transpose(this.orientation, this.#scratchTranspose);
-        return Cesium.Matrix3.multiplyByVector(transpose, vector, result);
-    }
-}
-
-class ControlHandle extends EnuFrame {
-    target;
-    modes;
-    size;
-
-    #coordinateNames;
-    #mode = null;
-    #dragStart;
-
-    constructor(target, coordinateNames, size) {
-        super();
-        this.target = target;
-        this.modes = Object.keys(coordinateNames);
-        this.size = size;
-        this.#coordinateNames = coordinateNames;
-    }
-
-    get mode() {
-        return this.#mode;
-    }
-
-    isModeAllowed(mode) {
-        return mode === null || this.modes.includes(mode);
-    }
-
-    setMode(mode) {
-        if (mode !== this.#mode && this.isModeAllowed(mode)) {
-            this.#mode = mode;
-            this.endDrag();
-        }
-    }
-
-    get hasExtent() {
-        return true;
-    }
-
-    get dragging() {
-        return this.#dragStart !== undefined;
-    }
-
-    beginDrag() {
-        this.#dragStart = this.#mode === null ? undefined : this.target.coordinates;
-    }
-
-    drag(offset) {
-        if (this.dragging) {
-            const name = this.#coordinateNames[this.#mode];
-            this.target.change({ [name]: this.#dragStart[name] + this.variation(offset) });
-        }
-    }
-
-    variation(offset) {
-        return offset;
-    }
-
-    endDrag() {
-        this.#dragStart = undefined;
-    }
-}
-
-const CARTESIAN_HANDLE_COORDINATES = {
-    longitude: "longitudeDeg",
-    latitude: "latitudeDeg",
-    altitude: "altitude"
-};
-
-class CartesianHandle extends ControlHandle {
-    constructor(point, size) {
-        super(point, CARTESIAN_HANDLE_COORDINATES, size);
-    }
-
-    isModeAllowed(mode) {
-        return super.isModeAllowed(mode) && !(mode === "longitude" && this.target.atPole);
-    }
-}
-
 const MIN_DIRECTION_COMPONENT = 1e-9;
 
 const VECTOR_LIMITS = Object.freeze({
@@ -615,30 +517,25 @@ class ControlledVector extends ControlledQuantity {
     }
 }
 
-const SPHERICAL_HANDLE_COORDINATES = {
-    magnitude: "magnitude",
-    azimuth: "azimuthDeg",
-    elevation: "elevationDeg"
-};
+class EnuFrame extends SceneNode {
+    #scratchTranspose = new Cesium.Matrix3();
 
-class SphericalHandle extends ControlHandle {
-    scale;
-
-    constructor(vector, size, scale) {
-        super(vector, SPHERICAL_HANDLE_COORDINATES, size);
-        this.scale = scale;
+    placeAt(origin, up, source, seconds = 0, poleLongitudeDeg = 0) {
+        const axes = matrixAxes(enuRotation(up, poleLongitudeDeg));
+        if (source) {
+            this.setPoseFrom(source, origin, axes, seconds);
+        } else {
+            this.setPose(origin, axes);
+        }
     }
 
-    get length() {
-        return this.target.magnitude * this.scale;
+    toCartesian(local, result = new Cesium.Cartesian3()) {
+        return Cesium.Matrix3.multiplyByVector(this.orientation, local, result);
     }
 
-    get hasExtent() {
-        return this.length > 0;
-    }
-
-    variation(offset) {
-        return this.mode === "magnitude" ? offset / this.scale : offset;
+    toLocal(vector, result = new Cesium.Cartesian3()) {
+        const transpose = Cesium.Matrix3.transpose(this.orientation, this.#scratchTranspose);
+        return Cesium.Matrix3.multiplyByVector(transpose, vector, result);
     }
 }
 
@@ -664,8 +561,6 @@ class Trajectory extends SceneNode {
 }
 
 const DEFAULT_PARTICLE_RADIUS = 125000;
-
-const VELOCITY_METERS_PER_MS = 600;
 
 class Particle extends SceneNode {
     radius;
@@ -699,10 +594,6 @@ class Particle extends SceneNode {
 
     startFrames;
 
-    positionHandle;
-
-    velocityHandles;
-
     trajectories;
 
     #rotationAxis;
@@ -723,10 +614,6 @@ class Particle extends SceneNode {
             return tangentialComponent(coriolis, state.normal, coriolis);
         });
         this.startFrames = bySystem(() => new EnuFrame());
-        this.positionHandle = new CartesianHandle(this.startPosition, radius);
-        this.velocityHandles = bySystem((system) => new SphericalHandle(
-            this.velocity[system], radius, VELOCITY_METERS_PER_MS / KMH_PER_MS
-        ));
         this.trajectories = bySystem(() => new Trajectory());
     }
 
@@ -734,12 +621,11 @@ class Particle extends SceneNode {
         const ofSystem = (system) => [
             this.startFrames[system],
             this.trajectories[system],
-            this.velocityArrows[system],
-            this.velocityHandles[system]
+            this.velocityArrows[system]
         ];
         return {
             eci: [this, ...ofSystem("eci")],
-            ecef: [...ofSystem("ecef"), this.coriolisArrow, this.positionHandle]
+            ecef: [...ofSystem("ecef"), this.coriolisArrow]
         };
     }
 
@@ -754,11 +640,7 @@ class Particle extends SceneNode {
         C3.clone(this.state.sphereCenter, initial.sphereCenter);
 
         C3.clone(this.state.normal, initial.normal);
-        [
-            ...Object.values(this.startFrames),
-            this.positionHandle,
-            ...Object.values(this.velocityHandles)
-        ].forEach((frame) => {
+        Object.values(this.startFrames).forEach((frame) => {
             frame.placeAt(initial.sphereCenter, initial.normal, this, 0, start.longitudeDeg);
         });
         this.#computeInitialVelocity();
@@ -3127,10 +3009,10 @@ class SceneView {
 
         this.#addRotationAxis();
         this.#positionHandle = this.#addHandle(
-            viewModel.startPositionControl, cartesianHandleShape, (state) => state.positionHandle
+            viewModel.startPositionControl, cartesianHandleShape, (handles) => handles.position
         );
         this.#velocityHandles = bySystem((system) => this.#addHandle(
-            viewModel.velocityControls[system], sphericalHandleShape, (state) => state.velocityHandles[system]
+            viewModel.velocityControls[system], sphericalHandleShape, (handles) => handles.velocities[system]
         ));
         this.#installClick();
 
@@ -3198,7 +3080,7 @@ class SceneView {
 
     #addHandle(control, shapeOf, poseOf) {
         return new HandleView(
-            this.#viewer, this.#vm, control, shapeOf(control), () => poseOf(this.#vm.frame.selected)
+            this.#viewer, this.#vm, control, shapeOf(control), () => poseOf(this.#vm.frame.handles)
         );
     }
 
@@ -3310,6 +3192,87 @@ function readVisibility(data, visibleItems) {
             Object.keys(systems).map((system) => [system, choices.boolean(system)])
         )];
     }));
+}
+
+class ControlHandle {
+    target;
+    modes;
+    size;
+
+    #frame;
+    #coordinateNames;
+    #mode = null;
+    #dragStart;
+
+    constructor(target, frame, coordinateNames, size) {
+        this.target = target;
+        this.#frame = frame;
+        this.modes = Object.keys(coordinateNames);
+        this.size = size;
+        this.#coordinateNames = coordinateNames;
+    }
+
+    poseIn(node, seconds) {
+        return this.#frame.poseIn(node, seconds);
+    }
+
+    get mode() {
+        return this.#mode;
+    }
+
+    isModeAllowed(mode) {
+        return mode === null || this.modes.includes(mode);
+    }
+
+    setMode(mode) {
+        if (mode !== this.#mode && this.isModeAllowed(mode)) {
+            this.#mode = mode;
+            this.endDrag();
+        }
+    }
+
+    get hasExtent() {
+        return true;
+    }
+
+    get dragging() {
+        return this.#dragStart !== undefined;
+    }
+
+    beginDrag() {
+        this.#dragStart = this.#mode === null ? undefined : this.target.coordinates;
+    }
+
+    drag(offset) {
+        if (this.dragging) {
+            const name = this.#coordinateNames[this.#mode];
+            this.target.change({ [name]: this.#dragStart[name] + this.variation(offset) });
+        }
+    }
+
+    variation(offset) {
+        return offset;
+    }
+
+    endDrag() {
+        this.#dragStart = undefined;
+    }
+}
+
+const CARTESIAN_HANDLE_COORDINATES = {
+    longitude: "longitudeDeg",
+    latitude: "latitudeDeg",
+    altitude: "altitude"
+};
+
+class CartesianHandle extends ControlHandle {
+    constructor(point, frame, size) {
+        super(point, frame, CARTESIAN_HANDLE_COORDINATES, size);
+    }
+
+    isModeAllowed(mode) {
+        return super.isModeAllowed(mode) && !(mode === "longitude" && this.target.atPole);
+    }
 }
 
 class HandleControl {
@@ -3708,6 +3671,56 @@ class Observable {
     }
 }
 
+const SPHERICAL_HANDLE_COORDINATES = {
+    magnitude: "magnitude",
+    azimuth: "azimuthDeg",
+    elevation: "elevationDeg"
+};
+
+class SphericalHandle extends ControlHandle {
+    scale;
+
+    constructor(vector, frame, size, scale) {
+        super(vector, frame, SPHERICAL_HANDLE_COORDINATES, size);
+        this.scale = scale;
+    }
+
+    get length() {
+        return this.target.magnitude * this.scale;
+    }
+
+    get hasExtent() {
+        return this.length > 0;
+    }
+
+    variation(offset) {
+        return this.mode === "magnitude" ? offset / this.scale : offset;
+    }
+}
+
+const VELOCITY_METERS_PER_MS = 600;
+
+class ParticleHandles {
+    position;
+
+    velocities;
+
+    constructor(particle) {
+        const { radius, startFrames, startPosition, velocity } = particle;
+        this.position = new CartesianHandle(startPosition, startFrames.ecef, radius);
+        this.velocities = bySystem((system) => new SphericalHandle(
+            velocity[system], startFrames[system], radius, VELOCITY_METERS_PER_MS / KMH_PER_MS
+        ));
+    }
+
+    posesIn(node, seconds) {
+        return {
+            position: this.position.poseIn(node, seconds),
+            velocities: bySystem((system) => this.velocities[system].poseIn(node, seconds))
+        };
+    }
+}
+
 function allVisible() {
     return {
         frame: { eci: true, ecef: true },
@@ -3773,8 +3786,6 @@ class ParticleViewModel {
             velocities: velocities,
             coriolis: coriolis,
             referenceFrames: bySystem((system) => particle.startFrames[system].poseIn(earth, seconds)),
-            positionHandle: particle.positionHandle.poseIn(earth, seconds),
-            velocityHandles: bySystem((system) => particle.velocityHandles[system].poseIn(earth, seconds)),
             trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),
             status: {
                 ...geographicPosition(earth.model, positionEcef),
@@ -3877,6 +3888,7 @@ class SimulationViewModel {
 
     #simulation;
     #particleViewModels = new WeakMap();
+    #particleHandles = new WeakMap();
     #particlesFromFile = new WeakSet();
     #clock;
     #geolocation;
@@ -4110,6 +4122,7 @@ class SimulationViewModel {
             seconds: seconds,
             particles: particles,
             selected: selected,
+            handles: this.#selectedHandles?.posesIn(earth, seconds),
             status: { timeSeconds: seconds, ...selected?.status }
         });
         this.#events.emit("frame", this.#frame);
@@ -4146,13 +4159,21 @@ class SimulationViewModel {
         return particle;
     }
 
-    #followSelection() {
+    get #selectedHandles() {
         const particle = this.#simulation.particles.selected;
-        this.startPositionControl.setHandle(particle?.positionHandle ?? null);
+        if (particle && !this.#particleHandles.has(particle)) {
+            this.#particleHandles.set(particle, new ParticleHandles(particle));
+        }
+        return this.#particleHandles.get(particle);
+    }
+
+    #followSelection() {
+        const handles = this.#selectedHandles;
+        this.startPositionControl.setHandle(handles?.position ?? null);
         Object.entries(this.velocityControls).forEach(([system, control]) => {
-            control.setHandle(particle?.velocityHandles[system] ?? null);
+            control.setHandle(handles?.velocities[system] ?? null);
         });
-        this.#pickMode = this.pickMode && particle !== null;
+        this.#pickMode = this.pickMode && handles !== undefined;
     }
 
     #editAtStart(change) {

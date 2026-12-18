@@ -27,8 +27,7 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   **Nodo Asse di rotazione**, **Telecamera ECI** e, per ogni elemento
   dell'**Insieme delle particelle**, **Nodo Particella**,
   **Terna locale assoluta**, **Traiettoria assoluta**,
-  **Freccia della velocità assoluta**, **Maniglia sferica** della
-  **Velocità assoluta**.
+  **Freccia della velocità assoluta**.
   Nel codice: `simulation.world`.
 
 - **Nodo Terra**: **Nodo di scena** che rappresenta la **Terra**. Il suo
@@ -39,9 +38,7 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   **Telecamera ECEF** e, per ogni elemento
   dell'**Insieme delle particelle**, **Terna locale relativa**,
   **Traiettoria relativa**, **Freccia della velocità relativa**,
-  **Freccia dell'accelerazione di Coriolis**,
-  **Maniglia cartesiana** della **Posizione iniziale**,
-  **Maniglia sferica** della **Velocità relativa**.
+  **Freccia dell'accelerazione di Coriolis**.
   Nel codice: `Earth`, `simulation.earth`.
 
 - **Nodo Asse di rotazione**: **Nodo di scena** che rappresenta
@@ -55,8 +52,8 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   sistema di coordinate coincide con quello di **World** (**ECI**): la
   **Particella** si sposta al suo interno. È raffigurato dalla **Sfera**.
   Figlio di **World**, non ha figli: gli elementi che si riferiscono alla
-  **Particella** (ogni **Freccia**, **Traiettoria**, **Terna locale** e
-  **Maniglia**) sono figli di **World** o del **Nodo Terra**.
+  **Particella** (ogni **Freccia**, **Traiettoria** e
+  **Terna locale**) sono figli di **World** o del **Nodo Terra**.
   Nel codice: `Particle`, `simulation.particles`.
 
 - **Sfera**: forma geometrica con cui la **Particella** è disegnata

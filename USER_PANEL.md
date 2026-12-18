@@ -152,7 +152,7 @@ non si vede.
   **Scelta del punto sul globo** e con l'arrivo della posizione geografica
   del PC (vedi **Posizione predefinita**).
   Nel codice: `viewModel.startPositionControl` (`CartesianControl`),
-  `particle.startPosition` (`ControlledPoint`), `particle.positionHandle`
+  `particle.startPosition` (`ControlledPoint`), `ParticleHandles.position`
   (`CartesianHandle`), `viewModel.editableAtStart`,
   `PanelView.#buildStartSection`.
 
@@ -176,7 +176,7 @@ non si vede.
 
   Nel codice: `viewModel.velocityControls.ecef` (`SphericalControl`),
   `particle.velocity.ecef` (`ControlledVector`),
-  `particle.velocityHandles.ecef` (`SphericalHandle`),
+  `ParticleHandles.velocities.ecef` (`SphericalHandle`),
   `viewModel.editableAtStart`, `PanelView.#buildVelocitySection`.
 
 - **Controllo della velocità assoluta**: istanza del

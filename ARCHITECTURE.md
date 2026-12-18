@@ -56,7 +56,7 @@ The project follows the MVVM paradigm.
 - The presentation state belongs to the ViewModel: selection, visibility,
   cameras, handles (mode and dragging) and drawing scales.
 - Presentation elements with a pose (cameras, handles) may derive from
-  SceneNode, but belong to the ViewModel.
+  SceneNode or take the pose of a node, but belong to the ViewModel.
 - Each ViewModel has one responsibility. The main one composes the others.
 - External sources are used only through the service interfaces.
 - Expected errors become messages for the user. Unexpected errors must not
@@ -100,8 +100,6 @@ The code does not yet follow these rules. Remove each item from the list
 when the code complies with it.
 - The presentation state belongs to the ViewModel. These parts are still in
   the Model:
-  - handles: ControlHandle, CartesianHandle, SphericalHandle;
   - cameras: Camera and its framing;
   - the selected element: SelectableList;
-  - the drawing scale of the velocities: VELOCITY_METERS_PER_MS;
   - the radius of the drawn sphere: Particle.radius.

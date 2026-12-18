@@ -13,13 +13,11 @@
 //          -> Telecamera ECEF
 //          -> per ogni particella: terna locale relativa, traiettoria
 //             relativa, freccia della velocità relativa, freccia
-//             dell'accelerazione di Coriolis, maniglia della posizione,
-//             maniglia della velocità relativa
+//             dell'accelerazione di Coriolis
 //     -> asse di rotazione
 //     -> Telecamera ECI
 //     -> per ogni particella: la particella, terna locale assoluta,
-//        traiettoria assoluta, freccia della velocità assoluta, maniglia
-//        della velocità assoluta
+//        traiettoria assoluta, freccia della velocità assoluta
 // Le telecamere non partecipano alla dinamica.
 //
 // Non dipende dal livello di presentazione (né Viewer, né DOM, né

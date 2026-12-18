@@ -186,17 +186,11 @@ describe("frecce della velocità", function () {
     });
 });
 
-// Nodi posti nella posizione iniziale: terne e maniglie.
-function startNodes(particle) {
-    const { startFrames, positionHandle, velocityHandles } = particle;
-    return [...Object.values(startFrames), positionHandle, ...Object.values(velocityHandles)];
-}
-
-describe("terne e maniglie nella posizione iniziale", function () {
+describe("terne nella posizione iniziale", function () {
     it("hanno origine nel centro iniziale della sfera e assi Est, Nord, Su", function () {
         const { particles: { selected: particle }, earth } = createSimulation({ latitude: 30, longitude: 100 });
         const enu = enuRotation(particle.initial.normal);
-        startNodes(particle).forEach((frame) => {
+        Object.values(particle.startFrames).forEach((frame) => {
             const { position: origin, axes } = frame.poseIn(earth, 0);
             expect(Cesium.Cartesian3.distance(origin, particle.initial.sphereCenter)).toBeLessThan(1e-6);
             axes.forEach((axis, i) => {
@@ -210,7 +204,7 @@ describe("terne e maniglie nella posizione iniziale", function () {
         const { particles: { selected: particle }, earth } = createSimulation({ latitude: 89, longitude: 90 });
         particle.startPosition.change({ latitudeDeg: 90 });
         particle.reset(earth.model);
-        startNodes(particle).forEach((frame) => {
+        Object.values(particle.startFrames).forEach((frame) => {
             const [east, north] = frame.poseIn(earth, 0).axes;
             expect(Cesium.Cartesian3.distance(east, new Cesium.Cartesian3(-1, 0, 0))).toBeLessThan(1e-12);
             expect(Cesium.Cartesian3.distance(north, new Cesium.Cartesian3(0, -1, 0))).toBeLessThan(1e-12);

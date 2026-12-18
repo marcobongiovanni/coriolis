@@ -34,7 +34,8 @@ può essere in questo file o altrove.
   Nel codice: `ControlledQuantity`.
 
 - **Terna di riferimento**: **Terna locale** che determina posizione e
-  orientamento della **Maniglia**.
+  orientamento della **Maniglia**. La **Maniglia** non è un
+  **Nodo di scena**: ha la posa di questa terna.
 
 - **Dimensione della maniglia**: lunghezza da cui dipendono le dimensioni
   della **Maniglia**.

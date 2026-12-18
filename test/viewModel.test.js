@@ -306,11 +306,9 @@ describe("maniglia della posizione iniziale", function () {
     });
 
     it("lo stato a un istante contiene la posa della maniglia, uguale alla terna locale relativa", function () {
-        const { positionHandle, referenceFrames } = vm.frame.selected;
-        expect(Cesium.Cartesian3.distance(positionHandle.position, referenceFrames.ecef.position)).toBeLessThan(1e-6);
-        positionHandle.axes.forEach((axis, i) => {
-            expect(Cesium.Cartesian3.distance(axis, referenceFrames.ecef.axes[i])).toBeLessThan(1e-12);
-        });
+        const { handles, selected } = vm.frame;
+        expect(handles.position).toEqual(selected.referenceFrames.ecef);
+        expect(vm.startPositionControl.handleSize).toBe(vm.selectedParticle.radius);
     });
 });
 
@@ -349,8 +347,8 @@ describe("maniglie della velocità iniziale", function () {
     });
 
     it("a t = 0 hanno la posa delle terne locali", function () {
-        const { velocityHandles, referenceFrames } = vm.frame.selected;
-        expect(velocityHandles).toEqual(referenceFrames);
+        const { handles, selected } = vm.frame;
+        expect(handles.velocities).toEqual(selected.referenceFrames);
     });
 });
 
@@ -369,6 +367,7 @@ describe("particelle", function () {
         expect([vm.startPositionControl.altitude, vm.velocityControls.eci.magnitude]).toEqual([undefined, undefined]);
         expect(vm.startPositionControl.setHandleMode("latitude")).toBe(false);
         expect(vm.frame.status).toEqual({ timeSeconds: 0 });
+        expect(vm.frame.handles).toBeUndefined();
         vm.particlesControl.add();
         expect(vm.canTogglePlay).toBe(true);
         expect(vm.startPositionControl.latitudeDeg).toBe(45);
@@ -419,8 +418,10 @@ describe("particelle", function () {
         vm.startPositionControl.setHandleMode("altitude");
         vm.particlesControl.select(1);
         expect(vm.startPositionControl.handleMode).toBe("altitude");
-        const [first, second] = simulation.particles.items;
-        expect([first.positionHandle.mode, second.positionHandle.mode]).toEqual(["altitude", null]);
+        // Quella della particella precedente non resta attiva.
+        vm.startPositionControl.setHandleMode(null);
+        vm.particlesControl.select(2);
+        expect(vm.startPositionControl.handleMode).toBeNull();
     });
 
     it("togliere l'ultima particella chiude la scelta del punto sul globo", function () {

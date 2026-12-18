@@ -4,12 +4,12 @@
 // un punto controllato (vedi CARTESIAN_CONTROL.md).
 //
 // Parametri di un'istanza, oltre a quelli comuni (vedi HandleControl):
-//   punto controllato          -> CartesianHandle (modello)
+//   punto controllato          -> CartesianHandle
 //   unità e passo della quota  -> altitudeUnit, altitudeStep
 // ============================================================
 
-import { CARTESIAN_HANDLE_COORDINATES } from "../model/cartesianHandle.js";
 import { POINT_LIMITS } from "../model/controlledPoint.js";
+import { CARTESIAN_HANDLE_COORDINATES } from "./cartesianHandle.js";
 import { HandleControl } from "./handleControl.js";
 
 export class CartesianControl extends HandleControl {

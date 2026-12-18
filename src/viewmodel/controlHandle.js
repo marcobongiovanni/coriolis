@@ -3,34 +3,38 @@
 // grandezza controllata trascinandole nella scena: CartesianHandle e
 // SphericalHandle (vedi HANDLE_CONTROL.md).
 //
-// È la terna di riferimento della grandezza (EnuFrame), posizionata con
-// placeAt() da chi possiede la maniglia. Opera in una modalità alla
-// volta, una per coordinata della grandezza; senza modalità (null) non è
-// in uso.
+// Ha la posa della terna di riferimento della grandezza (EnuFrame), che
+// appartiene al modello. Opera in una modalità alla volta, una per
+// coordinata della grandezza; senza modalità (null) non è in uso.
 //
 // Le sottoclassi danno la coordinata modificata da ogni modalità e possono
 // ridefinire isModeAllowed, hasExtent e variation.
 // ============================================================
 
-import { EnuFrame } from "./enuFrame.js";
-
-export class ControlHandle extends EnuFrame {
+export class ControlHandle {
     target; // Grandezza controllata (ControlledQuantity)
     modes;  // Modalità, nell'ordine delle figure rossa, verde e blu
     size;   // Dimensione della maniglia [m]
 
+    #frame;           // Terna di riferimento (EnuFrame)
     #coordinateNames; // { modalità: nome della coordinata di "target" }
     #mode = null;
     #dragStart; // Coordinate all'inizio del trascinamento
 
     // "coordinateNames": coordinata modificata da ogni modalità, nell'ordine
     // delle figure rossa, verde e blu.
-    constructor(target, coordinateNames, size) {
-        super();
+    constructor(target, frame, coordinateNames, size) {
         this.target = target;
+        this.#frame = frame;
         this.modes = Object.keys(coordinateNames);
         this.size = size;
         this.#coordinateNames = coordinateNames;
+    }
+
+    // Posa { position, axes: [E, N, U] } nelle coordinate del nodo "node"
+    // all'istante "seconds".
+    poseIn(node, seconds) {
+        return this.#frame.poseIn(node, seconds);
     }
 
     // Modalità attiva (una di "modes") o null.

@@ -48,10 +48,10 @@ export class SceneView {
 
         this.#addRotationAxis();
         this.#positionHandle = this.#addHandle(
-            viewModel.startPositionControl, cartesianHandleShape, (state) => state.positionHandle
+            viewModel.startPositionControl, cartesianHandleShape, (handles) => handles.position
         );
         this.#velocityHandles = bySystem((system) => this.#addHandle(
-            viewModel.velocityControls[system], sphericalHandleShape, (state) => state.velocityHandles[system]
+            viewModel.velocityControls[system], sphericalHandleShape, (handles) => handles.velocities[system]
         ));
         this.#installClick();
 
@@ -142,11 +142,11 @@ export class SceneView {
     }
 
     // Maniglia del controllo "control", con la forma data da
-    // "shapeOf(control)" (vedi handleShapes.js). "poseOf(state)" ricava la
-    // sua posa dallo stato della particella selezionata.
+    // "shapeOf(control)" (vedi handleShapes.js). "poseOf(handles)" ricava la
+    // sua posa da quelle delle maniglie della particella selezionata.
     #addHandle(control, shapeOf, poseOf) {
         return new HandleView(
-            this.#viewer, this.#vm, control, shapeOf(control), () => poseOf(this.#vm.frame.selected)
+            this.#viewer, this.#vm, control, shapeOf(control), () => poseOf(this.#vm.frame.handles)
         );
     }
 

@@ -13,10 +13,10 @@
 //   frecce della velocità e dell'accelerazione di Coriolis -> Arrow
 //   traiettorie                                         -> Trajectory
 //   terne nella posizione iniziale                      -> EnuFrame
-//   maniglia della posizione iniziale                   -> CartesianHandle
-//   maniglie della velocità iniziale                    -> SphericalHandle
 //   asse di rotazione                                   -> RotationAxis
 //   telecamere ECI ed ECEF                              -> Camera
+// Le maniglie della posizione e della velocità iniziale sono invece stato
+// dell'interfaccia (vedi ParticleHandles).
 // Cesium disegna nel sistema ECEF: il ViewModel esprime ogni elemento
 // nelle coordinate della Terra.
 //
@@ -31,7 +31,6 @@
 import { METERS_PER_KM, bySystem } from "../geometry/referenceFrames.js";
 import { POINT_LIMITS } from "../model/controlledPoint.js";
 import { VECTOR_LIMITS } from "../model/controlledVector.js";
-import { VELOCITY_METERS_PER_MS } from "../model/particle.js";
 import { readParticleData, writeParticleData } from "../persistence/particleData.js";
 import {
     FileService, GeolocationService, SimulationClock, requireImplementation
@@ -40,6 +39,7 @@ import { CartesianControl } from "./cartesianControl.js";
 import { deepFreeze } from "./immutable.js";
 import { ListControl } from "./listControl.js";
 import { Observable } from "./observable.js";
+import { ParticleHandles, VELOCITY_METERS_PER_MS } from "./particleHandles.js";
 import { ParticleViewModel, allVisible } from "./particleViewModel.js";
 import { SphericalControl } from "./sphericalControl.js";
 
@@ -60,6 +60,7 @@ export class SimulationViewModel {
 
     #simulation;
     #particleViewModels = new WeakMap(); // Particle -> ParticleViewModel
+    #particleHandles = new WeakMap();    // Particle -> ParticleHandles
     #particlesFromFile = new WeakSet();  // Particelle lette da un file
     #clock;
     #geolocation;
@@ -365,6 +366,9 @@ export class SimulationViewModel {
     //              ECEF (vedi ParticleViewModel.stateAt);
     //   selected   stato della particella selezionata (undefined se non
     //              ce ne sono);
+    //   handles    pose delle maniglie della particella selezionata
+    //              (vedi ParticleHandles.posesIn; undefined se non ce ne
+    //              sono);
     //   status     valori mostrati nel pannello.
     #computeFrame(seconds) {
         const { earth } = this.#simulation;
@@ -378,6 +382,7 @@ export class SimulationViewModel {
             seconds: seconds,
             particles: particles,
             selected: selected,
+            handles: this.#selectedHandles?.posesIn(earth, seconds),
             status: { timeSeconds: seconds, ...selected?.status }
         });
         this.#events.emit("frame", this.#frame);
@@ -425,15 +430,25 @@ export class SimulationViewModel {
         return particle;
     }
 
+    // Maniglie della particella selezionata (ParticleHandles), create al
+    // primo uso; undefined se non ci sono particelle.
+    get #selectedHandles() {
+        const particle = this.#simulation.particles.selected;
+        if (particle && !this.#particleHandles.has(particle)) {
+            this.#particleHandles.set(particle, new ParticleHandles(particle));
+        }
+        return this.#particleHandles.get(particle);
+    }
+
     // Collega i controlli della posizione e della velocità alla particella
     // selezionata. Senza particelle non si può scegliere il punto sul globo.
     #followSelection() {
-        const particle = this.#simulation.particles.selected;
-        this.startPositionControl.setHandle(particle?.positionHandle ?? null);
+        const handles = this.#selectedHandles;
+        this.startPositionControl.setHandle(handles?.position ?? null);
         Object.entries(this.velocityControls).forEach(([system, control]) => {
-            control.setHandle(particle?.velocityHandles[system] ?? null);
+            control.setHandle(handles?.velocities[system] ?? null);
         });
-        this.#pickMode = this.pickMode && particle !== null;
+        this.#pickMode = this.pickMode && handles !== undefined;
     }
 
     // Modifica "change" delle particelle, della posizione iniziale o della

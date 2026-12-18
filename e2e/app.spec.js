@@ -927,7 +927,7 @@ async function lookAtHandle(page, headingDeg, pitchDeg, range) {
         const view = new Cesium.HeadingPitchRange(
             Cesium.Math.toRadians(headingDeg), Cesium.Math.toRadians(pitchDeg), range
         );
-        viewer.camera.lookAt(particle.positionHandle.position, view);
+        viewer.camera.lookAt(particle.startFrames.ecef.position, view);
         viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
     }, [headingDeg, pitchDeg, range]);
     await page.waitForTimeout(300);
@@ -953,7 +953,7 @@ async function pagePoint(page, point) {
 async function handlePoint(page, axis, radii) {
     const point = await page.evaluate(([axis, radii]) => {
         const { particle } = window.__coriolis;
-        const handle = particle.positionHandle;
+        const handle = particle.startFrames.ecef;
         const direction = Cesium.Matrix3.getColumn(handle.orientation, axis, new Cesium.Cartesian3());
         const offset = Cesium.Cartesian3.multiplyByScalar(direction, radii * particle.radius, direction);
         return Cesium.Cartesian3.add(handle.position, offset, offset);
@@ -1028,7 +1028,7 @@ test("maniglia: lontano dalla Terra il trascinamento in latitudine non si attenu
     const box = await viewBox(page);
     const meridianPoint = (deg) => page.evaluate((deg) => {
         const { viewer, particle } = window.__coriolis;
-        const handle = particle.positionHandle;
+        const handle = particle.startFrames.ecef;
         const C3 = Cesium.Cartesian3;
         const radius = C3.magnitude(handle.position);
         const u = C3.normalize(handle.position, new C3());
@@ -1133,16 +1133,16 @@ const ABSOLUTE = "assoluta (ECI)";
 async function velocityTip(page, changes = {}) {
     const point = await page.evaluate((changes) => {
         const { particle } = window.__coriolis;
-        const handle = particle.velocityHandles.ecef;
-        const { magnitude, azimuthDeg, elevationDeg } = { ...handle.target.coordinates, ...changes };
+        const frame = particle.startFrames.ecef;
+        const { magnitude, azimuthDeg, elevationDeg } = { ...particle.velocity.ecef.coordinates, ...changes };
         const az = Cesium.Math.toRadians(azimuthDeg);
         const el = Cesium.Math.toRadians(elevationDeg);
         const length = magnitude / 3.6 * 600; // Spazio percorso in 600 s
         const local = new Cesium.Cartesian3(
             length * Math.cos(el) * Math.sin(az), length * Math.cos(el) * Math.cos(az), length * Math.sin(el)
         );
-        const offset = handle.toCartesian(local);
-        return Cesium.Cartesian3.add(handle.position, offset, offset);
+        const offset = frame.toCartesian(local);
+        return Cesium.Cartesian3.add(frame.position, offset, offset);
     }, changes);
     return pagePoint(page, point);
 }

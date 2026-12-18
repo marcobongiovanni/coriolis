@@ -97,10 +97,6 @@ export class ParticleViewModel {
             coriolis: coriolis,
             // Terne nella posizione iniziale: { position, axes: [E, N, U] }.
             referenceFrames: bySystem((system) => particle.startFrames[system].poseIn(earth, seconds)),
-            // Maniglia della posizione iniziale: { position, axes: [E, N, U] }.
-            positionHandle: particle.positionHandle.poseIn(earth, seconds),
-            // Maniglie della velocità iniziale, assoluta e relativa.
-            velocityHandles: bySystem((system) => particle.velocityHandles[system].poseIn(earth, seconds)),
             // Matrici dalle coordinate delle traiettorie (vedi
             // trajectory()) a ECEF.
             trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),

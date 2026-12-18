@@ -103,8 +103,6 @@ classDiagram
         velocityArrows eci/ecef
         coriolisArrow
         startFrames eci/ecef
-        positionHandle
-        velocityHandles eci/ecef
         trajectories eci/ecef
         sceneNodes eci/ecef
         reset(earthModel)
@@ -150,32 +148,6 @@ classDiagram
         setComponents(local)
     }
 
-    class ControlHandle {
-        target
-        modes
-        size
-        mode
-        hasExtent
-        dragging
-        isModeAllowed(mode)
-        setMode(mode)
-        beginDrag()
-        drag(offset)
-        variation(offset)
-        endDrag()
-    }
-
-    class CartesianHandle {
-        isModeAllowed(mode)
-    }
-
-    class SphericalHandle {
-        scale
-        length
-        hasExtent
-        variation(offset)
-    }
-
     class Trajectory {
         points
         revision
@@ -197,9 +169,6 @@ classDiagram
     SceneNode <|-- Particle
     SceneNode <|-- Arrow
     SceneNode <|-- EnuFrame
-    EnuFrame <|-- ControlHandle
-    ControlHandle <|-- CartesianHandle
-    ControlHandle <|-- SphericalHandle
     ControlledQuantity <|-- ControlledPoint
     ControlledQuantity <|-- ControlledVector
     SceneNode <|-- Trajectory
@@ -220,10 +189,7 @@ classDiagram
     Particle *-- "3" Arrow : velocità e Coriolis
     Particle *-- "2" EnuFrame : terne locali
     Particle *-- "1" ControlledPoint : posizione iniziale
-    Particle *-- "1" CartesianHandle : maniglia della posizione
     Particle *-- "2" ControlledVector : velocità iniziali
-    Particle *-- "2" SphericalHandle : maniglie della velocità
-    ControlHandle --> "1" ControlledQuantity : grandezza controllata
     Particle *-- "2" Trajectory
     Arrow --> Particle : grandezza e origine
 
@@ -247,13 +213,10 @@ flowchart TB
     world --> frameAbs[["Terna locale assoluta (EnuFrame)"]]
     world --> trajAbs[["Traiettoria assoluta (Trajectory)"]]
     world --> arrowAbs[["Freccia della velocità assoluta (Arrow)"]]
-    world --> handleAbs[["Maniglia della velocità assoluta (SphericalHandle)"]]
     world --> camEci["Telecamera ECI (Camera)"]
     earth --> frameRel[["Terna locale relativa (EnuFrame)"]]
     earth --> trajRel[["Traiettoria relativa (Trajectory)"]]
     earth --> arrowRel[["Freccia della velocità relativa (Arrow)"]]
     earth --> arrowCor[["Freccia dell'accelerazione di Coriolis (Arrow)"]]
-    earth --> handle[["Maniglia della posizione iniziale (CartesianHandle)"]]
-    earth --> handleRel[["Maniglia della velocità relativa (SphericalHandle)"]]
     earth --> camEcef["Telecamera ECEF (Camera)"]
 ```
