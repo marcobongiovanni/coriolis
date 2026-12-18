@@ -5,7 +5,7 @@
 // LIST_CONTROL.md).
 //
 // Parametri di un'istanza:
-//   insieme controllato e nome base -> SelectableList (modello)
+//   insieme controllato e nome base -> NumberedList (modello)
 //   regola di creazione             -> create()
 //   condizione di modifica          -> isActive()
 //   effetto della modifica          -> edit(change)
@@ -13,6 +13,10 @@
 //   nome del file                   -> fileName
 //   dati dell'elemento              -> writeItem(item), readItem(data)
 //   condizione di salvataggio       -> isSavable()
+// L'elemento selezionato è stato del controllo: se l'insieme non è vuoto è
+// sempre selezionato un solo elemento. L'insieme va quindi modificato solo
+// con il controllo.
+//
 // La sezione del pannello e la figura degli elementi sono scelte dalle
 // viste.
 // ============================================================
@@ -23,6 +27,7 @@ import { FileAccessError } from "../services/interfaces.js";
 
 export class ListControl {
     #list;
+    #selectedId; // Numero dell'elemento selezionato (null = insieme vuoto)
     #create;
     #isActive;
     #edit;
@@ -30,7 +35,8 @@ export class ListControl {
     #notify;
     #file; // Parametri del file (vedi constructor)
 
-    // "list": insieme controllato (SelectableList);
+    // "list": insieme controllato (NumberedList); all'inizio è
+    //   selezionato l'ultimo elemento;
     // "create()": restituisce un nuovo elemento da aggiungere;
     // "isActive()": vero se si possono aggiungere e togliere elementi;
     // "edit(change)": esegue la modifica change() con i suoi effetti
@@ -47,6 +53,7 @@ export class ListControl {
     //   "showError(message)": mostra un errore (undefined = nascondi).
     constructor(list, { create, isActive, edit, onSelect, notify, file }) {
         this.#list = list;
+        this.#selectedId = list.entries.at(-1)?.id ?? null;
         this.#create = create;
         this.#isActive = isActive;
         this.#edit = edit;
@@ -62,7 +69,7 @@ export class ListControl {
 
     // Numero dell'elemento selezionato; null se l'insieme è vuoto.
     get selectedId() {
-        return this.#list.selectedId;
+        return this.#selectedId;
     }
 
     // Vero se si può aggiungere un elemento o aprire un file.
@@ -82,18 +89,31 @@ export class ListControl {
 
     // Aggiunge un nuovo elemento e lo seleziona.
     add() {
-        this.#changeList(() => this.#list.add(this.#create()));
+        this.#changeList(() => {
+            this.#selectedId = this.#list.add(this.#create());
+        });
     }
 
-    // Toglie l'elemento selezionato.
+    // Toglie l'elemento selezionato e seleziona il seguente o, se non c'è,
+    // il precedente. Senza elementi non ha effetto.
     remove() {
-        this.#changeList(() => this.#list.removeSelected());
+        if (this.#list.isEmpty) {
+            return;
+        }
+        this.#changeList(() => {
+            const index = this.entries.findIndex(({ id }) => id === this.#selectedId);
+            this.#list.remove(this.#selectedId);
+            const { entries } = this;
+            this.#selectedId = (entries[index] ?? entries[index - 1])?.id ?? null;
+        });
     }
 
     // Seleziona l'elemento con numero "id" (ignorato se non esiste; la
     // notifica riallinea comunque le viste).
     select(id) {
-        this.#list.select(id);
+        if (this.entries.some((entry) => entry.id === id)) {
+            this.#selectedId = id;
+        }
         this.#onSelect();
         this.#notify();
     }
@@ -147,7 +167,10 @@ export class ListControl {
             this.#showExpectedError(error, InvalidFileError, `File non valido: ${error.message}`);
             return;
         }
-        this.#changeList(() => this.#list.replaceAll(entries, selectedId));
+        this.#changeList(() => {
+            this.#list.replaceAll(entries);
+            this.#selectedId = selectedId;
+        });
     }
 
     // Mostra "message" se "error" è del tipo previsto "expected"; un errore

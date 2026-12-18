@@ -202,7 +202,7 @@ describe("condizioni iniziali", function () {
         // geocentrica del baricentro.
         vm.velocityControls.ecef.setAzimuth(90);
         vm.velocityControls.ecef.setMagnitude(3600);
-        const position = simulation.particles.selected.state.position;
+        const position = simulation.particles.items[0].state.position;
         const sinLatitude = position.z / Cesium.Cartesian3.magnitude(position);
         expect(vm.frame.status.coriolisMs2).toBeCloseTo(2 * 7.292115e-5 * 1000 * sinLatitude, 9);
         expect(vm.visibility.coriolis.ecef).toBe(true);
@@ -326,7 +326,7 @@ describe("maniglie della velocità iniziale", function () {
         eci.setHandleMode("azimuth");
         eci.beginDrag();
         eci.drag(-30);
-        expect(simulation.particles.selected.velocityMaster).toBe("eci");
+        expect(simulation.particles.items[0].velocityMaster).toBe("eci");
         expect(ecef.magnitude).not.toBeCloseTo(2000, 0);
     });
 
@@ -590,7 +590,7 @@ describe("stato a un istante", function () {
         const drawn = { revision: revision, count: points.length };
         clock.tick(600);
         const { points: added } = vm.selectedParticle.trajectory("eci", drawn);
-        const modelPoints = simulation.particles.selected.trajectories.eci.points;
+        const modelPoints = simulation.particles.items[0].trajectories.eci.points;
         expect(added).toEqual([modelPoints[1]]);
         expect(added[0]).not.toBe(modelPoints[1]);
 

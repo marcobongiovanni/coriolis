@@ -68,7 +68,8 @@ window.__coriolis = {
     simulation: simulation,
     // Letti al momento, perché cambiano durante l'uso.
     get particle() {
-        return simulation.particles.selected;
+        const { selectedId } = viewModel.particlesControl;
+        return simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
     },
     get cameraMode() {
         return viewModel.cameraMode;

@@ -382,6 +382,69 @@ class Earth extends SceneNode {
     }
 }
 
+function requireValidIds(entries) {
+    const ids = entries.map(({ id }) => id);
+    if (!ids.every((id) => Number.isInteger(id) && id > 0) || new Set(ids).size < ids.length) {
+        throw new RangeError("I numeri degli elementi devono essere interi maggiori di 0 e distinti.");
+    }
+}
+
+class NumberedList {
+    #baseName;
+    #onAdd;
+    #onRemove;
+    #entries = [];
+    #lastId = 0;
+
+    constructor(baseName, { onAdd = () => {}, onRemove = () => {} } = {}) {
+        this.#baseName = baseName;
+        this.#onAdd = onAdd;
+        this.#onRemove = onRemove;
+    }
+
+    get entries() {
+        return [...this.#entries];
+    }
+
+    get items() {
+        return this.#entries.map(({ item }) => item);
+    }
+
+    get isEmpty() {
+        return this.#entries.length === 0;
+    }
+
+    add(item) {
+        const id = this.#lastId + 1;
+        this.#append(id, item);
+        return id;
+    }
+
+    replaceAll(entries) {
+        requireValidIds(entries);
+        const removed = this.items;
+        this.#entries = [];
+        this.#lastId = 0;
+        removed.forEach((item) => this.#onRemove(item));
+        entries.forEach(({ id, item }) => this.#append(id, item));
+    }
+
+    #append(id, item) {
+        this.#entries.push({ id: id, name: `${this.#baseName} ${id}`, item: item });
+        this.#lastId = Math.max(this.#lastId, id);
+        this.#onAdd(item);
+    }
+
+    remove(id) {
+        const index = this.#entries.findIndex((entry) => entry.id === id);
+        if (index < 0) {
+            return;
+        }
+        const [{ item }] = this.#entries.splice(index, 1);
+        this.#onRemove(item);
+    }
+}
+
 class Arrow extends SceneNode {
     #particle;
     #quantity;
@@ -655,9 +718,9 @@ function chordAngleDeg(chord, circleRadius) {
     return sine <= 1 ? Cesium.Math.toDegrees(2 * Math.asin(sine)) : undefined;
 }
 
-function freePositionNear(selected, particles, earthModel) {
-    const { radius } = selected;
-    const start = selected.startPosition.coordinates;
+function freePositionNear(neighbor, particles, earthModel) {
+    const { radius } = neighbor;
+    const start = neighbor.startPosition.coordinates;
     const spacing = PLACEMENT_SPACING * radius;
     const occupied = particles.map((particle) => ({
         center: startSphereCenter(particle.startPosition.coordinates, particle.radius, earthModel),
@@ -719,85 +782,6 @@ class RotationAxis extends SceneNode {
     }
 }
 
-function requireValidIds(entries) {
-    const ids = entries.map(({ id }) => id);
-    if (!ids.every((id) => Number.isInteger(id) && id > 0) || new Set(ids).size < ids.length) {
-        throw new RangeError("I numeri degli elementi devono essere interi maggiori di 0 e distinti.");
-    }
-}
-
-class SelectableList {
-    #baseName;
-    #onAdd;
-    #onRemove;
-    #entries = [];
-    #selectedEntry = null;
-    #lastId = 0;
-
-    constructor(baseName, { onAdd = () => {}, onRemove = () => {} } = {}) {
-        this.#baseName = baseName;
-        this.#onAdd = onAdd;
-        this.#onRemove = onRemove;
-    }
-
-    get entries() {
-        return [...this.#entries];
-    }
-
-    get items() {
-        return this.#entries.map(({ item }) => item);
-    }
-
-    get isEmpty() {
-        return this.#entries.length === 0;
-    }
-
-    get selected() {
-        return this.#selectedEntry?.item ?? null;
-    }
-
-    get selectedId() {
-        return this.#selectedEntry?.id ?? null;
-    }
-
-    add(item) {
-        this.#append(this.#lastId + 1, item);
-    }
-
-    replaceAll(entries, selectedId) {
-        requireValidIds(entries);
-        const removed = this.items;
-        this.#entries = [];
-        this.#selectedEntry = null;
-        this.#lastId = 0;
-        removed.forEach((item) => this.#onRemove(item));
-        entries.forEach(({ id, item }) => this.#append(id, item));
-        this.select(selectedId);
-    }
-
-    #append(id, item) {
-        const entry = { id: id, name: `${this.#baseName} ${id}`, item: item };
-        this.#entries.push(entry);
-        this.#selectedEntry = entry;
-        this.#lastId = Math.max(this.#lastId, id);
-        this.#onAdd(item);
-    }
-
-    removeSelected() {
-        if (this.isEmpty) {
-            return;
-        }
-        const index = this.#entries.indexOf(this.#selectedEntry);
-        const [{ item }] = this.#entries.splice(index, 1);
-        this.#selectedEntry = this.#entries[index] ?? this.#entries[index - 1] ?? null;
-        this.#onRemove(item);
-    }
-
-    select(id) {
-        this.#selectedEntry = this.#entries.find((entry) => entry.id === id) ?? this.#selectedEntry;
-    }
-}
-
 const MAX_PHYSICS_STEP = 2;
 const MAX_SUBSTEPS = 20000;
 const MAX_CONTACTS_PER_STEP = 5;
@@ -817,7 +801,7 @@ class Simulation {
 
     defaultPosition = new ControlledPoint(DEFAULT_START_POSITION);
 
-    particles = new SelectableList("Particella", {
+    particles = new NumberedList("Particella", {
         onAdd: (particle) => this.#forEachNode(particle, (parent, node) => parent.addChild(node)),
         onRemove: (particle) => this.#forEachNode(particle, (parent, node) => parent.removeChild(node))
     });
@@ -849,15 +833,12 @@ class Simulation {
         ecef.forEach((node) => action(this.earth, node));
     }
 
-    createParticle(position = this.#nextPosition()) {
+    createParticle(position = this.defaultPosition.coordinates) {
         return new Particle(this.rotationAxis, position);
     }
 
-    #nextPosition() {
-        const { selected, items } = this.particles;
-        return selected
-            ? freePositionNear(selected, items, this.earth.model)
-            : this.defaultPosition.coordinates;
+    freePositionNear(particle) {
+        return freePositionNear(particle, this.particles.items, this.earth.model);
     }
 
     defaultStartFrame() {
@@ -3547,6 +3528,7 @@ function parseListFile(text) {
 
 class ListControl {
     #list;
+    #selectedId;
     #create;
     #isActive;
     #edit;
@@ -3556,6 +3538,7 @@ class ListControl {
 
     constructor(list, { create, isActive, edit, onSelect, notify, file }) {
         this.#list = list;
+        this.#selectedId = list.entries.at(-1)?.id ?? null;
         this.#create = create;
         this.#isActive = isActive;
         this.#edit = edit;
@@ -3569,7 +3552,7 @@ class ListControl {
     }
 
     get selectedId() {
-        return this.#list.selectedId;
+        return this.#selectedId;
     }
 
     get canEdit() {
@@ -3585,15 +3568,27 @@ class ListControl {
     }
 
     add() {
-        this.#changeList(() => this.#list.add(this.#create()));
+        this.#changeList(() => {
+            this.#selectedId = this.#list.add(this.#create());
+        });
     }
 
     remove() {
-        this.#changeList(() => this.#list.removeSelected());
+        if (this.#list.isEmpty) {
+            return;
+        }
+        this.#changeList(() => {
+            const index = this.entries.findIndex(({ id }) => id === this.#selectedId);
+            this.#list.remove(this.#selectedId);
+            const { entries } = this;
+            this.#selectedId = (entries[index] ?? entries[index - 1])?.id ?? null;
+        });
     }
 
     select(id) {
-        this.#list.select(id);
+        if (this.entries.some((entry) => entry.id === id)) {
+            this.#selectedId = id;
+        }
         this.#onSelect();
         this.#notify();
     }
@@ -3643,7 +3638,10 @@ class ListControl {
             this.#showExpectedError(error, InvalidFileError, `File non valido: ${error.message}`);
             return;
         }
-        this.#changeList(() => this.#list.replaceAll(entries, selectedId));
+        this.#changeList(() => {
+            this.#list.replaceAll(entries);
+            this.#selectedId = selectedId;
+        });
     }
 
     #showExpectedError(error, expected, message) {
@@ -3912,7 +3910,7 @@ class SimulationViewModel {
         };
         this.#particlesControl = new ListControl(simulation.particles, {
             ...atStart,
-            create: () => simulation.createParticle(),
+            create: () => this.#createParticle(),
             onSelect: () => this.#followSelection(),
             notify: () => this.#refreshFrame(),
             file: {
@@ -4100,7 +4098,7 @@ class SimulationViewModel {
         const previous = defaultPosition.coordinates;
         const current = this.startPositionControl.coordinates;
         const untouched = particles.items.length === 1 &&
-            !this.#particlesFromFile.has(particles.selected) &&
+            !this.#particlesFromFile.has(this.#selectedModel) &&
             Object.keys(previous).every((name) => current[name] === previous[name]);
 
         defaultPosition.change({ latitudeDeg, longitudeDeg });
@@ -4155,6 +4153,16 @@ class SimulationViewModel {
         this.#events.emit("change");
     }
 
+    get #selectedModel() {
+        const { selectedId } = this.particlesControl;
+        return this.#simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
+    }
+
+    #createParticle() {
+        const neighbor = this.#selectedModel;
+        return this.#simulation.createParticle(neighbor && this.#simulation.freePositionNear(neighbor));
+    }
+
     #readParticle(data, id) {
         const { position, velocity, visibility } = readParticleData(data, {
             visibleItems: allVisible(), positionLimits: POINT_LIMITS, velocityLimits: VECTOR_LIMITS
@@ -4167,7 +4175,7 @@ class SimulationViewModel {
     }
 
     get #selectedHandles() {
-        const particle = this.#simulation.particles.selected;
+        const particle = this.#selectedModel;
         if (particle && !this.#particleHandles.has(particle)) {
             this.#particleHandles.set(particle, new ParticleHandles(particle));
         }
@@ -4226,7 +4234,8 @@ window.__coriolis = {
     viewer: viewer,
     simulation: simulation,
     get particle() {
-        return simulation.particles.selected;
+        const { selectedId } = viewModel.particlesControl;
+        return simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
     },
     get cameraMode() {
         return viewModel.cameraMode;

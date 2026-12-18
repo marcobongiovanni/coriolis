@@ -98,7 +98,5 @@ The project follows the MVVM paradigm.
 ## Rules not yet applied
 The code does not yet follow these rules. Remove each item from the list
 when the code complies with it.
-- The presentation state belongs to the ViewModel. These parts are still in
-  the Model:
-  - the selected element: SelectableList;
-  - the radius of the drawn sphere: Particle.radius.
+- The presentation state belongs to the ViewModel. The radius of the drawn
+  sphere (Particle.radius) is still in the Model.

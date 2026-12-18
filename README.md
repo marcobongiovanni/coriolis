@@ -67,8 +67,8 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/controlledPoint.js` | Model | `ControlledPoint`: punto controllato da un controllo cartesiano (latitudine, longitudine, quota) e regole di validità delle coordinate. |
 | `src/model/controlledVector.js` | Model | `ControlledVector`: vettore controllato da un controllo sferico (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
 | `src/model/trajectory.js` | Model | `Trajectory`: posizioni del centro della sfera della particella, nel sistema del padre (World o Terra). |
-| `src/model/selectableList.js` | Model | `SelectableList`: insieme ordinato di elementi con nome progressivo, di cui uno selezionato. |
-| `src/model/particlePlacement.js` | Model | Posizione iniziale di una nuova particella accanto a quella selezionata, nel primo posto libero. |
+| `src/model/numberedList.js` | Model | `NumberedList`: insieme ordinato di elementi con nome progressivo. |
+| `src/model/particlePlacement.js` | Model | Posizione iniziale di una nuova particella accanto a una già presente, nel primo posto libero. |
 | `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione, urti e scivolamento. |
 | `src/services/interfaces.js` | servizi | Interfacce `SimulationClock`, `GeolocationService` e `FileService`. |
 | `src/services/cesiumClock.js`, `browserGeolocation.js`, `browserFiles.js` | servizi | Implementazioni con l'orologio di Cesium, la Geolocation API e le finestre di apertura e salvataggio del browser. |
@@ -76,7 +76,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/particleViewModel.js` | ViewModel | `ParticleViewModel`: visibilità degli elementi di una particella e suo stato a ogni istante in coordinate ECEF. |
 | `src/viewmodel/observable.js` | ViewModel | `Observable`: notifica di eventi con nome, usata da `SimulationViewModel`. |
 | `src/viewmodel/immutable.js` | ViewModel | `deepFreeze`: rende in sola lettura lo stato dato alle viste. |
-| `src/viewmodel/listControl.js` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme, li salva in un file e li riapre (vedi `LIST_CONTROL.md`). |
+| `src/viewmodel/listControl.js` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (la selezione è suo stato), li salva in un file e li riapre (vedi `LIST_CONTROL.md`). |
 | `src/persistence/listFile.js`, `fileData.js`, `particleData.js` | Persistence | File JSON di un controllo a elenco: formato comune, lettura controllata dei dati (`FileData`, `InvalidFileError`) e dati di una particella. |
 | `src/viewmodel/handleControl.js` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `HANDLE_CONTROL.md`). |
 | `src/viewmodel/cartesianControl.js` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
@@ -264,8 +264,9 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
   (`v_ECI = v_ECEF + ω × r`), frecce della velocità, terne
   nella posizione iniziale, traiettorie;
 - `test/particlePlacement.test.js`: posizione di una nuova particella
-  accanto a quella selezionata, anche vicino ai poli e con il parallelo
+  accanto a una già presente, anche vicino ai poli e con il parallelo
   pieno;
+- `test/numberedList.test.js`: insieme ordinato di elementi numerati;
 - `test/sceneNode.test.js`: relazioni padre-figlio, trasformazioni tra
   i sistemi dei nodi, gerarchia della scena della simulazione;
 - `test/camera.test.js`: posa delle telecamere ferma in ECI o in ECEF,
@@ -297,8 +298,8 @@ indipendenti.
 
 `test/cartesianControl.test.js` e `test/sphericalControl.test.js` provano
 i controlli generici cartesiano e sferico su un punto e un vettore
-qualsiasi, senza particella né simulazione. `test/selectableList.test.js` fa
-lo stesso con l'insieme e il controllo a elenco.
+qualsiasi, senza particella né simulazione. `test/listControl.test.js` fa
+lo stesso con il controllo a elenco.
 
 **Unitari dei servizi** (`test/services.test.js`, con oggetti finti al posto
 di quelli del browser): orologio di Cesium, geolocalizzazione, apertura e

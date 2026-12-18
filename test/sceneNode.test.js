@@ -127,7 +127,7 @@ describe("gerarchia della simulazione", function () {
         const [first] = particles.items;
         expectChildren(simulation, particles.items);
 
-        particles.removeSelected();
+        particles.remove(2);
         expectChildren(simulation, [first]);
     });
 });

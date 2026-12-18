@@ -1,11 +1,10 @@
 // ============================================================
-// selectableList.js — Insieme ordinato di elementi dello stesso tipo, di
-// cui uno selezionato: insieme controllato da un controllo a elenco (vedi
+// numberedList.js — Insieme ordinato di elementi numerati dello stesso
+// tipo: insieme controllato da un controllo a elenco (vedi
 // LIST_CONTROL.md).
 //
 // Ogni elemento riceve un numero progressivo, mai riutilizzato, che lo
-// identifica e ne determina il nome ("Nome base" + numero). Se l'insieme
-// non è vuoto è sempre selezionato un solo elemento. La numerazione
+// identifica e ne determina il nome ("Nome base" + numero). La numerazione
 // ricomincia solo se tutti gli elementi sono sostituiti.
 // ============================================================
 
@@ -18,12 +17,11 @@ function requireValidIds(entries) {
     }
 }
 
-export class SelectableList {
+export class NumberedList {
     #baseName;
     #onAdd;
     #onRemove;
     #entries = []; // [{ id, name, item }], nell'ordine di aggiunta
-    #selectedEntry = null;
     #lastId = 0;
 
     // "baseName": testo da cui si ricavano i nomi degli elementi;
@@ -50,59 +48,39 @@ export class SelectableList {
         return this.#entries.length === 0;
     }
 
-    // Elemento selezionato; null se l'insieme è vuoto.
-    get selected() {
-        return this.#selectedEntry?.item ?? null;
-    }
-
-    // Numero dell'elemento selezionato; null se l'insieme è vuoto.
-    get selectedId() {
-        return this.#selectedEntry?.id ?? null;
-    }
-
-    // Aggiunge "item" in fondo all'insieme e lo seleziona.
+    // Aggiunge "item" in fondo all'insieme e ne restituisce il numero.
     add(item) {
-        this.#append(this.#lastId + 1, item);
+        const id = this.#lastId + 1;
+        this.#append(id, item);
+        return id;
     }
 
-    // Sostituisce tutti gli elementi con "entries" ([{ id, item }]) e
-    // seleziona quello con numero "selectedId". La numerazione riprende dal
-    // numero più alto. Se i numeri non sono validi (vedi requireValidIds)
-    // lancia un errore e l'insieme non cambia.
-    replaceAll(entries, selectedId) {
+    // Sostituisce tutti gli elementi con "entries" ([{ id, item }]). La
+    // numerazione riprende dal numero più alto. Se i numeri non sono validi
+    // (vedi requireValidIds) lancia un errore e l'insieme non cambia.
+    replaceAll(entries) {
         requireValidIds(entries);
         const removed = this.items;
         this.#entries = [];
-        this.#selectedEntry = null;
         this.#lastId = 0;
         removed.forEach((item) => this.#onRemove(item));
         entries.forEach(({ id, item }) => this.#append(id, item));
-        this.select(selectedId);
     }
 
-    // Aggiunge in fondo "item" con il numero "id" e lo seleziona.
+    // Aggiunge in fondo "item" con il numero "id".
     #append(id, item) {
-        const entry = { id: id, name: `${this.#baseName} ${id}`, item: item };
-        this.#entries.push(entry);
-        this.#selectedEntry = entry;
+        this.#entries.push({ id: id, name: `${this.#baseName} ${id}`, item: item });
         this.#lastId = Math.max(this.#lastId, id);
         this.#onAdd(item);
     }
 
-    // Toglie l'elemento selezionato e seleziona il seguente o, se non
-    // c'è, il precedente. Senza elementi non ha effetto.
-    removeSelected() {
-        if (this.isEmpty) {
+    // Toglie l'elemento con numero "id" (ignorato se non esiste).
+    remove(id) {
+        const index = this.#entries.findIndex((entry) => entry.id === id);
+        if (index < 0) {
             return;
         }
-        const index = this.#entries.indexOf(this.#selectedEntry);
         const [{ item }] = this.#entries.splice(index, 1);
-        this.#selectedEntry = this.#entries[index] ?? this.#entries[index - 1] ?? null;
         this.#onRemove(item);
-    }
-
-    // Seleziona l'elemento con numero "id" (ignorato se non esiste).
-    select(id) {
-        this.#selectedEntry = this.#entries.find((entry) => entry.id === id) ?? this.#selectedEntry;
     }
 }

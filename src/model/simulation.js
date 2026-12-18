@@ -34,11 +34,11 @@ import * as Cesium from "cesium";
 import { pointAlong, tangentialComponent } from "../geometry/vectors.js";
 import { ControlledPoint } from "./controlledPoint.js";
 import { Earth } from "./earth.js";
+import { NumberedList } from "./numberedList.js";
 import { Particle } from "./particle.js";
 import { freePositionNear } from "./particlePlacement.js";
 import { RotationAxis } from "./rotationAxis.js";
 import { SceneNode } from "./sceneNode.js";
-import { SelectableList } from "./selectableList.js";
 
 const MAX_PHYSICS_STEP = 2;           // Passo massimo di integrazione [s]
 const MAX_SUBSTEPS = 20000;           // Limite di sicurezza per chiamata
@@ -67,9 +67,9 @@ export class Simulation {
     // sono altre.
     defaultPosition = new ControlledPoint(DEFAULT_START_POSITION);
 
-    // Particelle, di cui una selezionata. I nodi di ognuna sono nella
-    // gerarchia della scena finché la particella è nell'insieme.
-    particles = new SelectableList("Particella", {
+    // Particelle. I nodi di ognuna sono nella gerarchia della scena finché
+    // la particella è nell'insieme.
+    particles = new NumberedList("Particella", {
         onAdd: (particle) => this.#forEachNode(particle, (parent, node) => parent.addChild(node)),
         onRemove: (particle) => this.#forEachNode(particle, (parent, node) => parent.removeChild(node))
     });
@@ -111,18 +111,15 @@ export class Simulation {
 
     // Nuova particella, ferma rispetto alla Terra, da aggiungere a
     // "particles". "position": posizione iniziale (coordinate di
-    // ControlledPoint).
-    createParticle(position = this.#nextPosition()) {
+    // ControlledPoint), quella predefinita se non è indicata.
+    createParticle(position = this.defaultPosition.coordinates) {
         return new Particle(this.rotationAxis, position);
     }
 
-    // Posizione iniziale della prossima particella: accanto a quella
-    // selezionata o, se non ce ne sono, la posizione predefinita.
-    #nextPosition() {
-        const { selected, items } = this.particles;
-        return selected
-            ? freePositionNear(selected, items, this.earth.model)
-            : this.defaultPosition.coordinates;
+    // Posizione iniziale libera per una nuova particella, accanto a
+    // "particle" (vedi particlePlacement.js).
+    freePositionNear(particle) {
+        return freePositionNear(particle, this.particles.items, this.earth.model);
     }
 
     // Terna locale, con origine nel centro della sfera, di una particella

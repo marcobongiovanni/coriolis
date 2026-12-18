@@ -178,7 +178,7 @@ describe("frecce della velocità", function () {
     });
 
     it("in ECEF: applicate nel centro della sfera e ruotate con la Terra", function () {
-        const { particles: { selected: particle }, earth } = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
+        const { particles: { items: [particle] }, earth } = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
         const t = 1800;
         const { position: origin, vector } = particle.velocityArrows.eci.expressedIn(earth, t);
         expect(Cesium.Cartesian3.distance(origin, eciToEcef(particle.state.sphereCenter, OMEGA * t))).toBeLessThan(1e-6);
@@ -188,7 +188,7 @@ describe("frecce della velocità", function () {
 
 describe("terne nella posizione iniziale", function () {
     it("hanno origine nel centro iniziale della sfera e assi Est, Nord, Su", function () {
-        const { particles: { selected: particle }, earth } = createSimulation({ latitude: 30, longitude: 100 });
+        const { particles: { items: [particle] }, earth } = createSimulation({ latitude: 30, longitude: 100 });
         const enu = enuRotation(particle.initial.normal);
         Object.values(particle.startFrames).forEach((frame) => {
             const { position: origin, axes } = frame.poseIn(earth, 0);
@@ -201,7 +201,7 @@ describe("terne nella posizione iniziale", function () {
     });
 
     it("ai poli Est è quello del meridiano della longitudine iniziale", function () {
-        const { particles: { selected: particle }, earth } = createSimulation({ latitude: 89, longitude: 90 });
+        const { particles: { items: [particle] }, earth } = createSimulation({ latitude: 89, longitude: 90 });
         particle.startPosition.change({ latitudeDeg: 90 });
         particle.reset(earth.model);
         Object.values(particle.startFrames).forEach((frame) => {
@@ -225,7 +225,7 @@ describe("terne nella posizione iniziale", function () {
     });
 
     it("vista dalla Terra, la terna ECEF resta ferma e quella ECI ruota", function () {
-        const { particles: { selected: particle }, earth } = createSimulation();
+        const { particles: { items: [particle] }, earth } = createSimulation();
         const t = 3600;
         const ecef = particle.startFrames.ecef.poseIn(earth, t);
         const eci = particle.startFrames.eci.poseIn(earth, t);
@@ -235,7 +235,7 @@ describe("terne nella posizione iniziale", function () {
     });
 
     it("seguono la posizione iniziale al reset", function () {
-        const { particles: { selected: particle }, earth } = createSimulation();
+        const { particles: { items: [particle] }, earth } = createSimulation();
         particle.startPosition.change({ latitudeDeg: -20, longitudeDeg: 200 });
         particle.reset(SPHERICAL_EARTH);
         const { position: origin } = particle.startFrames.ecef.poseIn(earth, 0);

@@ -83,7 +83,7 @@ export class SimulationViewModel {
         };
         this.#particlesControl = new ListControl(simulation.particles, {
             ...atStart,
-            create: () => simulation.createParticle(),
+            create: () => this.#createParticle(),
             onSelect: () => this.#followSelection(),
             notify: () => this.#refreshFrame(),
             file: {
@@ -338,7 +338,7 @@ export class SimulationViewModel {
         const previous = defaultPosition.coordinates;
         const current = this.startPositionControl.coordinates;
         const untouched = particles.items.length === 1 &&
-            !this.#particlesFromFile.has(particles.selected) &&
+            !this.#particlesFromFile.has(this.#selectedModel) &&
             Object.keys(previous).every((name) => current[name] === previous[name]);
 
         defaultPosition.change({ latitudeDeg, longitudeDeg });
@@ -420,6 +420,20 @@ export class SimulationViewModel {
         this.#events.emit("change");
     }
 
+    // Particella selezionata nel modello (Particle); undefined se non ce ne
+    // sono.
+    get #selectedModel() {
+        const { selectedId } = this.particlesControl;
+        return this.#simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
+    }
+
+    // Nuova particella accanto a quella selezionata o, se non ce ne sono,
+    // nella posizione predefinita.
+    #createParticle() {
+        const neighbor = this.#selectedModel;
+        return this.#simulation.createParticle(neighbor && this.#simulation.freePositionNear(neighbor));
+    }
+
     // Crea la particella con numero "id" dai suoi dati nel file (FileData).
     #readParticle(data, id) {
         const { position, velocity, visibility } = readParticleData(data, {
@@ -435,7 +449,7 @@ export class SimulationViewModel {
     // Maniglie della particella selezionata (ParticleHandles), create al
     // primo uso; undefined se non ci sono particelle.
     get #selectedHandles() {
-        const particle = this.#simulation.particles.selected;
+        const particle = this.#selectedModel;
         if (particle && !this.#particleHandles.has(particle)) {
             this.#particleHandles.set(particle, new ParticleHandles(particle));
         }

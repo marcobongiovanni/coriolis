@@ -46,7 +46,7 @@ function configureParticle(particle, options) {
 // Particella configurata e portata allo stato iniziale, inserita nella
 // gerarchia della scena di una simulazione.
 export function createParticle(options = {}) {
-    return createSimulation(options).particles.selected;
+    return createSimulation(options).particles.items[0];
 }
 
 // Simulazione con una particella configurata, a t = 0.
@@ -54,7 +54,7 @@ export function createSimulation(options = {}) {
     const simulation = new Simulation();
     simulation.earth.spherical = options.spherical ?? true;
     simulation.particles.add(simulation.createParticle());
-    configureParticle(simulation.particles.selected, options);
+    configureParticle(simulation.particles.items[0], options);
     simulation.reset();
     return simulation;
 }

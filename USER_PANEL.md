@@ -53,7 +53,7 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
     t = 0 o in pausa.
 
   Nel codice: `viewModel.particlesControl` (`ListControl`),
-  `simulation.particles` (`SelectableList`),
+  `simulation.particles` (`NumberedList`),
   `PanelView.#buildParticlesSection`.
 
 - **Regola di creazione delle particelle**: una nuova **Particella** ha
@@ -70,7 +70,7 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   Se il parallelo è tutto occupato, o troppo corto perché vicino a un polo
   (oltre circa 88°), la **Latitudine** si sposta di 3 raggi verso l'equatore
   e la ricerca ricomincia.
-  Nel codice: `simulation.createParticle`, `freePositionNear`.
+  Nel codice: `simulation.createParticle`, `simulation.freePositionNear`.
 
 - **Dati della particella**: dati di ogni **Particella** salvati nel file.
   Descrivono la situazione a t = 0, anche se si salva in pausa:

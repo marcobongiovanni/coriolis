@@ -25,14 +25,14 @@ visibili all'esterno del file.
 - **Elemento selezionato**: elemento dell'**Insieme controllato** su cui
   agiscono il **Pulsante Rimuovi** e gli altri comandi relativi a un solo
   elemento. Nell'insieme non vuoto è sempre selezionato un solo elemento.
-  Nel codice: `SelectableList.selected`.
+  Nel codice: `ListControl.selectedId`.
 
 ### Parametri di un'istanza
 
 - **Insieme controllato**: insieme ordinato degli elementi, tutti dello
   stesso tipo, gestito da un **Controllo a elenco**. Gli elementi sono
   nell'ordine in cui sono stati aggiunti.
-  Nel codice: `SelectableList`.
+  Nel codice: `NumberedList`.
 
 - **Nome base**: testo da cui si ricava il nome di ogni elemento, seguito
   da un numero progressivo (es. "Elemento 3"). I numeri partono da 1 e non

@@ -50,21 +50,19 @@ classDiagram
         particles
         time
         createParticle(position)
+        freePositionNear(particle)
         defaultStartFrame()
         reset()
         advanceTo(target)
     }
 
-    class SelectableList {
+    class NumberedList {
         entries
         items
         isEmpty
-        selected
-        selectedId
         add(item)
-        removeSelected()
-        replaceAll(entries, selectedId)
-        select(id)
+        remove(id)
+        replaceAll(entries)
     }
 
     class Earth {
@@ -167,8 +165,8 @@ classDiagram
     Simulation *-- "1" RotationAxis
     Simulation *-- "1" Earth
     Simulation *-- "1" ControlledPoint : posizione predefinita
-    Simulation *-- "1" SelectableList : particelle
-    SelectableList *-- "0..*" Particle : elementi, uno selezionato
+    Simulation *-- "1" NumberedList : particelle
+    NumberedList *-- "0..*" Particle : elementi
 
     Earth --> RotationAxis : ruota attorno
     Earth --> "1" EarthModel : modello attivo

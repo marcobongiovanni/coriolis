@@ -22,7 +22,7 @@ import { createSimulation, eciToEcef } from "./helpers.js";
 
 // Latitudine geodetica [°] della particella all'istante t (s).
 function latitudeAt(simulation, t) {
-    const ecef = eciToEcef(simulation.particles.selected.state.position, OMEGA * t);
+    const ecef = eciToEcef(simulation.particles.items[0].state.position, OMEGA * t);
     return Cesium.Math.toDegrees(Cesium.Cartographic.fromCartesian(ecef).latitude);
 }
 
@@ -78,7 +78,7 @@ describe("gravità", function () {
 
     it("la velocità relativa usa la rotazione dell'asse della simulazione", function () {
         const simulation = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 90 } });
-        const { particles: { selected: particle }, rotationAxis } = simulation;
+        const { particles: { items: [particle] }, rotationAxis } = simulation;
         rotationAxis.angularVelocity = 2 * OMEGA;
         const { position, velocity } = particle.state;
         const drag = new Cesium.Cartesian3(-2 * OMEGA * position.y, 2 * OMEGA * position.x, 0);
@@ -90,7 +90,7 @@ describe("gravità", function () {
         const C3 = Cesium.Cartesian3;
         const simulation = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 0 } });
         simulation.advanceTo(1800);
-        const { particles: { selected: particle }, earth } = simulation;
+        const { particles: { items: [particle] }, earth } = simulation;
         const t = 1800;
         // Velocità relativa e normale locale nel sistema della Terra.
         const relative = particle.velocityArrows.ecef.expressedIn(earth, t).vector;
@@ -188,17 +188,17 @@ describe("simulazione", function () {
         together.reset();
         [alone, together].forEach((simulation) => simulation.advanceTo(3000));
         const [first, second] = together.particles.items;
-        expect(first.state).toEqual(alone.particles.selected.state);
+        expect(first.state).toEqual(alone.particles.items[0].state);
         expect(second.trajectories.eci.points).toHaveLength(2);
     });
 
     it("le condizioni iniziali hanno effetto al reset, che riporta a t = 0", function () {
         const simulation = createSimulation();
         simulation.advanceTo(1000);
-        simulation.particles.selected.startPosition.change({ altitude: 300000 });
+        simulation.particles.items[0].startPosition.change({ altitude: 300000 });
         simulation.reset();
         expect(simulation.time).toBe(0);
-        expect(simulation.particles.selected.state.altitude).toBeCloseTo(300000, 3);
+        expect(simulation.particles.items[0].state.altitude).toBeCloseTo(300000, 3);
     });
 
     it("cambiare modello di Terra sposta la posizione iniziale sulla nuova superficie", function () {
@@ -206,14 +206,14 @@ describe("simulazione", function () {
         simulation.earth.spherical = false;
         simulation.reset();
         const expected = Cesium.Cartesian3.fromDegrees(7.1, 30, 225000);
-        expect(Cesium.Cartesian3.distance(simulation.particles.selected.initial.position, expected)).toBeLessThan(1e-3);
+        expect(Cesium.Cartesian3.distance(simulation.particles.items[0].initial.position, expected)).toBeLessThan(1e-3);
     });
 });
 
 describe("dinamica", function () {
     it("avanzare due volte allo stesso istante non cambia lo stato", function () {
         const simulation = createSimulation();
-        const state = simulation.particles.selected.state;
+        const state = simulation.particles.items[0].state;
         simulation.advanceTo(1000);
         const p = Cesium.Cartesian3.clone(state.position);
         simulation.advanceTo(1000);
@@ -222,17 +222,17 @@ describe("dinamica", function () {
 
     it("registra la traiettoria a ogni nuovo istante raggiunto", function () {
         const simulation = createSimulation();
-        const trajectory = simulation.particles.selected.trajectories.eci;
+        const trajectory = simulation.particles.items[0].trajectories.eci;
         simulation.advanceTo(100);
         simulation.advanceTo(100);
         simulation.advanceTo(200);
         expect(trajectory.points).toHaveLength(3);
-        expect(Cesium.Cartesian3.equals(trajectory.points[2], simulation.particles.selected.state.sphereCenter)).toBe(true);
+        expect(Cesium.Cartesian3.equals(trajectory.points[2], simulation.particles.items[0].state.sphereCenter)).toBe(true);
     });
 
     it("tornare indietro nel tempo riparte dallo stato iniziale (Reset)", function () {
         const simulation = createSimulation();
-        const particle = simulation.particles.selected;
+        const particle = simulation.particles.items[0];
         simulation.advanceTo(5000);
         simulation.advanceTo(0);
         expect(Cesium.Cartesian3.distance(particle.state.position, particle.initial.position)).toBeLessThan(1e-6);
@@ -241,7 +241,7 @@ describe("dinamica", function () {
 
     it("il risultato non dipende dalla durata dei frame", function () {
         const simulation = createSimulation();
-        const state = simulation.particles.selected.state;
+        const state = simulation.particles.items[0].state;
         simulation.advanceTo(3000);
         const oneStep = Cesium.Cartesian3.clone(state.position);
 
@@ -257,7 +257,7 @@ describe("dinamica", function () {
 
     it("la particella rimbalza e non penetra mai la superficie", function () {
         const simulation = createSimulation();
-        const state = simulation.particles.selected.state;
+        const state = simulation.particles.items[0].state;
         let minAltitude = Infinity;
         let bounces = 0;
         let previousRadialSpeed = 0;
@@ -282,7 +282,7 @@ describe("dinamica", function () {
             spherical,
             ecef: { magnitude: 3000, azimuthDeg: 30, elevationDeg: 20 }
         });
-        const particle = simulation.particles.selected;
+        const particle = simulation.particles.items[0];
         const e0 = particle.mechanicalEnergy(simulation.earth.model);
         for (let t = 100; t <= 30000; t += 100) {
             simulation.advanceTo(t);
@@ -292,7 +292,7 @@ describe("dinamica", function () {
 
     it("ferma in ECI su Terra sferica: resta sulla stessa verticale inerziale", function () {
         const simulation = createSimulation({ eci: { magnitude: 0 } });
-        const particle = simulation.particles.selected;
+        const particle = simulation.particles.items[0];
         const start = Cesium.Cartesian3.clone(particle.initial.position);
         for (let t = 100; t <= 40000; t += 100) {
             simulation.advanceTo(t);
@@ -322,7 +322,7 @@ describe("dinamica", function () {
             // metri (senza J4 erano centinaia di metri, con il baricentro
             // al centro della sfera decine di chilometri).
             const simulation = createSimulation({ spherical: false, altitudeKm: 0, latitude });
-            const particle = simulation.particles.selected;
+            const particle = simulation.particles.items[0];
             for (let t = 60; t <= 7200; t += 60) {
                 simulation.advanceTo(t);
             }
@@ -354,7 +354,7 @@ describe("scivolamento", function () {
     // Avanza con fotogrammi di durata irregolare, come nell'applicazione, e
     // chiama check(particle) a ognuno.
     function advance(simulation, seconds, check) {
-        const particle = simulation.particles.selected;
+        const particle = simulation.particles.items[0];
         for (let i = 0; simulation.time < seconds; i++) {
             simulation.advanceTo(simulation.time + 9.6 + 0.4 * (i % 3));
             check(particle);
@@ -373,7 +373,7 @@ describe("scivolamento", function () {
     it.each([true, false])("conserva l'energia meccanica (Terra sferica: %s)", function (spherical) {
         const simulation = createSliding(spherical, sliding);
         const { model } = simulation.earth;
-        const e0 = simulation.particles.selected.mechanicalEnergy(model);
+        const e0 = simulation.particles.items[0].mechanicalEnergy(model);
         advance(simulation, 14400, (particle) => {
             expect(Math.abs(particle.mechanicalEnergy(model) / e0 - 1)).toBeLessThan(1e-11);
         });
@@ -381,7 +381,7 @@ describe("scivolamento", function () {
 
     it("su Terra sferica percorre un cerchio massimo a velocità assoluta costante", function () {
         const simulation = createSliding(true, sliding);
-        const { position, velocity } = simulation.particles.selected.initial;
+        const { position, velocity } = simulation.particles.items[0].initial;
         const speed = C3.magnitude(velocity.eci);
         const side = C3.normalize(velocity.eci, new C3());
         const up = C3.normalize(position, new C3());

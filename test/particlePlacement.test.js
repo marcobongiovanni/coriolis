@@ -1,16 +1,19 @@
 // ============================================================
 // Test unitari della posizione iniziale di una nuova particella accanto
-// a quella selezionata.
+// a una già presente.
 // ============================================================
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
 import { createSimulation } from "./helpers.js";
 
-// Aggiunge "count" particelle e porta la simulazione a t = 0.
-function addParticles(simulation, count) {
+// Aggiunge "count" particelle, la prima accanto a "neighbor" (per difetto
+// l'ultima) e ognuna delle altre accanto alla precedente, e porta la
+// simulazione a t = 0.
+function addParticles(simulation, count, neighbor = simulation.particles.items.at(-1)) {
     for (let i = 0; i < count; i++) {
-        simulation.particles.add(simulation.createParticle());
+        neighbor = simulation.createParticle(simulation.freePositionNear(neighbor));
+        simulation.particles.add(neighbor);
     }
     simulation.reset();
 }
@@ -26,7 +29,7 @@ function minSpacing(particles) {
 }
 
 describe("posizione di una nuova particella", function () {
-    it.each([true, false])("a Est della selezionata, stessa latitudine e quota, a 3 raggi (Terra sferica: %s)", function (spherical) {
+    it.each([true, false])("a Est di quella indicata, stessa latitudine e quota, a 3 raggi (Terra sferica: %s)", function (spherical) {
         const simulation = createSimulation({ spherical, latitude: 45, longitude: 350 });
         addParticles(simulation, 1);
         const [first, second] = simulation.particles.items;
@@ -42,8 +45,7 @@ describe("posizione di una nuova particella", function () {
     it("se il posto a Est è occupato va al primo libero", function () {
         const simulation = createSimulation({ latitude: 0, longitude: 0 });
         addParticles(simulation, 2);
-        simulation.particles.select(1);
-        addParticles(simulation, 1);
+        addParticles(simulation, 1, simulation.particles.items[0]);
         const longitudes = simulation.particles.items.map((particle) => particle.startPosition.longitudeDeg);
         expect(longitudes[3]).toBeCloseTo(3 * longitudes[1], 9);
     });

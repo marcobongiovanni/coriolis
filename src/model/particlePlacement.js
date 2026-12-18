@@ -1,6 +1,6 @@
 // ============================================================
 // particlePlacement.js — Posizione iniziale di una nuova particella
-// accanto a quella selezionata (vedi "Regola di creazione delle
+// accanto a una già presente (vedi "Regola di creazione delle
 // particelle" in USER_PANEL.md).
 //
 // Funzioni pure: le particelle sono confrontate nella posizione iniziale.
@@ -26,15 +26,15 @@ function chordAngleDeg(chord, circleRadius) {
 }
 
 // Posizione iniziale { latitudeDeg, longitudeDeg, altitude } per una
-// particella con la stessa sfera di "selected", alla stessa quota e alla
+// particella con la stessa sfera di "neighbor", alla stessa quota e alla
 // stessa latitudine, nel primo posto libero verso Est. "particles" sono
-// tutte le particelle presenti, compresa "selected".
+// tutte le particelle presenti, compresa "neighbor".
 //
 // Se il parallelo è occupato o troppo corto la ricerca ricomincia 3
 // raggi più vicino all'equatore (e poi oltre, nell'altro emisfero).
-export function freePositionNear(selected, particles, earthModel) {
-    const { radius } = selected;
-    const start = selected.startPosition.coordinates;
+export function freePositionNear(neighbor, particles, earthModel) {
+    const { radius } = neighbor;
+    const start = neighbor.startPosition.coordinates;
     const spacing = PLACEMENT_SPACING * radius;
     const occupied = particles.map((particle) => ({
         center: startSphereCenter(particle.startPosition.coordinates, particle.radius, earthModel),
@@ -54,7 +54,7 @@ export function freePositionNear(selected, particles, earthModel) {
     ) {
         const { x, y } = startSphereCenter({ ...start, latitudeDeg }, radius, earthModel);
         const longitudeStep = chordAngleDeg(spacing, Math.hypot(x, y));
-        // Posti del parallelo, dalla longitudine di "selected" verso Est
+        // Posti del parallelo, dalla longitudine di "neighbor" verso Est
         // (il primo è libero solo alle latitudini successive).
         for (let offset = 0; longitudeStep && offset < 360; offset += longitudeStep) {
             const candidate = { ...start, latitudeDeg, longitudeDeg: start.longitudeDeg + offset };

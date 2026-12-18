@@ -23,7 +23,7 @@ corrispondente nel codice.
   a cui si riferiscono i controlli della posizione e della velocità, le
   **Caselle di visibilità** e il **Riquadro di stato**. Si può cambiare in
   ogni momento, anche durante la simulazione.
-  Nel codice: `simulation.particles.selected`.
+  Nel codice: `viewModel.particlesControl.selectedId`.
 
 - **Condizioni iniziali**: tipo di **Superficie terrestre**
   (**Terra sferica** o **Terra ellissoidale**, ciascuna con la propria

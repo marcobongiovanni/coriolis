@@ -1,10 +1,10 @@
 // ============================================================
-// Test unitari dell'insieme con un elemento selezionato e del controllo
-// a elenco generico, senza particelle né simulazione.
+// Test unitari del controllo a elenco generico, senza particelle né
+// simulazione.
 // ============================================================
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { SelectableList } from "../src/model/selectableList.js";
+import { NumberedList } from "../src/model/numberedList.js";
 import { FileAccessError } from "../src/services/interfaces.js";
 import { ListControl } from "../src/viewmodel/listControl.js";
 import { FakeFiles, createControlContext } from "./helpers.js";
@@ -14,77 +14,8 @@ function fileText(changes) {
     return JSON.stringify({ version: 1, selected: 1, elements: [{ number: 1, size: 1 }], ...changes });
 }
 
-let calls;
-let list;
-
-beforeEach(function () {
-    calls = [];
-    list = new SelectableList("Elemento", {
-        onAdd: (item) => calls.push(["add", item]),
-        onRemove: (item) => calls.push(["remove", item])
-    });
-});
-
-describe("insieme con un elemento selezionato", function () {
-    it("all'inizio è vuoto, senza elemento selezionato", function () {
-        expect([list.isEmpty, list.selected, list.selectedId]).toEqual([true, null, null]);
-        list.removeSelected();
-        expect(calls).toEqual([]);
-    });
-
-    it("un elemento aggiunto va in fondo, prende il numero seguente ed è selezionato", function () {
-        ["a", "b", "c"].forEach((item) => list.add(item));
-        expect(list.entries.map(({ name }) => name)).toEqual(["Elemento 1", "Elemento 2", "Elemento 3"]);
-        expect(list.items).toEqual(["a", "b", "c"]);
-        expect(list.selected).toBe("c");
-        expect(calls).toEqual([["add", "a"], ["add", "b"], ["add", "c"]]);
-    });
-
-    it("dopo una rimozione è selezionato il seguente o, se non c'è, il precedente", function () {
-        ["a", "b", "c"].forEach((item) => list.add(item));
-        list.select(2);
-        list.removeSelected();
-        expect(list.selected).toBe("c");
-        list.removeSelected();
-        expect(list.selected).toBe("a");
-        list.removeSelected();
-        expect(list.selected).toBeNull();
-        expect(calls.slice(3)).toEqual([["remove", "b"], ["remove", "c"], ["remove", "a"]]);
-    });
-
-    it("i numeri non sono riutilizzati", function () {
-        list.add("a");
-        list.removeSelected();
-        list.add("b");
-        expect(list.entries).toEqual([{ id: 2, name: "Elemento 2", item: "b" }]);
-    });
-
-    it("selezionare un numero inesistente non cambia la selezione", function () {
-        list.add("a");
-        list.select(7);
-        expect(list.selected).toBe("a");
-    });
-
-    it("sostituendo tutti gli elementi la numerazione riprende dal numero più alto", function () {
-        ["a", "b", "c", "d", "e", "f"].forEach((item) => list.add(item));
-        calls = [];
-        list.replaceAll([{ id: 4, item: "x" }, { id: 2, item: "y" }], 4);
-        expect(calls).toEqual([
-            ...["a", "b", "c", "d", "e", "f"].map((item) => ["remove", item]), ["add", "x"], ["add", "y"]
-        ]);
-        expect(list.selected).toBe("x");
-        list.add("z");
-        expect(list.entries.map(({ name }) => name)).toEqual(["Elemento 4", "Elemento 2", "Elemento 5"]);
-    });
-
-    it.each([[[1, 1]], [[0]], [[1.5]], [[undefined]]])("rifiuta i numeri %j senza cambiare l'insieme", function (ids) {
-        list.add("a");
-        expect(() => list.replaceAll(ids.map((id) => ({ id, item: "x" })), 1)).toThrow(RangeError);
-        expect(list.items).toEqual(["a"]);
-    });
-});
-
 describe("controllo a elenco generico", function () {
+    let list;
     let context;
     let control;
     let selections;
@@ -98,11 +29,18 @@ describe("controllo a elenco generico", function () {
         errors = [];
         savable = true;
         selections = [];
+        fill();
+    });
+
+    // Controllo di un nuovo insieme che contiene già "items".
+    function fill(...items) {
+        list = new NumberedList("Elemento");
+        items.forEach((item) => list.add(item));
         let created = 0;
         control = new ListControl(list, {
             ...context.options,
-            create: () => `elemento ${++created} dopo ${list.selected}`,
-            onSelect: () => selections.push(list.selectedId),
+            create: () => `elemento ${++created} dopo ${control.selectedId}`,
+            onSelect: () => selections.push(control.selectedId),
             // Gli elementi sono testi: nel file c'è la loro lunghezza.
             file: {
                 service: files,
@@ -113,12 +51,18 @@ describe("controllo a elenco generico", function () {
                 showError: (message) => errors.push(message)
             }
         });
+    }
+
+    it("all'inizio è selezionato l'ultimo elemento, se c'è", function () {
+        expect(control.selectedId).toBeNull();
+        fill("a", "b");
+        expect(control.selectedId).toBe(2);
     });
 
     it("aggiunge l'elemento dato dalla regola di creazione, con l'effetto della modifica", function () {
         control.add();
         control.add();
-        expect(list.items).toEqual(["elemento 1 dopo null", "elemento 2 dopo elemento 1 dopo null"]);
+        expect(list.items).toEqual(["elemento 1 dopo null", "elemento 2 dopo 1"]);
         expect(control.entries).toEqual([{ id: 1, name: "Elemento 1" }, { id: 2, name: "Elemento 2" }]);
         expect(context.edits).toBe(2);
         expect(selections).toEqual([1, 2]);
@@ -131,6 +75,26 @@ describe("controllo a elenco generico", function () {
         control.remove();
         expect(list.isEmpty).toBe(true);
         expect(selections).toEqual([1, null]);
+        control.remove();
+        expect(context.edits).toBe(2);
+    });
+
+    it("dopo una rimozione è selezionato il seguente o, se non c'è, il precedente", function () {
+        fill("a", "b", "c");
+        control.select(2);
+        control.remove();
+        expect(control.selectedId).toBe(3);
+        control.remove();
+        expect(control.selectedId).toBe(1);
+        control.remove();
+        expect(control.selectedId).toBeNull();
+    });
+
+    it("selezionare un numero inesistente non cambia la selezione", function () {
+        fill("a");
+        control.select(7);
+        expect(control.selectedId).toBe(1);
+        expect(context.notifications).toBe(1);
     });
 
     it("la selezione è sempre possibile e non è una modifica dell'insieme", function () {
@@ -145,20 +109,20 @@ describe("controllo a elenco generico", function () {
 
     it("salva gli elementi, i numeri e la selezione", async function () {
         expect(control.canSave).toBe(false); // Insieme vuoto
-        ["a", "bb", "ccc"].forEach((item) => list.add(item));
-        list.select(1);
-        list.removeSelected();
+        fill("a", "bb", "ccc");
+        control.select(1);
+        control.remove();
         await control.save();
         expect(files.saved.name).toBe("elementi.json");
         expect(JSON.parse(files.saved.text)).toEqual({
             version: 1, selected: 2, elements: [{ number: 2, size: 2 }, { number: 3, size: 3 }]
         });
         expect(files.saved.text).toContain('\n    "version": 1');
-        expect(context.edits).toBe(0);
+        expect(context.edits).toBe(1); // Solo la rimozione
     });
 
     it("salva solo quando vale la condizione di salvataggio", async function () {
-        list.add("a");
+        fill("a");
         savable = false;
         expect(control.canSave).toBe(false);
         await control.save();
@@ -166,7 +130,7 @@ describe("controllo a elenco generico", function () {
     });
 
     it("apre un file: sostituisce gli elementi, con l'effetto della modifica", async function () {
-        list.add("a");
+        fill("a");
         files.content = fileText({ selected: 3, elements: [{ number: 5, size: 1 }, { number: 3, size: 2, extra: true }] });
         await control.open();
         expect(list.items).toEqual(["5: 1", "3: 2"]);
@@ -177,7 +141,7 @@ describe("controllo a elenco generico", function () {
     });
 
     it("se si annulla o non si può modificare l'insieme, l'apertura non ha effetto", async function () {
-        list.add("a");
+        fill("a");
         await control.open();
         context.active = false;
         files.content = fileText({});
@@ -204,7 +168,7 @@ describe("controllo a elenco generico", function () {
         [fileText({ elements: [{ number: 1, size: 1 }, { number: 1, size: 1 }] }), /stesso "number"/],
         [fileText({ selected: 2 }), /"selected"/]
     ])("file non valido %s: mostra il motivo e non cambia nulla", async function (text, reason) {
-        list.add("a");
+        fill("a");
         files.content = text;
         await control.open();
         expect(errors.at(-1)).toMatch(/^File non valido: /);
@@ -214,7 +178,7 @@ describe("controllo a elenco generico", function () {
     });
 
     it("segnala se il file non si può leggere o scrivere", async function () {
-        list.add("a");
+        fill("a");
         files.error = new FileAccessError();
         await control.open();
         await control.save();
@@ -225,7 +189,7 @@ describe("controllo a elenco generico", function () {
     });
 
     it("non nasconde un errore imprevisto", async function () {
-        list.add("a");
+        fill("a");
         files.error = new TypeError("imprevisto");
         await expect(control.open()).rejects.toBe(files.error);
         await expect(control.save()).rejects.toBe(files.error);
