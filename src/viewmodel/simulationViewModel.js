@@ -14,9 +14,8 @@
 //   traiettorie                                         -> Trajectory
 //   terne nella posizione iniziale                      -> EnuFrame
 //   asse di rotazione                                   -> RotationAxis
-//   telecamere ECI ed ECEF                              -> Camera
-// Le maniglie della posizione e della velocità iniziale sono invece stato
-// dell'interfaccia (vedi ParticleHandles).
+// Le maniglie della posizione e della velocità iniziale e le telecamere
+// sono invece stato dell'interfaccia (vedi ParticleHandles e Camera).
 // Cesium disegna nel sistema ECEF: il ViewModel esprime ogni elemento
 // nelle coordinate della Terra.
 //
@@ -35,6 +34,7 @@ import { readParticleData, writeParticleData } from "../persistence/particleData
 import {
     FileService, GeolocationService, SimulationClock, requireImplementation
 } from "../services/interfaces.js";
+import { Camera } from "./camera.js";
 import { CartesianControl } from "./cartesianControl.js";
 import { deepFreeze } from "./immutable.js";
 import { ListControl } from "./listControl.js";
@@ -53,6 +53,7 @@ export class SimulationViewModel {
 
     // Stato e controlli: si leggono con le proprietà omonime.
     #cameraMode = "eci";
+    #cameras; // Telecamere ferme in World (eci) e nella Terra (ecef)
     #pickMode = false;
     #particlesControl;
     #startPositionControl;
@@ -70,6 +71,7 @@ export class SimulationViewModel {
     // SimulationClock, GeolocationService e FileService. Parte da t = 0.
     constructor(simulation, clock, geolocation, files) {
         this.#simulation = simulation;
+        this.#cameras = { eci: new Camera(simulation.world), ecef: new Camera(simulation.earth) };
         this.#clock = requireImplementation(clock, SimulationClock);
         this.#geolocation = requireImplementation(geolocation, GeolocationService);
         // Attivazione ed effetto delle modifiche comuni ai controlli
@@ -206,7 +208,7 @@ export class SimulationViewModel {
     // Posa { position, direction, up } della telecamera attiva in ECEF
     // all'istante "seconds" [s simulati].
     cameraPose(seconds) {
-        return this.#simulation.cameras[this.cameraMode].expressedIn(this.#simulation.earth, seconds);
+        return this.#cameras[this.cameraMode].expressedIn(this.#simulation.earth, seconds);
     }
 
     // Scala con cui le velocità sono rappresentate nella scena [m per m/s].
@@ -298,7 +300,7 @@ export class SimulationViewModel {
     // L'utente ha spostato la telecamera "system": "pose" è la nuova
     // posa in ECEF all'istante "seconds" [s simulati].
     moveCamera(system, pose, seconds) {
-        const camera = this.#simulation.cameras[system];
+        const camera = this.#cameras[system];
         camera.setFrom(this.#simulation.earth, pose, seconds);
         camera.movedByUser = true;
     }
@@ -307,9 +309,9 @@ export class SimulationViewModel {
     // non ha ancora spostato. "tanHalfFovWidth": tangente del semiangolo
     // del campo visivo lungo la larghezza della vista.
     frameStartPosition(tanHalfFovWidth) {
-        const { earth, cameras } = this.#simulation;
+        const { earth } = this.#simulation;
         const startFrame = this.#simulation.defaultStartFrame();
-        Object.values(cameras)
+        Object.values(this.#cameras)
             .filter((camera) => !camera.movedByUser)
             .forEach((camera) => camera.frameStartPosition(earth, startFrame, tanHalfFovWidth));
     }

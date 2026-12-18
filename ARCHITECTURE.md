@@ -100,6 +100,5 @@ The code does not yet follow these rules. Remove each item from the list
 when the code complies with it.
 - The presentation state belongs to the ViewModel. These parts are still in
   the Model:
-  - cameras: Camera and its framing;
   - the selected element: SelectableList;
   - the radius of the drawn sphere: Particle.radius.

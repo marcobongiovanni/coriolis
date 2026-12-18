@@ -4,6 +4,24 @@
 // "npm run sandcastle" e incolla questo file in Sandcastle.
 // ============================================================
 
+function pointAlong(origin, direction, distance, result = new Cesium.Cartesian3()) {
+    Cesium.Cartesian3.multiplyByScalar(direction, distance, result);
+    return Cesium.Cartesian3.add(origin, result, result);
+}
+
+const scratchAlongNormal = new Cesium.Cartesian3();
+
+function tangentialComponent(vector, normal, result = new Cesium.Cartesian3()) {
+    const along = Cesium.Cartesian3.dot(vector, normal);
+    return Cesium.Cartesian3.subtract(
+        vector, Cesium.Cartesian3.multiplyByScalar(normal, along, scratchAlongNormal), result
+    );
+}
+
+function matrixAxes(matrix) {
+    return [0, 1, 2].map((i) => Cesium.Matrix3.getColumn(matrix, i, new Cesium.Cartesian3()));
+}
+
 const KMH_PER_MS = 3.6;
 const METERS_PER_KM = 1000;
 
@@ -66,48 +84,84 @@ function directionEnu(azimuthDeg, elevationDeg) {
     );
 }
 
-function pointAlong(origin, direction, distance, result = new Cesium.Cartesian3()) {
-    Cesium.Cartesian3.multiplyByScalar(direction, distance, result);
-    return Cesium.Cartesian3.add(origin, result, result);
+function limited(value, { min = -Infinity, max = Infinity }) {
+    return Math.min(Math.max(value, min), max);
 }
 
-const scratchAlongNormal = new Cesium.Cartesian3();
-
-function tangentialComponent(vector, normal, result = new Cesium.Cartesian3()) {
-    const along = Cesium.Cartesian3.dot(vector, normal);
-    return Cesium.Cartesian3.subtract(
-        vector, Cesium.Cartesian3.multiplyByScalar(normal, along, scratchAlongNormal), result
-    );
+function finiteCoordinates(changes) {
+    return Object.fromEntries(Object.entries(changes).filter(([, value]) => Number.isFinite(value)));
 }
 
-function matrixAxes(matrix) {
-    return [0, 1, 2].map((i) => Cesium.Matrix3.getColumn(matrix, i, new Cesium.Cartesian3()));
+class ControlledQuantity {
+    #coordinates;
+    #onChange;
+
+    constructor(defaults, coordinates, onChange = () => {}) {
+        this.#coordinates = defaults;
+        this.assign(coordinates);
+        this.#onChange = onChange;
+    }
+
+    get coordinates() {
+        return { ...this.#coordinates };
+    }
+
+    change(changes) {
+        this.assign(changes);
+        this.#onChange();
+    }
+
+    assign(changes) {
+        this.#coordinates = this.validated({ ...this.#coordinates, ...finiteCoordinates(changes) });
+    }
 }
 
-const CAMERA_AZIMUTH_DEG = 150;
-const CAMERA_ELEVATION_DEG = 45;
-const EARTH_WIDTH_FRACTION = 0.95;
+const POINT_LIMITS = Object.freeze({
+    latitudeDeg: Object.freeze({ min: -90, max: 90 }),
+    longitudeDeg: Object.freeze({}),
+    altitude: Object.freeze({ min: 0 })
+});
 
-function distanceForEarthWidth(tanHalfFovWidth) {
-    const b = Math.atan(EARTH_WIDTH_FRACTION * tanHalfFovWidth);
-    return Cesium.Ellipsoid.WGS84.maximumRadius / Math.sin(b);
+function isPoleLatitude(latitudeDeg) {
+    return Math.abs(latitudeDeg) === 90;
 }
 
-function startPositionFraming(frame, tanHalfFovWidth) {
-    const C3 = Cesium.Cartesian3;
+class ControlledPoint extends ControlledQuantity {
+    constructor(coordinates = {}, onChange) {
+        const longitudeDeg = Number.isFinite(coordinates.longitudeDeg)
+            ? normalizeDegrees(coordinates.longitudeDeg)
+            : 0;
+        super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
+    }
 
-    const direction = frame.toCartesian(directionEnu(CAMERA_AZIMUTH_DEG, CAMERA_ELEVATION_DEG));
-    C3.normalize(C3.negate(direction, direction), direction);
+    validated({ latitudeDeg, longitudeDeg, altitude }) {
+        const latitude = limited(latitudeDeg, POINT_LIMITS.latitudeDeg);
+        return {
+            latitudeDeg: latitude,
+            longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
+            altitude: limited(altitude, POINT_LIMITS.altitude)
+        };
+    }
 
-    const up = tangentialComponent(C3.UNIT_Z, direction);
-    C3.normalize(up, up);
+    get latitudeDeg() {
+        return this.coordinates.latitudeDeg;
+    }
 
-    const behindEarth = C3.multiplyByScalar(direction, -distanceForEarthWidth(tanHalfFovWidth), new C3());
-    return {
-        position: pointAlong(behindEarth, up, C3.dot(frame.position, up)),
-        direction: direction,
-        up: up
-    };
+    get longitudeDeg() {
+        return this.coordinates.longitudeDeg;
+    }
+
+    get altitude() {
+        return this.coordinates.altitude;
+    }
+
+    get atPole() {
+        return isPoleLatitude(this.latitudeDeg);
+    }
+
+    get surfacePointECEF() {
+        return Cesium.Cartesian3.fromDegrees(this.longitudeDeg, this.latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
+    }
 }
 
 const UNIT_AXES = [Cesium.Cartesian3.UNIT_X, Cesium.Cartesian3.UNIT_Y, Cesium.Cartesian3.UNIT_Z];
@@ -206,115 +260,6 @@ class SceneNode {
 
     poseIn(target, seconds) {
         return { position: this.positionIn(target, seconds), axes: this.axesIn(target, seconds) };
-    }
-}
-
-class Camera extends SceneNode {
-    movedByUser = false;
-
-    get direction() {
-        return this.axes[0];
-    }
-
-    get up() {
-        return this.axes[1];
-    }
-
-    expressedIn(node, seconds) {
-        const { position, axes: [direction, up] } = this.poseIn(node, seconds);
-        return { position: position, direction: direction, up: up };
-    }
-
-    setFrom(node, pose, seconds) {
-        const C3 = Cesium.Cartesian3;
-        const direction = C3.normalize(pose.direction, new C3());
-        const right = C3.normalize(C3.cross(direction, pose.up, new C3()), new C3());
-        const up = C3.cross(right, direction, new C3());
-        this.setPoseFrom(node, pose.position, [direction, up, right], seconds);
-    }
-
-    frameStartPosition(node, frame, tanHalfFovWidth) {
-        this.setFrom(node, startPositionFraming(frame, tanHalfFovWidth), 0);
-    }
-}
-
-function limited(value, { min = -Infinity, max = Infinity }) {
-    return Math.min(Math.max(value, min), max);
-}
-
-function finiteCoordinates(changes) {
-    return Object.fromEntries(Object.entries(changes).filter(([, value]) => Number.isFinite(value)));
-}
-
-class ControlledQuantity {
-    #coordinates;
-    #onChange;
-
-    constructor(defaults, coordinates, onChange = () => {}) {
-        this.#coordinates = defaults;
-        this.assign(coordinates);
-        this.#onChange = onChange;
-    }
-
-    get coordinates() {
-        return { ...this.#coordinates };
-    }
-
-    change(changes) {
-        this.assign(changes);
-        this.#onChange();
-    }
-
-    assign(changes) {
-        this.#coordinates = this.validated({ ...this.#coordinates, ...finiteCoordinates(changes) });
-    }
-}
-
-const POINT_LIMITS = Object.freeze({
-    latitudeDeg: Object.freeze({ min: -90, max: 90 }),
-    longitudeDeg: Object.freeze({}),
-    altitude: Object.freeze({ min: 0 })
-});
-
-function isPoleLatitude(latitudeDeg) {
-    return Math.abs(latitudeDeg) === 90;
-}
-
-class ControlledPoint extends ControlledQuantity {
-    constructor(coordinates = {}, onChange) {
-        const longitudeDeg = Number.isFinite(coordinates.longitudeDeg)
-            ? normalizeDegrees(coordinates.longitudeDeg)
-            : 0;
-        super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
-    }
-
-    validated({ latitudeDeg, longitudeDeg, altitude }) {
-        const latitude = limited(latitudeDeg, POINT_LIMITS.latitudeDeg);
-        return {
-            latitudeDeg: latitude,
-            longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
-            altitude: limited(altitude, POINT_LIMITS.altitude)
-        };
-    }
-
-    get latitudeDeg() {
-        return this.coordinates.latitudeDeg;
-    }
-
-    get longitudeDeg() {
-        return this.coordinates.longitudeDeg;
-    }
-
-    get altitude() {
-        return this.coordinates.altitude;
-    }
-
-    get atPole() {
-        return isPoleLatitude(this.latitudeDeg);
-    }
-
-    get surfacePointECEF() {
-        return Cesium.Cartesian3.fromDegrees(this.longitudeDeg, this.latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
     }
 }
 
@@ -877,8 +822,6 @@ class Simulation {
         onRemove: (particle) => this.#forEachNode(particle, (parent, node) => parent.removeChild(node))
     });
 
-    cameras = bySystem(() => new Camera());
-
     time = 0;
 
     #scratch = {
@@ -896,11 +839,8 @@ class Simulation {
     }
 
     #buildScene() {
-        const { world, earth, cameras } = this;
-        world.addChild(earth);
-        world.addChild(this.rotationAxis);
-        world.addChild(cameras.eci);
-        earth.addChild(cameras.ecef);
+        this.world.addChild(this.earth);
+        this.world.addChild(this.rotationAxis);
     }
 
     #forEachNode(particle, action) {
@@ -3194,6 +3134,71 @@ function readVisibility(data, visibleItems) {
     }));
 }
 
+const CAMERA_AZIMUTH_DEG = 150;
+const CAMERA_ELEVATION_DEG = 45;
+const EARTH_WIDTH_FRACTION = 0.95;
+
+function distanceForEarthWidth(tanHalfFovWidth) {
+    const b = Math.atan(EARTH_WIDTH_FRACTION * tanHalfFovWidth);
+    return Cesium.Ellipsoid.WGS84.maximumRadius / Math.sin(b);
+}
+
+function startPositionFraming(frame, tanHalfFovWidth) {
+    const C3 = Cesium.Cartesian3;
+
+    const direction = frame.toCartesian(directionEnu(CAMERA_AZIMUTH_DEG, CAMERA_ELEVATION_DEG));
+    C3.normalize(C3.negate(direction, direction), direction);
+
+    const up = tangentialComponent(C3.UNIT_Z, direction);
+    C3.normalize(up, up);
+
+    const behindEarth = C3.multiplyByScalar(direction, -distanceForEarthWidth(tanHalfFovWidth), new C3());
+    return {
+        position: pointAlong(behindEarth, up, C3.dot(frame.position, up)),
+        direction: direction,
+        up: up
+    };
+}
+
+function convertPose(pose, source, target, seconds) {
+    return {
+        position: source.pointTo(target, seconds, pose.position),
+        direction: source.vectorTo(target, seconds, pose.direction),
+        up: source.vectorTo(target, seconds, pose.up)
+    };
+}
+
+class Camera {
+    movedByUser = false;
+
+    #node;
+    #pose = {
+        position: new Cesium.Cartesian3(),
+        direction: Cesium.Cartesian3.clone(Cesium.Cartesian3.UNIT_X),
+        up: Cesium.Cartesian3.clone(Cesium.Cartesian3.UNIT_Y)
+    };
+
+    constructor(node) {
+        this.#node = node;
+    }
+
+    expressedIn(node, seconds) {
+        return convertPose(this.#pose, this.#node, node, seconds);
+    }
+
+    setFrom(node, pose, seconds) {
+        const C3 = Cesium.Cartesian3;
+        const direction = C3.normalize(pose.direction, new C3());
+        const right = C3.normalize(C3.cross(direction, pose.up, new C3()), new C3());
+        const up = C3.cross(right, direction, new C3());
+        this.#pose = convertPose({ position: pose.position, direction, up }, node, this.#node, seconds);
+    }
+
+    frameStartPosition(node, frame, tanHalfFovWidth) {
+        this.setFrom(node, startPositionFraming(frame, tanHalfFovWidth), 0);
+    }
+}
+
 class ControlHandle {
     target;
     modes;
@@ -3881,6 +3886,7 @@ class SimulationViewModel {
     #events = new Observable();
 
     #cameraMode = "eci";
+    #cameras;
     #pickMode = false;
     #particlesControl;
     #startPositionControl;
@@ -3896,6 +3902,7 @@ class SimulationViewModel {
 
     constructor(simulation, clock, geolocation, files) {
         this.#simulation = simulation;
+        this.#cameras = { eci: new Camera(simulation.world), ecef: new Camera(simulation.earth) };
         this.#clock = requireImplementation(clock, SimulationClock);
         this.#geolocation = requireImplementation(geolocation, GeolocationService);
         const atStart = {
@@ -3998,7 +4005,7 @@ class SimulationViewModel {
     }
 
     cameraPose(seconds) {
-        return this.#simulation.cameras[this.cameraMode].expressedIn(this.#simulation.earth, seconds);
+        return this.#cameras[this.cameraMode].expressedIn(this.#simulation.earth, seconds);
     }
 
     get velocityScale() {
@@ -4065,15 +4072,15 @@ class SimulationViewModel {
     }
 
     moveCamera(system, pose, seconds) {
-        const camera = this.#simulation.cameras[system];
+        const camera = this.#cameras[system];
         camera.setFrom(this.#simulation.earth, pose, seconds);
         camera.movedByUser = true;
     }
 
     frameStartPosition(tanHalfFovWidth) {
-        const { earth, cameras } = this.#simulation;
+        const { earth } = this.#simulation;
         const startFrame = this.#simulation.defaultStartFrame();
-        Object.values(cameras)
+        Object.values(this.#cameras)
             .filter((camera) => !camera.movedByUser)
             .forEach((camera) => camera.frameStartPosition(earth, startFrame, tanHalfFovWidth));
     }

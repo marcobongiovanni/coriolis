@@ -100,22 +100,21 @@ describe("trasformazioni tra i sistemi dei nodi", function () {
 describe("gerarchia della simulazione", function () {
     // Verifica i figli di World e della Terra: quelli comuni e quelli
     // delle particelle "particles".
-    function expectChildren({ world, earth, rotationAxis, cameras }, particles) {
+    function expectChildren({ world, earth, rotationAxis }, particles) {
         expect(world.parent).toBeNull();
         expect(new Set(world.children)).toEqual(new Set([
-            earth, rotationAxis, cameras.eci,
+            earth, rotationAxis,
             ...particles.flatMap((particle) => [
                 particle, particle.startFrames.eci, particle.trajectories.eci,
                 particle.velocityArrows.eci
             ])
         ]));
-        expect(new Set(earth.children)).toEqual(new Set([
-            cameras.ecef,
-            ...particles.flatMap((particle) => [
+        expect(new Set(earth.children)).toEqual(new Set(
+            particles.flatMap((particle) => [
                 particle.startFrames.ecef, particle.trajectories.ecef, particle.velocityArrows.ecef,
                 particle.coriolisArrow
             ])
-        ]));
+        ));
     }
 
     it("World e Terra hanno i figli previsti, per ogni particella presente", function () {

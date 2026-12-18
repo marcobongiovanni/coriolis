@@ -10,15 +10,12 @@
 // Gerarchia della scena (padre -> figli, vedi SceneNode):
 //   World (radice, coordinate ECI)
 //     -> Terra (coordinate ECEF, contiene il modello di Terra attivo)
-//          -> Telecamera ECEF
 //          -> per ogni particella: terna locale relativa, traiettoria
 //             relativa, freccia della velocità relativa, freccia
 //             dell'accelerazione di Coriolis
 //     -> asse di rotazione
-//     -> Telecamera ECI
 //     -> per ogni particella: la particella, terna locale assoluta,
 //        traiettoria assoluta, freccia della velocità assoluta
-// Le telecamere non partecipano alla dinamica.
 //
 // Non dipende dal livello di presentazione (né Viewer, né DOM, né
 // orologio di Cesium): usa solo le classi matematiche di Cesium, quindi
@@ -34,9 +31,7 @@
 // ============================================================
 
 import * as Cesium from "cesium";
-import { bySystem } from "../geometry/referenceFrames.js";
 import { pointAlong, tangentialComponent } from "../geometry/vectors.js";
-import { Camera } from "./camera.js";
 import { ControlledPoint } from "./controlledPoint.js";
 import { Earth } from "./earth.js";
 import { Particle } from "./particle.js";
@@ -79,10 +74,6 @@ export class Simulation {
         onRemove: (particle) => this.#forEachNode(particle, (parent, node) => parent.removeChild(node))
     });
 
-    // Telecamere ECI (figlia di World) ed ECEF (figlia della Terra). Il
-    // reset non le sposta.
-    cameras = bySystem(() => new Camera());
-
     time = 0; // Istante simulato a cui si riferisce lo stato [s]
 
     #scratch = {
@@ -102,11 +93,8 @@ export class Simulation {
     // Costruisce la parte della gerarchia della scena comune a tutte le
     // particelle (vedi l'intestazione del file).
     #buildScene() {
-        const { world, earth, cameras } = this;
-        world.addChild(earth);
-        world.addChild(this.rotationAxis);
-        world.addChild(cameras.eci);
-        earth.addChild(cameras.ecef);
+        this.world.addChild(this.earth);
+        this.world.addChild(this.rotationAxis);
     }
 
     // Chiama action(parent, node) per ogni nodo della scena della

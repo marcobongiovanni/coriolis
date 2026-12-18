@@ -10,14 +10,14 @@ codice.
 ## Definizioni
 
 - **Telecamera ECI**: telecamera ferma in **ECI**. Conserva la propria
-  **Posa**, indipendente da quella della **Telecamera ECEF**. Figlia di
-  **World**.
-  Nel codice: `Camera`, `simulation.cameras.eci`.
+  **Posa**, indipendente da quella della **Telecamera ECEF**, nel sistema
+  di coordinate di **World**. Non è un **Nodo di scena**.
+  Nel codice: `Camera`.
 
 - **Telecamera ECEF**: telecamera ferma in **ECEF**. Conserva la propria
-  **Posa**, indipendente da quella della **Telecamera ECI**. Figlia del
-  **Nodo Terra**.
-  Nel codice: `Camera`, `simulation.cameras.ecef`.
+  **Posa**, indipendente da quella della **Telecamera ECI**, nel sistema
+  di coordinate del **Nodo Terra**. Non è un **Nodo di scena**.
+  Nel codice: `Camera`.
 
 - **Telecamera attiva**: telecamera mostrata, scelta nel pannello tra
   **Telecamera ECI** e **Telecamera ECEF**. Si può cambiare anche durante

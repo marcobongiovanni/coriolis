@@ -48,7 +48,6 @@ classDiagram
         earth
         defaultPosition
         particles
-        cameras eci/ecef
         time
         createParticle(position)
         defaultStartFrame()
@@ -155,15 +154,6 @@ classDiagram
         clear()
     }
 
-    class Camera {
-        movedByUser
-        direction
-        up
-        expressedIn(node, seconds)
-        setFrom(node, pose, seconds)
-        frameStartPosition(node, frame, tanHalfFovWidth)
-    }
-
     SceneNode <|-- Earth
     SceneNode <|-- RotationAxis
     SceneNode <|-- Particle
@@ -172,7 +162,6 @@ classDiagram
     ControlledQuantity <|-- ControlledPoint
     ControlledQuantity <|-- ControlledVector
     SceneNode <|-- Trajectory
-    SceneNode <|-- Camera
 
     Simulation *-- "1" SceneNode : world
     Simulation *-- "1" RotationAxis
@@ -180,7 +169,6 @@ classDiagram
     Simulation *-- "1" ControlledPoint : posizione predefinita
     Simulation *-- "1" SelectableList : particelle
     SelectableList *-- "0..*" Particle : elementi, uno selezionato
-    Simulation *-- "2" Camera
 
     Earth --> RotationAxis : ruota attorno
     Earth --> "1" EarthModel : modello attivo
@@ -192,8 +180,6 @@ classDiagram
     Particle *-- "2" ControlledVector : velocità iniziali
     Particle *-- "2" Trajectory
     Arrow --> Particle : grandezza e origine
-
-    Camera ..> EnuFrame : inquadratura iniziale
 ```
 
 ## Gerarchia della scena
@@ -213,10 +199,8 @@ flowchart TB
     world --> frameAbs[["Terna locale assoluta (EnuFrame)"]]
     world --> trajAbs[["Traiettoria assoluta (Trajectory)"]]
     world --> arrowAbs[["Freccia della velocità assoluta (Arrow)"]]
-    world --> camEci["Telecamera ECI (Camera)"]
     earth --> frameRel[["Terna locale relativa (EnuFrame)"]]
     earth --> trajRel[["Traiettoria relativa (Trajectory)"]]
     earth --> arrowRel[["Freccia della velocità relativa (Arrow)"]]
     earth --> arrowCor[["Freccia dell'accelerazione di Coriolis (Arrow)"]]
-    earth --> camEcef["Telecamera ECEF (Camera)"]
 ```

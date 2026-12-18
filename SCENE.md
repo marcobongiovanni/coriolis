@@ -24,7 +24,7 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
 
 - **World**: **Nodo di scena** radice della gerarchia (senza padre). Il
   suo sistema di coordinate è **ECI**. Figli: **Nodo Terra**,
-  **Nodo Asse di rotazione**, **Telecamera ECI** e, per ogni elemento
+  **Nodo Asse di rotazione** e, per ogni elemento
   dell'**Insieme delle particelle**, **Nodo Particella**,
   **Terna locale assoluta**, **Traiettoria assoluta**,
   **Freccia della velocità assoluta**.
@@ -34,9 +34,9 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   sistema di coordinate è **ECEF**, quindi ruota rispetto a **World**
   attorno all'**Asse di rotazione**. È raffigurato dal globo di Cesium,
   che ha sempre la forma dell'**Ellissoide WGS84**, anche con la
-  **Terra sferica**. Figlio di **World**. Figli:
-  **Telecamera ECEF** e, per ogni elemento
-  dell'**Insieme delle particelle**, **Terna locale relativa**,
+  **Terra sferica**. Figlio di **World**. Figli,
+  per ogni elemento dell'**Insieme delle particelle**:
+  **Terna locale relativa**,
   **Traiettoria relativa**, **Freccia della velocità relativa**,
   **Freccia dell'accelerazione di Coriolis**.
   Nel codice: `Earth`, `simulation.earth`.

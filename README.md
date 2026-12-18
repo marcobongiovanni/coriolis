@@ -67,7 +67,6 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/controlledPoint.js` | Model | `ControlledPoint`: punto controllato da un controllo cartesiano (latitudine, longitudine, quota) e regole di validità delle coordinate. |
 | `src/model/controlledVector.js` | Model | `ControlledVector`: vettore controllato da un controllo sferico (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
 | `src/model/trajectory.js` | Model | `Trajectory`: posizioni del centro della sfera della particella, nel sistema del padre (World o Terra). |
-| `src/model/camera.js`, `cameraFraming.js` | Model | `Camera`: telecamera ferma nel sistema del padre (World o Terra), con la sua posa e l'inquadratura iniziale. |
 | `src/model/selectableList.js` | Model | `SelectableList`: insieme ordinato di elementi con nome progressivo, di cui uno selezionato. |
 | `src/model/particlePlacement.js` | Model | Posizione iniziale di una nuova particella accanto a quella selezionata, nel primo posto libero. |
 | `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione, urti e scivolamento. |
@@ -85,6 +84,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/controlHandle.js` | ViewModel | `ControlHandle`: parte comune alle maniglie: posa della terna di riferimento, modalità, dimensione e trascinamento. |
 | `src/viewmodel/cartesianHandle.js` | ViewModel | `CartesianHandle`: maniglia cartesiana, che modifica latitudine, longitudine o quota di un punto controllato. |
 | `src/viewmodel/sphericalHandle.js` | ViewModel | `SphericalHandle`: maniglia sferica, che modifica modulo, azimuth o elevazione di un vettore controllato; scala del vettore nella scena. |
+| `src/viewmodel/camera.js`, `cameraFraming.js` | ViewModel | `Camera`: telecamera ferma nel sistema di un nodo della scena (World o Terra), con la sua posa e l'inquadratura iniziale. |
 | `src/viewmodel/particleHandles.js` | ViewModel | `ParticleHandles`: maniglie della posizione e della velocità iniziale di una particella; scala delle velocità nella scena. |
 | `src/view/panel/` | View | Pannello dei controlli (DOM), suo stile e finestra che chiede il nome del file. |
 | `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
@@ -112,10 +112,11 @@ che discende da `SceneNode`:
 | Traiettorie assoluta e relativa | `Trajectory` (`particle.trajectories`) |
 | Terne locali assoluta e relativa | `EnuFrame` (`particle.startFrames`) |
 | Asse di rotazione | `RotationAxis` (`simulation.rotationAxis`) |
-| Telecamere ECI ed ECEF | `Camera` (`simulation.cameras`) |
 
-Fanno eccezione le maniglie, che sono stato dell'interfaccia: appartengono
-al ViewModel (`ParticleHandles`) e hanno la posa delle terne locali.
+Fanno eccezione le maniglie e le telecamere, che sono stato
+dell'interfaccia e appartengono al ViewModel: le maniglie
+(`ParticleHandles`) hanno la posa delle terne locali, le telecamere
+(`Camera`) sono ferme in World o nella Terra.
 
 Gli elementi formano una gerarchia padre-figlio con radice World (il
 sistema ECI); ogni nodo ha la posa espressa nel sistema del padre. Gli
@@ -124,13 +125,11 @@ elementi con l'asterisco sono uno per ogni particella:
 ```text
 World (ECI)
 ├── Terra (ECEF, ruota attorno all'asse di rotazione)
-│   ├── Telecamera ECEF
 │   ├── terna locale relativa *
 │   ├── traiettoria relativa *
 │   ├── freccia della velocità relativa *
 │   └── freccia dell'accelerazione di Coriolis *
 ├── asse di rotazione
-├── Telecamera ECI
 ├── particella *
 ├── terna locale assoluta *
 ├── traiettoria assoluta *
