@@ -7,6 +7,7 @@
 import * as Cesium from "cesium";
 import { KMH_PER_MS, METERS_PER_KM, bySystem, normalizeDegrees } from "../geometry/referenceFrames.js";
 import { WGS84 } from "../model/earth.js";
+import { deepFreeze } from "./immutable.js";
 
 // Elementi di una particella che si possono nascondere, per tipo e
 // sistema di riferimento, tutti visibili.
@@ -21,8 +22,8 @@ export function allVisible() {
 
 // Copia in sola lettura degli elementi visibili "visibility".
 function readOnlyVisibility(visibility) {
-    return Object.freeze(Object.fromEntries(
-        Object.entries(visibility).map(([item, systems]) => [item, Object.freeze({ ...systems })])
+    return deepFreeze(Object.fromEntries(
+        Object.entries(visibility).map(([item, systems]) => [item, { ...systems }])
     ));
 }
 

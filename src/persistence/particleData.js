@@ -13,11 +13,11 @@ function fileNumber(x) {
     return Number(x.toFixed(FILE_DECIMALS));
 }
 
-// Dati da salvare di "particle" (Particle), con gli elementi visibili
-// "visibility" (vedi ParticleViewModel).
-export function writeParticleData(particle, visibility) {
-    const { latitudeDeg, longitudeDeg, altitude } = particle.startPosition;
-    const { magnitude, azimuthDeg, elevationDeg } = particle.velocity.ecef;
+// Dati di una particella come sono scritti nel file. Il parametro ha la
+// forma del risultato di readParticleData.
+export function writeParticleData({ position, velocity, visibility }) {
+    const { latitudeDeg, longitudeDeg, altitude } = position;
+    const { magnitude, azimuthDeg, elevationDeg } = velocity;
     return {
         position: {
             latitude: fileNumber(latitudeDeg),
@@ -36,22 +36,26 @@ export function writeParticleData(particle, visibility) {
 // Dati letti da "data" (FileData), nelle forme usate dal modello. Il file
 // deve indicare la visibilità di tutti gli elementi di "visibleItems"
 // (stessa forma di ParticleViewModel.visibility):
-//   position    coordinate di ControlledPoint;
-//   velocity    coordinate di ControlledVector (velocità relativa);
-//   visibility  elementi visibili di ParticleViewModel.
-export function readParticleData(data, visibleItems) {
+//   position    { latitudeDeg, longitudeDeg, altitude }, quota in metri;
+//   velocity    { magnitude, azimuthDeg, elevationDeg } (velocità relativa);
+//   visibility  elementi visibili.
+// "positionLimits" e "velocityLimits" sono i limiti { min, max } delle
+// coordinate, con gli stessi nomi e le stesse unità.
+export function readParticleData(data, { visibleItems, positionLimits, velocityLimits }) {
     const position = data.object("position");
     const velocity = data.object("velocity");
     return {
         position: {
-            latitudeDeg: position.number("latitude", { min: -90, max: 90 }),
-            longitudeDeg: position.number("longitude"),
-            altitude: position.number("altitude", { min: 0 }) * METERS_PER_KM
+            latitudeDeg: position.number("latitude", positionLimits.latitudeDeg),
+            longitudeDeg: position.number("longitude", positionLimits.longitudeDeg),
+            altitude: position.number("altitude", {
+                min: positionLimits.altitude.min / METERS_PER_KM
+            }) * METERS_PER_KM
         },
         velocity: {
-            magnitude: velocity.number("magnitude", { min: 0 }),
-            azimuthDeg: velocity.number("azimuth"),
-            elevationDeg: velocity.number("elevation", { min: -90, max: 90 })
+            magnitude: velocity.number("magnitude", velocityLimits.magnitude),
+            azimuthDeg: velocity.number("azimuth", velocityLimits.azimuthDeg),
+            elevationDeg: velocity.number("elevation", velocityLimits.elevationDeg)
         },
         visibility: readVisibility(data.object("visibility"), visibleItems)
     };

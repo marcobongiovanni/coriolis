@@ -13,8 +13,9 @@ The project follows the MVVM paradigm.
 |              |                                     | geometry,               |
 |              |                                     | services/interfaces     |
 | persistence  | File format: reading and writing    | geometry                |
-| model        | Dynamics, initial conditions, scene | geometry                |
-|              | nodes and their rules               |                         |
+|              | of plain data                       |                         |
+| model        | Simulated domain: dynamics, initial | geometry                |
+|              | conditions, nodes and their rules   |                         |
 | services     | Access to the external sources      | services/interfaces     |
 | geometry     | General-purpose geometric functions | no other layer          |
 
@@ -32,17 +33,30 @@ The project follows the MVVM paradigm.
   never advances it.
 - Reading a property must not change the state.
 
+## Binding
+- Views receive the ViewModel in the constructor and use only its public
+  properties, commands and events.
+- The ViewModel notifies its changes with events and never calls a View.
+- Only the ViewModel emits its own events.
+
 ## Views
 - Views contain presentation logic only: they draw the state of the
   ViewModel and forward the user actions to it.
 - Views keep only transient state (e.g. the mouse position).
 - Views must not decide whether an action is allowed: they ask the
   ViewModel.
+- Views must not define validity limits: they read them from the ViewModel,
+  which takes them from the Model.
 
 ## ViewModels
 - ViewModels must not depend on concrete UI components.
 - The state is read-only from outside and changes only through commands.
-- Model objects must not be exposed to the Views: they receive copies.
+- The state exposed to the Views is immutable: frozen objects or copies,
+  never Model objects.
+- The presentation state belongs to the ViewModel: selection, visibility,
+  cameras, handles (mode and dragging) and drawing scales.
+- Presentation elements with a pose (cameras, handles) may derive from
+  SceneNode, but belong to the ViewModel.
 - Each ViewModel has one responsibility. The main one composes the others.
 - External sources are used only through the service interfaces.
 - Expected errors become messages for the user. Unexpected errors must not
@@ -51,11 +65,18 @@ The project follows the MVVM paradigm.
   the geolocation) is not an error: the service only logs it.
 
 ## Model
+- The Model contains only the simulated domain: physics, initial
+  conditions, reference frames and the quantities computed from them.
 - The Model must not depend on the presentation layer.
 - The Model must work without a browser.
-- Every type of element in the scene has a corresponding class in the
-  Model, which derives from SceneNode.
-- The Model validates its own data, whatever their origin.
+- Every type of domain element in the scene has a corresponding class in
+  the Model, which derives from SceneNode.
+- The Model validates its own data, whatever their origin, and is the only
+  place that defines their limits.
+
+## Persistence
+- Persistence reads and writes plain data, never Model objects. The
+  ViewModel converts them and provides the limits of the values.
 
 ## Cesium
 - The mathematical classes (e.g. Cartesian3, Matrix3) are allowed in every
@@ -77,4 +98,10 @@ The project follows the MVVM paradigm.
 ## Rules not yet applied
 The code does not yet follow these rules. Remove each item from the list
 when the code complies with it.
-- None at present.
+- The presentation state belongs to the ViewModel. These parts are still in
+  the Model:
+  - handles: ControlHandle, CartesianHandle, SphericalHandle;
+  - cameras: Camera and its framing;
+  - the selected element: SelectableList;
+  - the drawing scale of the velocities: VELOCITY_METERS_PER_MS;
+  - the radius of the drawn sphere: Particle.radius.

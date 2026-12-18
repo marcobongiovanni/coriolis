@@ -110,27 +110,29 @@ function gridWithHeadings(className, headings) {
 // --------------------------------------------------
 //
 // Descrizione dei campi di un controllo, per modalità della maniglia:
-// { modalità: { label, min, max, step, read, write } }. Longitudine e
-// azimuth sono senza min/max: il valore viene "avvolto" (ciclo continuo).
+// { modalità: { label, min, max, step, read, write } }. I limiti min e max
+// sono quelli del controllo: longitudine e azimuth non ne hanno, perché il
+// valore viene "avvolto" (ciclo continuo).
 
 // Campi del controllo cartesiano "control" (CartesianControl).
 function cartesianFields(control) {
+    const { limits } = control;
     return {
         latitude: {
             label: "Latitudine [°]",
-            min: -90, max: 90, step: 1,
+            ...limits.latitude, step: 1,
             read: () => control.latitudeDeg,
             write: (value) => control.setLatitude(value)
         },
         longitude: {
             label: "Longitudine [°]",
-            step: 1,
+            ...limits.longitude, step: 1,
             read: () => control.longitudeDeg,
             write: (value) => control.setLongitude(value)
         },
         altitude: {
             label: `Quota [${control.altitudeUnit.name}]`,
-            min: 0, step: control.altitudeStep,
+            ...limits.altitude, step: control.altitudeStep,
             read: () => control.altitude,
             write: (value) => control.setAltitude(value)
         }
@@ -139,22 +141,23 @@ function cartesianFields(control) {
 
 // Campi del controllo sferico "control" (SphericalControl).
 function sphericalFields(control) {
+    const { limits } = control;
     return {
         magnitude: {
             label: `Modulo [${control.magnitudeUnit.name}]`,
-            min: 0, step: control.magnitudeStep,
+            ...limits.magnitude, step: control.magnitudeStep,
             read: () => control.magnitude,
             write: (value) => control.setMagnitude(value)
         },
         azimuth: {
             label: "Azimuth [°]",
-            step: 1,
+            ...limits.azimuth, step: 1,
             read: () => control.azimuthDeg,
             write: (value) => control.setAzimuth(value)
         },
         elevation: {
             label: "Elevazione [°]",
-            min: -90, max: 90, step: 1,
+            ...limits.elevation, step: 1,
             read: () => control.elevationDeg,
             write: (value) => control.setElevation(value)
         }

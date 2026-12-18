@@ -8,10 +8,18 @@
 
 import * as Cesium from "cesium";
 import { directionEnu, normalizeDegrees } from "../geometry/referenceFrames.js";
-import { ControlledQuantity } from "./controlledQuantity.js";
+import { ControlledQuantity, limited } from "./controlledQuantity.js";
 
 // Componenti più piccole di così non definiscono una direzione.
 const MIN_DIRECTION_COMPONENT = 1e-9;
+
+// Limiti { min, max } delle coordinate. L'azimuth non ne ha: il suo
+// intervallo è circolare.
+export const VECTOR_LIMITS = Object.freeze({
+    magnitude: Object.freeze({ min: 0 }),
+    azimuthDeg: Object.freeze({}),
+    elevationDeg: Object.freeze({ min: -90, max: 90 }) // [°]
+});
 
 export class ControlledVector extends ControlledQuantity {
     // "coordinates" e "onChange": vedi ControlledQuantity.
@@ -23,9 +31,9 @@ export class ControlledVector extends ControlledQuantity {
     // limitata a [-90°, +90°].
     validated({ magnitude, azimuthDeg, elevationDeg }) {
         return {
-            magnitude: Math.max(0, magnitude),
+            magnitude: limited(magnitude, VECTOR_LIMITS.magnitude),
             azimuthDeg: normalizeDegrees(azimuthDeg),
-            elevationDeg: Cesium.Math.clamp(elevationDeg, -90, 90)
+            elevationDeg: limited(elevationDeg, VECTOR_LIMITS.elevationDeg)
         };
     }
 

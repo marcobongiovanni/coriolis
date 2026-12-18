@@ -115,7 +115,7 @@ export class SceneView {
         this.#showCamera();
         // Dopo la telecamera: la dimensione a schermo delle terne usa la
         // sua posa.
-        this.#particleViews.forEach((view, { id }) => view.update(particles.get(id)));
+        this.#particleViews.forEach((view, { id }) => view.update(particles[id]));
     }
 
     // --------------------------------------------------
@@ -134,7 +134,7 @@ export class SceneView {
             }
         });
         particles.filter((particle) => !this.#particleViews.has(particle)).forEach((particle) => {
-            const currentState = () => this.#vm.frame.particles.get(particle.id);
+            const currentState = () => this.#vm.frame.particles[particle.id];
             this.#particleViews.set(
                 particle, new ParticleView(this.#viewer, particle, velocityScale, currentState)
             );

@@ -122,7 +122,10 @@ export class ListControl {
             return;
         }
         const { service, fileName, writeItem, showError } = this.#file;
-        const text = formatListFile(this.#list, writeItem);
+        const text = formatListFile({
+            entries: this.#list.entries.map(({ id, item }) => ({ id: id, data: writeItem(item) })),
+            selectedId: this.selectedId
+        });
         showError(undefined);
         try {
             await service.save(fileName, text);
@@ -133,14 +136,18 @@ export class ListControl {
 
     // Sostituisce gli elementi con quelli del file "text", se è valido.
     #replaceWithFile(text) {
-        let content;
+        const { readItem } = this.#file;
+        let entries;
+        let selectedId;
         try {
-            content = parseListFile(text, this.#file.readItem);
+            const content = parseListFile(text);
+            selectedId = content.selectedId;
+            entries = content.entries.map(({ id, data }) => ({ id: id, item: readItem(data, id) }));
         } catch (error) {
             this.#showExpectedError(error, InvalidFileError, `File non valido: ${error.message}`);
             return;
         }
-        this.#changeList(() => this.#list.replaceAll(content.entries, content.selectedId));
+        this.#changeList(() => this.#list.replaceAll(entries, selectedId));
     }
 
     // Mostra "message" se "error" è del tipo previsto "expected"; un errore

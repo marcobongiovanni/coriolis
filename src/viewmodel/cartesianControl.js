@@ -9,6 +9,7 @@
 // ============================================================
 
 import { CARTESIAN_HANDLE_COORDINATES } from "../model/cartesianHandle.js";
+import { POINT_LIMITS } from "../model/controlledPoint.js";
 import { HandleControl } from "./handleControl.js";
 
 export class CartesianControl extends HandleControl {
@@ -33,6 +34,16 @@ export class CartesianControl extends HandleControl {
     // Passo della quota, nella sua unità.
     get altitudeStep() {
         return this.#altitudeStep;
+    }
+
+    // Limiti { min, max } dei campi per modalità della maniglia, nelle
+    // loro unità; un estremo che manca non è un limite.
+    get limits() {
+        return {
+            latitude: POINT_LIMITS.latitudeDeg,
+            longitude: POINT_LIMITS.longitudeDeg,
+            altitude: { min: POINT_LIMITS.altitude.min / this.altitudeUnit.meters }
+        };
     }
 
     // Senza maniglia i valori sono undefined.

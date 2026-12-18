@@ -13,6 +13,12 @@
 // il valore precedente.
 // ============================================================
 
+// Valore "value" portato nell'intervallo { min, max }: un estremo che manca
+// non è un limite.
+export function limited(value, { min = -Infinity, max = Infinity }) {
+    return Math.min(Math.max(value, min), max);
+}
+
 // Solo le coordinate di "changes" che sono numeri finiti.
 function finiteCoordinates(changes) {
     return Object.fromEntries(Object.entries(changes).filter(([, value]) => Number.isFinite(value)));

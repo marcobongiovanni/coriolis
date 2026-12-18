@@ -34,7 +34,7 @@ export class HandleControl {
     // "notify()": avvisa le viste che lo stato del controllo è cambiato.
     constructor(handle, modes, { isActive, edit, notify }) {
         this.#handle = handle;
-        this.#modes = modes;
+        this.#modes = Object.freeze([...modes]);
         this.#isActive = isActive;
         this.#edit = edit;
         this.#notify = notify;

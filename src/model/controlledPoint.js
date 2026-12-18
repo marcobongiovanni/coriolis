@@ -8,7 +8,15 @@
 
 import * as Cesium from "cesium";
 import { normalizeDegrees } from "../geometry/referenceFrames.js";
-import { ControlledQuantity } from "./controlledQuantity.js";
+import { ControlledQuantity, limited } from "./controlledQuantity.js";
+
+// Limiti { min, max } delle coordinate. La longitudine non ne ha: il suo
+// intervallo è circolare.
+export const POINT_LIMITS = Object.freeze({
+    latitudeDeg: Object.freeze({ min: -90, max: 90 }), // [°]
+    longitudeDeg: Object.freeze({}),
+    altitude: Object.freeze({ min: 0 })                // [m]
+});
 
 // Vero se "latitudeDeg" è la latitudine di un polo.
 function isPoleLatitude(latitudeDeg) {
@@ -28,11 +36,11 @@ export class ControlledPoint extends ControlledQuantity {
     // Latitudine limitata a [-90°, +90°], longitudine ricondotta a
     // [0°, 360°), quota non negativa. Ai poli la longitudine non cambia.
     validated({ latitudeDeg, longitudeDeg, altitude }) {
-        const latitude = Cesium.Math.clamp(latitudeDeg, -90, 90);
+        const latitude = limited(latitudeDeg, POINT_LIMITS.latitudeDeg);
         return {
             latitudeDeg: latitude,
             longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
-            altitude: Math.max(0, altitude)
+            altitude: limited(altitude, POINT_LIMITS.altitude)
         };
     }
 

@@ -389,7 +389,7 @@ describe("particelle", function () {
         expect(vm.velocityControls.ecef.magnitude).toBe(1000);
         expect(vm.visibility.track.eci).toBe(false);
         expect(vm.frame.status.speedEcefKmh).toBeCloseTo(1000, 6);
-        expect(vm.frame.selected).toBe(vm.frame.particles.get(1));
+        expect(vm.frame.selected).toBe(vm.frame.particles[1]);
     });
 
     it("durante la simulazione si può selezionare, non aggiungere né togliere", function () {
@@ -456,6 +456,23 @@ describe("visualizzazione", function () {
             vm.visibility.track = {};
         }).toThrow(TypeError);
         expect(vm.visibility.track.eci).toBe(true);
+    });
+
+    it("lo stato di un istante è immutabile e gli eventi sono emessi solo dal ViewModel", function () {
+        const { frame } = vm;
+        [
+            () => { frame.seconds = 1; },
+            () => { frame.particles[7] = {}; },
+            () => { frame.status.timeSeconds = 1; },
+            () => { frame.selected.sphereCenterEcef.x = 0; },
+            () => { frame.selected.trajectoryTransforms.eci[0] = 2; }
+        ].forEach((change) => expect(change).toThrow(TypeError));
+        expect(vm.emit).toBeUndefined();
+
+        // Il modello non è bloccato: la simulazione continua.
+        clock.tick(60);
+        expect(vm.frame.seconds).toBe(60);
+        expect(frame.seconds).toBe(0);
     });
 });
 
@@ -694,7 +711,7 @@ describe("file delle particelle", function () {
         expect(vm.particlesControl.selectedId).toBe(2);
         expect(vm.startPositionControl.coordinates).toEqual({ latitudeDeg: -30, longitudeDeg: 200, altitude: 50000 });
         expect(vm.visibility.track).toEqual({ eci: true, ecef: false });
-        expect(vm.frame.particles.size).toBe(2);
+        expect(Object.keys(vm.frame.particles)).toHaveLength(2);
         await vm.particlesControl.save();
         expect(savedContent()).toEqual(content);
     });

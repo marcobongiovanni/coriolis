@@ -238,6 +238,10 @@ class Camera extends SceneNode {
     }
 }
 
+function limited(value, { min = -Infinity, max = Infinity }) {
+    return Math.min(Math.max(value, min), max);
+}
+
 function finiteCoordinates(changes) {
     return Object.fromEntries(Object.entries(changes).filter(([, value]) => Number.isFinite(value)));
 }
@@ -266,6 +270,12 @@ class ControlledQuantity {
     }
 }
 
+const POINT_LIMITS = Object.freeze({
+    latitudeDeg: Object.freeze({ min: -90, max: 90 }),
+    longitudeDeg: Object.freeze({}),
+    altitude: Object.freeze({ min: 0 })
+});
+
 function isPoleLatitude(latitudeDeg) {
     return Math.abs(latitudeDeg) === 90;
 }
@@ -279,11 +289,11 @@ class ControlledPoint extends ControlledQuantity {
     }
 
     validated({ latitudeDeg, longitudeDeg, altitude }) {
-        const latitude = Cesium.Math.clamp(latitudeDeg, -90, 90);
+        const latitude = limited(latitudeDeg, POINT_LIMITS.latitudeDeg);
         return {
             latitudeDeg: latitude,
             longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
-            altitude: Math.max(0, altitude)
+            altitude: limited(altitude, POINT_LIMITS.altitude)
         };
     }
 
@@ -556,6 +566,12 @@ class CartesianHandle extends ControlHandle {
 
 const MIN_DIRECTION_COMPONENT = 1e-9;
 
+const VECTOR_LIMITS = Object.freeze({
+    magnitude: Object.freeze({ min: 0 }),
+    azimuthDeg: Object.freeze({}),
+    elevationDeg: Object.freeze({ min: -90, max: 90 })
+});
+
 class ControlledVector extends ControlledQuantity {
     constructor(coordinates = {}, onChange) {
         super({ magnitude: 0, azimuthDeg: 0, elevationDeg: 0 }, coordinates, onChange);
@@ -563,9 +579,9 @@ class ControlledVector extends ControlledQuantity {
 
     validated({ magnitude, azimuthDeg, elevationDeg }) {
         return {
-            magnitude: Math.max(0, magnitude),
+            magnitude: limited(magnitude, VECTOR_LIMITS.magnitude),
             azimuthDeg: normalizeDegrees(azimuthDeg),
-            elevationDeg: Cesium.Math.clamp(elevationDeg, -90, 90)
+            elevationDeg: limited(elevationDeg, VECTOR_LIMITS.elevationDeg)
         };
     }
 
@@ -1694,22 +1710,23 @@ function gridWithHeadings(className, headings) {
 }
 
 function cartesianFields(control) {
+    const { limits } = control;
     return {
         latitude: {
             label: "Latitudine [°]",
-            min: -90, max: 90, step: 1,
+            ...limits.latitude, step: 1,
             read: () => control.latitudeDeg,
             write: (value) => control.setLatitude(value)
         },
         longitude: {
             label: "Longitudine [°]",
-            step: 1,
+            ...limits.longitude, step: 1,
             read: () => control.longitudeDeg,
             write: (value) => control.setLongitude(value)
         },
         altitude: {
             label: `Quota [${control.altitudeUnit.name}]`,
-            min: 0, step: control.altitudeStep,
+            ...limits.altitude, step: control.altitudeStep,
             read: () => control.altitude,
             write: (value) => control.setAltitude(value)
         }
@@ -1717,22 +1734,23 @@ function cartesianFields(control) {
 }
 
 function sphericalFields(control) {
+    const { limits } = control;
     return {
         magnitude: {
             label: `Modulo [${control.magnitudeUnit.name}]`,
-            min: 0, step: control.magnitudeStep,
+            ...limits.magnitude, step: control.magnitudeStep,
             read: () => control.magnitude,
             write: (value) => control.setMagnitude(value)
         },
         azimuth: {
             label: "Azimuth [°]",
-            step: 1,
+            ...limits.azimuth, step: 1,
             read: () => control.azimuthDeg,
             write: (value) => control.setAzimuth(value)
         },
         elevation: {
             label: "Elevazione [°]",
-            min: -90, max: 90, step: 1,
+            ...limits.elevation, step: 1,
             read: () => control.elevationDeg,
             write: (value) => control.setElevation(value)
         }
@@ -3159,7 +3177,7 @@ class SceneView {
     #update() {
         const { particles } = this.#vm.frame;
         this.#showCamera();
-        this.#particleViews.forEach((view, { id }) => view.update(particles.get(id)));
+        this.#particleViews.forEach((view, { id }) => view.update(particles[id]));
     }
 
     #syncParticleViews() {
@@ -3171,7 +3189,7 @@ class SceneView {
             }
         });
         particles.filter((particle) => !this.#particleViews.has(particle)).forEach((particle) => {
-            const currentState = () => this.#vm.frame.particles.get(particle.id);
+            const currentState = () => this.#vm.frame.particles[particle.id];
             this.#particleViews.set(
                 particle, new ParticleView(this.#viewer, particle, velocityScale, currentState)
             );
@@ -3247,9 +3265,9 @@ function fileNumber(x) {
     return Number(x.toFixed(FILE_DECIMALS));
 }
 
-function writeParticleData(particle, visibility) {
-    const { latitudeDeg, longitudeDeg, altitude } = particle.startPosition;
-    const { magnitude, azimuthDeg, elevationDeg } = particle.velocity.ecef;
+function writeParticleData({ position, velocity, visibility }) {
+    const { latitudeDeg, longitudeDeg, altitude } = position;
+    const { magnitude, azimuthDeg, elevationDeg } = velocity;
     return {
         position: {
             latitude: fileNumber(latitudeDeg),
@@ -3265,19 +3283,21 @@ function writeParticleData(particle, visibility) {
     };
 }
 
-function readParticleData(data, visibleItems) {
+function readParticleData(data, { visibleItems, positionLimits, velocityLimits }) {
     const position = data.object("position");
     const velocity = data.object("velocity");
     return {
         position: {
-            latitudeDeg: position.number("latitude", { min: -90, max: 90 }),
-            longitudeDeg: position.number("longitude"),
-            altitude: position.number("altitude", { min: 0 }) * METERS_PER_KM
+            latitudeDeg: position.number("latitude", positionLimits.latitudeDeg),
+            longitudeDeg: position.number("longitude", positionLimits.longitudeDeg),
+            altitude: position.number("altitude", {
+                min: positionLimits.altitude.min / METERS_PER_KM
+            }) * METERS_PER_KM
         },
         velocity: {
-            magnitude: velocity.number("magnitude", { min: 0 }),
-            azimuthDeg: velocity.number("azimuth"),
-            elevationDeg: velocity.number("elevation", { min: -90, max: 90 })
+            magnitude: velocity.number("magnitude", velocityLimits.magnitude),
+            azimuthDeg: velocity.number("azimuth", velocityLimits.azimuthDeg),
+            elevationDeg: velocity.number("elevation", velocityLimits.elevationDeg)
         },
         visibility: readVisibility(data.object("visibility"), visibleItems)
     };
@@ -3301,7 +3321,7 @@ class HandleControl {
 
     constructor(handle, modes, { isActive, edit, notify }) {
         this.#handle = handle;
-        this.#modes = modes;
+        this.#modes = Object.freeze([...modes]);
         this.#isActive = isActive;
         this.#edit = edit;
         this.#notify = notify;
@@ -3397,6 +3417,14 @@ class CartesianControl extends HandleControl {
         return this.#altitudeStep;
     }
 
+    get limits() {
+        return {
+            latitude: POINT_LIMITS.latitudeDeg,
+            longitude: POINT_LIMITS.longitudeDeg,
+            altitude: { min: POINT_LIMITS.altitude.min / this.altitudeUnit.meters }
+        };
+    }
+
     get latitudeDeg() {
         return this.coordinates.latitudeDeg;
     }
@@ -3421,6 +3449,14 @@ class CartesianControl extends HandleControl {
     setAltitude(altitude) {
         this.change({ altitude: altitude * this.altitudeUnit.meters });
     }
+}
+
+function deepFreeze(value) {
+    if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+        Object.freeze(value);
+        Object.values(value).forEach(deepFreeze);
+    }
+    return value;
 }
 
 class InvalidFileError extends Error {}
@@ -3510,24 +3546,23 @@ class FileData {
 const FILE_VERSION = 1;
 const FILE_INDENT = 4;
 
-function formatListFile(list, writeItem) {
+function formatListFile({ entries, selectedId }) {
     const content = {
         version: FILE_VERSION,
-        selected: list.selectedId,
-        elements: list.entries.map(({ id, item }) => ({ number: id, ...writeItem(item) }))
+        selected: selectedId,
+        elements: entries.map(({ id, data }) => ({ number: id, ...data }))
     };
     return JSON.stringify(content, null, FILE_INDENT) + "\n";
 }
 
-function parseListFile(text, readItem) {
+function parseListFile(text) {
     const data = FileData.parse(text);
     if (data.number("version") !== FILE_VERSION) {
         throw new InvalidFileError("la versione del formato è sconosciuta.");
     }
-    const entries = data.objects("elements").map((element) => {
-        const id = element.positiveInteger("number");
-        return { id: id, item: readItem(element, id) };
-    });
+    const entries = data.objects("elements").map((element) => ({
+        id: element.positiveInteger("number"), data: element
+    }));
     if (entries.length === 0) {
         throw new InvalidFileError("non contiene elementi.");
     }
@@ -3616,7 +3651,10 @@ class ListControl {
             return;
         }
         const { service, fileName, writeItem, showError } = this.#file;
-        const text = formatListFile(this.#list, writeItem);
+        const text = formatListFile({
+            entries: this.#list.entries.map(({ id, item }) => ({ id: id, data: writeItem(item) })),
+            selectedId: this.selectedId
+        });
         showError(undefined);
         try {
             await service.save(fileName, text);
@@ -3626,14 +3664,18 @@ class ListControl {
     }
 
     #replaceWithFile(text) {
-        let content;
+        const { readItem } = this.#file;
+        let entries;
+        let selectedId;
         try {
-            content = parseListFile(text, this.#file.readItem);
+            const content = parseListFile(text);
+            selectedId = content.selectedId;
+            entries = content.entries.map(({ id, data }) => ({ id: id, item: readItem(data, id) }));
         } catch (error) {
             this.#showExpectedError(error, InvalidFileError, `File non valido: ${error.message}`);
             return;
         }
-        this.#changeList(() => this.#list.replaceAll(content.entries, content.selectedId));
+        this.#changeList(() => this.#list.replaceAll(entries, selectedId));
     }
 
     #showExpectedError(error, expected, message) {
@@ -3676,8 +3718,8 @@ function allVisible() {
 }
 
 function readOnlyVisibility(visibility) {
-    return Object.freeze(Object.fromEntries(
-        Object.entries(visibility).map(([item, systems]) => [item, Object.freeze({ ...systems })])
+    return deepFreeze(Object.fromEntries(
+        Object.entries(visibility).map(([item, systems]) => [item, { ...systems }])
     ));
 }
 
@@ -3777,6 +3819,14 @@ class SphericalControl extends HandleControl {
         return this.#magnitudeStep;
     }
 
+    get limits() {
+        return {
+            magnitude: VECTOR_LIMITS.magnitude,
+            azimuth: VECTOR_LIMITS.azimuthDeg,
+            elevation: VECTOR_LIMITS.elevationDeg
+        };
+    }
+
     setHandle(handle) {
         super.setHandle(handle);
         this.#vectorHandle = handle;
@@ -3816,7 +3866,9 @@ const PARTICLES_FILE_NAME = "particelle.json";
 const PICK_REQUIRES_RESET_MESSAGE =
     "Per selezionare un nuovo punto premi prima il pulsante Stop.";
 
-class SimulationViewModel extends Observable {
+class SimulationViewModel {
+    #events = new Observable();
+
     #cameraMode = "eci";
     #pickMode = false;
     #particlesControl;
@@ -3831,14 +3883,13 @@ class SimulationViewModel extends Observable {
     #frame;
 
     constructor(simulation, clock, geolocation, files) {
-        super();
         this.#simulation = simulation;
         this.#clock = requireImplementation(clock, SimulationClock);
         this.#geolocation = requireImplementation(geolocation, GeolocationService);
         const atStart = {
             isActive: () => this.editableAtStart,
             edit: (change) => this.#editAtStart(change),
-            notify: () => this.emit("change")
+            notify: () => this.#events.emit("change")
         };
         this.#particlesControl = new ListControl(simulation.particles, {
             ...atStart,
@@ -3849,9 +3900,13 @@ class SimulationViewModel extends Observable {
                 service: requireImplementation(files, FileService),
                 fileName: PARTICLES_FILE_NAME,
                 isSavable: () => this.editable,
-                writeItem: (particle) => writeParticleData(particle, this.#particleViewModels.get(particle).visibility),
+                writeItem: (particle) => writeParticleData({
+                    position: particle.startPosition.coordinates,
+                    velocity: particle.velocity.ecef.coordinates,
+                    visibility: this.#particleViewModels.get(particle).visibility
+                }),
                 readItem: (data, id) => this.#readParticle(data, id),
-                showError: (message) => this.emit("error", message)
+                showError: (message) => this.#events.emit("error", message)
             }
         });
         this.#startPositionControl = new CartesianControl(null, {
@@ -3863,6 +3918,10 @@ class SimulationViewModel extends Observable {
         this.#followSelection();
         this.#restarted();
         this.#clock.onTick(() => this.#followClock());
+    }
+
+    on(event, listener) {
+        this.#events.on(event, listener);
     }
 
     get cameraMode() {
@@ -3953,7 +4012,7 @@ class SimulationViewModel extends Observable {
             this.startPositionControl.setHandleMode(null);
             Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
         }
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     stop() {
@@ -3965,12 +4024,12 @@ class SimulationViewModel extends Observable {
             return;
         }
         if (!this.pickMode && !this.editableAtStart) {
-            this.emit("error", PICK_REQUIRES_RESET_MESSAGE);
+            this.#events.emit("error", PICK_REQUIRES_RESET_MESSAGE);
             return;
         }
         this.#hideError();
         this.#pickMode = !this.pickMode;
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     pickStartPosition(latitudeDeg, longitudeDeg) {
@@ -3990,7 +4049,7 @@ class SimulationViewModel extends Observable {
 
     setCameraMode(mode) {
         this.#cameraMode = mode;
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     moveCamera(system, pose, seconds) {
@@ -4009,7 +4068,7 @@ class SimulationViewModel extends Observable {
 
     setVisibility(item, frame, show) {
         this.selectedParticle?.setVisibility(item, frame, show);
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     async locateStartPosition() {
@@ -4029,7 +4088,7 @@ class SimulationViewModel extends Observable {
         if (untouched && this.editableAtStart) {
             this.startPositionControl.change({ latitudeDeg, longitudeDeg });
         }
-        this.emit("startPositionLocated");
+        this.#events.emit("startPositionLocated");
     }
 
     #followClock() {
@@ -4043,22 +4102,22 @@ class SimulationViewModel extends Observable {
         const { earth } = this.#simulation;
         this.#simulation.advanceTo(seconds);
 
-        const particles = new Map(this.particles.map((particle) => [
+        const particles = Object.fromEntries(this.particles.map((particle) => [
             particle.id, particle.stateAt(earth, seconds)
         ]));
-        const selected = particles.get(this.particlesControl.selectedId);
-        this.#frame = {
+        const selected = particles[this.particlesControl.selectedId];
+        this.#frame = deepFreeze({
             seconds: seconds,
             particles: particles,
             selected: selected,
             status: { timeSeconds: seconds, ...selected?.status }
-        };
-        this.emit("frame", this.#frame);
+        });
+        this.#events.emit("frame", this.#frame);
     }
 
     #editSetup(change) {
         if (this.running) {
-            this.emit("change");
+            this.#events.emit("change");
             return;
         }
         change();
@@ -4073,11 +4132,13 @@ class SimulationViewModel extends Observable {
 
     #refreshFrame(seconds = this.#frame.seconds) {
         this.#computeFrame(seconds);
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     #readParticle(data, id) {
-        const { position, velocity, visibility } = readParticleData(data, allVisible());
+        const { position, velocity, visibility } = readParticleData(data, {
+            visibleItems: allVisible(), positionLimits: POINT_LIMITS, velocityLimits: VECTOR_LIMITS
+        });
         const particle = this.#simulation.createParticle(position);
         particle.velocity.ecef.change(velocity);
         this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, visibility));
@@ -4096,14 +4157,14 @@ class SimulationViewModel extends Observable {
 
     #editAtStart(change) {
         if (!this.editableAtStart) {
-            this.emit("change");
+            this.#events.emit("change");
             return;
         }
         this.#editSetup(change);
     }
 
     #hideError() {
-        this.emit("error", undefined);
+        this.#events.emit("error", undefined);
     }
 }
 

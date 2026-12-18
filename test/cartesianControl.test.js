@@ -49,6 +49,10 @@ describe("controllo cartesiano generico", function () {
         expect([control.altitudeUnit, control.altitudeStep, control.handleSize]).toEqual([ALTITUDE_UNIT, 5, 500]);
     });
 
+    it("dà i limiti dei campi nelle loro unità", function () {
+        expect(control.limits).toEqual({ latitude: { min: -90, max: 90 }, longitude: {}, altitude: { min: 0 } });
+    });
+
     it("le modalità hanno l'ordine delle figure rossa, verde e blu", function () {
         expect(control.handleModes).toEqual(["longitude", "latitude", "altitude"]);
     });

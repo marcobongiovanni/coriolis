@@ -20,7 +20,7 @@
 // Cesium disegna nel sistema ECEF: il ViewModel esprime ogni elemento
 // nelle coordinate della Terra.
 //
-// Eventi emessi (vedi Observable):
+// Eventi emessi (vedi on()):
 //   "change"            lo stato mostrato dalle viste è cambiato
 //   "frame" (frame)     calcolato lo stato di un nuovo istante
 //   "error" (message)   messaggio per l'utente (undefined = nascondi)
@@ -29,12 +29,15 @@
 // ============================================================
 
 import { METERS_PER_KM, bySystem } from "../geometry/referenceFrames.js";
+import { POINT_LIMITS } from "../model/controlledPoint.js";
+import { VECTOR_LIMITS } from "../model/controlledVector.js";
 import { VELOCITY_METERS_PER_MS } from "../model/particle.js";
 import { readParticleData, writeParticleData } from "../persistence/particleData.js";
 import {
     FileService, GeolocationService, SimulationClock, requireImplementation
 } from "../services/interfaces.js";
 import { CartesianControl } from "./cartesianControl.js";
+import { deepFreeze } from "./immutable.js";
 import { ListControl } from "./listControl.js";
 import { Observable } from "./observable.js";
 import { ParticleViewModel, allVisible } from "./particleViewModel.js";
@@ -45,7 +48,9 @@ const PARTICLES_FILE_NAME = "particelle.json";
 export const PICK_REQUIRES_RESET_MESSAGE =
     "Per selezionare un nuovo punto premi prima il pulsante Stop.";
 
-export class SimulationViewModel extends Observable {
+export class SimulationViewModel {
+    #events = new Observable();
+
     // Stato e controlli: si leggono con le proprietà omonime.
     #cameraMode = "eci";
     #pickMode = false;
@@ -63,7 +68,6 @@ export class SimulationViewModel extends Observable {
     // "clock", "geolocation" e "files" devono implementare
     // SimulationClock, GeolocationService e FileService. Parte da t = 0.
     constructor(simulation, clock, geolocation, files) {
-        super();
         this.#simulation = simulation;
         this.#clock = requireImplementation(clock, SimulationClock);
         this.#geolocation = requireImplementation(geolocation, GeolocationService);
@@ -72,7 +76,7 @@ export class SimulationViewModel extends Observable {
         const atStart = {
             isActive: () => this.editableAtStart,
             edit: (change) => this.#editAtStart(change),
-            notify: () => this.emit("change")
+            notify: () => this.#events.emit("change")
         };
         this.#particlesControl = new ListControl(simulation.particles, {
             ...atStart,
@@ -83,9 +87,13 @@ export class SimulationViewModel extends Observable {
                 service: requireImplementation(files, FileService),
                 fileName: PARTICLES_FILE_NAME,
                 isSavable: () => this.editable,
-                writeItem: (particle) => writeParticleData(particle, this.#particleViewModels.get(particle).visibility),
+                writeItem: (particle) => writeParticleData({
+                    position: particle.startPosition.coordinates,
+                    velocity: particle.velocity.ecef.coordinates,
+                    visibility: this.#particleViewModels.get(particle).visibility
+                }),
                 readItem: (data, id) => this.#readParticle(data, id),
-                showError: (message) => this.emit("error", message)
+                showError: (message) => this.#events.emit("error", message)
             }
         });
         this.#startPositionControl = new CartesianControl(null, {
@@ -97,6 +105,12 @@ export class SimulationViewModel extends Observable {
         this.#followSelection();
         this.#restarted();
         this.#clock.onTick(() => this.#followClock());
+    }
+
+    // Registra "listener", chiamato a ogni emissione di "event" (vedi
+    // l'intestazione del file). Solo il ViewModel emette gli eventi.
+    on(event, listener) {
+        this.#events.on(event, listener);
     }
 
     // --------------------------------------------------
@@ -207,7 +221,8 @@ export class SimulationViewModel extends Observable {
         return rotationAxis.axesIn(earth, 0)[2]; // L'asse è l'asse Z del nodo
     }
 
-    // Stato della scena nell'istante corrente (vedi #computeFrame).
+    // Stato della scena nell'istante corrente, in sola lettura (vedi
+    // #computeFrame).
     get frame() {
         return this.#frame;
     }
@@ -230,7 +245,7 @@ export class SimulationViewModel extends Observable {
             this.startPositionControl.setHandleMode(null);
             Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
         }
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     // Stop = Reset: riporta la simulazione a t = 0 con le condizioni
@@ -246,12 +261,12 @@ export class SimulationViewModel extends Observable {
             return;
         }
         if (!this.pickMode && !this.editableAtStart) {
-            this.emit("error", PICK_REQUIRES_RESET_MESSAGE);
+            this.#events.emit("error", PICK_REQUIRES_RESET_MESSAGE);
             return;
         }
         this.#hideError();
         this.#pickMode = !this.pickMode;
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     // Punto scelto sul globo. Restituisce true se è stato accettato.
@@ -276,7 +291,7 @@ export class SimulationViewModel extends Observable {
     // simulazione.
     setCameraMode(mode) {
         this.#cameraMode = mode;
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     // L'utente ha spostato la telecamera "system": "pose" è la nuova
@@ -303,7 +318,7 @@ export class SimulationViewModel extends Observable {
     // "ecef". Attivo anche durante la simulazione: agisce solo sulla vista.
     setVisibility(item, frame, show) {
         this.selectedParticle?.setVisibility(item, frame, show);
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     // Usa la posizione del PC come latitudine e longitudine della
@@ -327,7 +342,7 @@ export class SimulationViewModel extends Observable {
         if (untouched && this.editableAtStart) {
             this.startPositionControl.change({ latitudeDeg, longitudeDeg });
         }
-        this.emit("startPositionLocated");
+        this.#events.emit("startPositionLocated");
     }
 
     // --------------------------------------------------
@@ -346,8 +361,8 @@ export class SimulationViewModel extends Observable {
     // Porta la simulazione all'istante "seconds" [s simulati] e calcola lo
     // stato della scena, letto dalle viste con "frame":
     //   seconds    l'istante;
-    //   particles  Map dal numero di ogni particella al suo stato in
-    //              coordinate ECEF (vedi ParticleViewModel.stateAt);
+    //   particles  { numero: stato } di ogni particella, in coordinate
+    //              ECEF (vedi ParticleViewModel.stateAt);
     //   selected   stato della particella selezionata (undefined se non
     //              ce ne sono);
     //   status     valori mostrati nel pannello.
@@ -355,17 +370,17 @@ export class SimulationViewModel extends Observable {
         const { earth } = this.#simulation;
         this.#simulation.advanceTo(seconds);
 
-        const particles = new Map(this.particles.map((particle) => [
+        const particles = Object.fromEntries(this.particles.map((particle) => [
             particle.id, particle.stateAt(earth, seconds)
         ]));
-        const selected = particles.get(this.particlesControl.selectedId);
-        this.#frame = {
+        const selected = particles[this.particlesControl.selectedId];
+        this.#frame = deepFreeze({
             seconds: seconds,
             particles: particles,
             selected: selected,
             status: { timeSeconds: seconds, ...selected?.status }
-        };
-        this.emit("frame", this.#frame);
+        });
+        this.#events.emit("frame", this.#frame);
     }
 
     // --------------------------------------------------
@@ -377,7 +392,7 @@ export class SimulationViewModel extends Observable {
     // simulazione riparte da t = 0 con le nuove condizioni.
     #editSetup(change) {
         if (this.running) {
-            this.emit("change");
+            this.#events.emit("change");
             return;
         }
         change();
@@ -395,12 +410,14 @@ export class SimulationViewModel extends Observable {
     // indicato) e notifica le viste.
     #refreshFrame(seconds = this.#frame.seconds) {
         this.#computeFrame(seconds);
-        this.emit("change");
+        this.#events.emit("change");
     }
 
     // Crea la particella con numero "id" dai suoi dati nel file (FileData).
     #readParticle(data, id) {
-        const { position, velocity, visibility } = readParticleData(data, allVisible());
+        const { position, velocity, visibility } = readParticleData(data, {
+            visibleItems: allVisible(), positionLimits: POINT_LIMITS, velocityLimits: VECTOR_LIMITS
+        });
         const particle = this.#simulation.createParticle(position);
         particle.velocity.ecef.change(velocity);
         this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, visibility));
@@ -424,7 +441,7 @@ export class SimulationViewModel extends Observable {
     // notifica riallinea comunque le viste).
     #editAtStart(change) {
         if (!this.editableAtStart) {
-            this.emit("change");
+            this.#events.emit("change");
             return;
         }
         this.#editSetup(change);
@@ -432,6 +449,6 @@ export class SimulationViewModel extends Observable {
 
     // Chiede alle viste di nascondere il messaggio di errore.
     #hideError() {
-        this.emit("error", undefined);
+        this.#events.emit("error", undefined);
     }
 }

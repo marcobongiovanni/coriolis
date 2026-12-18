@@ -8,6 +8,7 @@
 //   unità e passo del modulo   -> magnitudeUnit, magnitudeStep
 // ============================================================
 
+import { VECTOR_LIMITS } from "../model/controlledVector.js";
 import { SPHERICAL_HANDLE_COORDINATES } from "../model/sphericalHandle.js";
 import { HandleControl } from "./handleControl.js";
 
@@ -35,6 +36,16 @@ export class SphericalControl extends HandleControl {
     // Passo del modulo, nella sua unità.
     get magnitudeStep() {
         return this.#magnitudeStep;
+    }
+
+    // Limiti { min, max } dei campi per modalità della maniglia, nelle
+    // loro unità; un estremo che manca non è un limite.
+    get limits() {
+        return {
+            magnitude: VECTOR_LIMITS.magnitude,
+            azimuth: VECTOR_LIMITS.azimuthDeg,
+            elevation: VECTOR_LIMITS.elevationDeg
+        };
     }
 
     // Passa alla maniglia "handle" (vedi HandleControl.setHandle).

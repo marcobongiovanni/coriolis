@@ -1,5 +1,8 @@
 // ============================================================
-// observable.js — Notifica di eventi con nome, base del ViewModel.
+// observable.js — Notifica di eventi con nome.
+//
+// Chi emette gli eventi conserva l'oggetto come privato ed espone solo
+// on(): così nessun altro può emetterli.
 // ============================================================
 
 export class Observable {
