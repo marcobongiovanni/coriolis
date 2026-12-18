@@ -5,7 +5,6 @@
 // ============================================================
 
 import { METERS_PER_KM } from "../geometry/referenceFrames.js";
-import { allVisible } from "./particleViewModel.js";
 
 const FILE_DECIMALS = 9; // Nasconde gli errori di arrotondamento (es. 499.99999999999994)
 
@@ -34,11 +33,13 @@ export function writeParticleData(particle, visibility) {
     };
 }
 
-// Dati letti da "data" (FileData), nelle forme usate dal modello:
+// Dati letti da "data" (FileData), nelle forme usate dal modello. Il file
+// deve indicare la visibilità di tutti gli elementi di "visibleItems"
+// (stessa forma di ParticleViewModel.visibility):
 //   position    coordinate di ControlledPoint;
 //   velocity    coordinate di ControlledVector (velocità relativa);
 //   visibility  elementi visibili di ParticleViewModel.
-export function readParticleData(data) {
+export function readParticleData(data, visibleItems) {
     const position = data.object("position");
     const velocity = data.object("velocity");
     return {
@@ -52,18 +53,16 @@ export function readParticleData(data) {
             azimuthDeg: velocity.number("azimuth"),
             elevationDeg: velocity.number("elevation", { min: -90, max: 90 })
         },
-        visibility: readVisibility(data.object("visibility"))
+        visibility: readVisibility(data.object("visibility"), visibleItems)
     };
 }
 
-// Elementi visibili letti da "data" (FileData).
-function readVisibility(data) {
-    const visibility = allVisible();
-    Object.entries(visibility).forEach(([item, systems]) => {
+// Visibilità degli elementi di "visibleItems" letta da "data" (FileData).
+function readVisibility(data, visibleItems) {
+    return Object.fromEntries(Object.entries(visibleItems).map(([item, systems]) => {
         const choices = data.object(item);
-        Object.keys(systems).forEach((system) => {
-            systems[system] = choices.boolean(system);
-        });
-    });
-    return visibility;
+        return [item, Object.fromEntries(
+            Object.keys(systems).map((system) => [system, choices.boolean(system)])
+        )];
+    }));
 }

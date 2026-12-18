@@ -1177,12 +1177,20 @@ class SimulationClock {
         notImplemented("SimulationClock.running");
     }
 
+    get seconds() {
+        return notImplemented("SimulationClock.seconds");
+    }
+
+    onTick(listener) {
+        notImplemented("SimulationClock.onTick()");
+    }
+
     reset() {
         notImplemented("SimulationClock.reset()");
     }
 
     isAtStart() {
-        return notImplemented("SimulationClock.isAtStart()");
+        return this.seconds === 0;
     }
 }
 
@@ -1330,12 +1338,16 @@ class CesiumSimulationClock extends SimulationClock {
         this.#clock.shouldAnimate = value;
     }
 
-    reset() {
-        this.#clock.currentTime = this.#clock.startTime.clone();
+    get seconds() {
+        return Cesium.JulianDate.secondsDifference(this.#clock.currentTime, this.#clock.startTime);
     }
 
-    isAtStart() {
-        return Cesium.JulianDate.equals(this.#clock.currentTime, this.#clock.startTime);
+    onTick(listener) {
+        this.#clock.onTick.addEventListener(() => listener());
+    }
+
+    reset() {
+        this.#clock.currentTime = this.#clock.startTime.clone();
     }
 }
 
@@ -2651,16 +2663,16 @@ function keepFocusDuringPress() {
 class HandleView {
     #viewer;
     #control;
-    #poseAt;
+    #currentPose;
     #shape;
     #figures;
     #drag;
 
-    constructor(viewer, viewModel, control, shape, poseAt) {
+    constructor(viewer, viewModel, control, shape, currentPose) {
         this.#viewer = viewer;
         this.#control = control;
         this.#shape = shape;
-        this.#poseAt = poseAt;
+        this.#currentPose = currentPose;
         this.#figures = Object.fromEntries(control.handleModes.map((mode, i) => [
             mode, new TubeFigure(viewer.scene.primitives, cesiumColor(PALETTE.frameAxes[i]))
         ]));
@@ -2674,17 +2686,13 @@ class HandleView {
         return this.#figures;
     }
 
-    get #pose() {
-        return this.#poseAt(this.#viewer.clock.currentTime);
-    }
-
     #render() {
         const control = this.#control;
         if (!control.handleVisible) {
             Object.values(this.#figures).forEach((figure) => figure.hide());
             return;
         }
-        const pose = this.#pose;
+        const pose = this.#currentPose();
         const radius = FIGURE_RADIUS * control.handleSize;
         Object.entries(this.#figures).forEach(([mode, figure]) => {
             const { curve, from, to } = this.#shape.figure(mode);
@@ -2745,7 +2753,7 @@ class HandleView {
         if (!control.beginDrag()) {
             return;
         }
-        const curve = this.#shape.dragCurve(control.handleMode, this.#pose);
+        const curve = this.#shape.dragCurve(control.handleMode, this.#currentPose());
         const pressed = this.#viewer.scene.pickPosition(position);
         this.#drag = { curve: curve, last: Cesium.defined(pressed) ? curve.parameterNear(pressed) : 0 };
         this.#drag.first = this.#readDrag(position);
@@ -2894,7 +2902,7 @@ const FRAME_LINE_WIDTH = 3;
 class ParticleView {
     #viewer;
     #particle;
-    #stateAt;
+    #currentState;
     #sphere;
     #sphereAlpha;
     #arrows;
@@ -2904,10 +2912,10 @@ class ParticleView {
     #frames;
     #scratchPixelSphere = new Cesium.BoundingSphere();
 
-    constructor(viewer, particle, velocityScale, stateAt) {
+    constructor(viewer, particle, velocityScale, currentState) {
         this.#viewer = viewer;
         this.#particle = particle;
-        this.#stateAt = stateAt;
+        this.#currentState = currentState;
 
         this.#sphere = this.#addSphere();
         const velocityArrow = { metersPerUnit: velocityScale, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
@@ -2963,7 +2971,7 @@ class ParticleView {
         const r = this.#particle.radius;
         return this.#viewer.entities.add({
             position: new Cesium.CallbackProperty((time, result) => {
-                return Cesium.Cartesian3.clone(this.#stateAt(time).sphereCenterEcef, result);
+                return Cesium.Cartesian3.clone(this.#currentState().sphereCenterEcef, result);
             }, false),
             ellipsoid: { radii: new Cesium.Cartesian3(r, r, r) }
         });
@@ -2977,9 +2985,9 @@ class ParticleView {
     }
 
     #addArrow(cssColor, arrowOf, scale) {
-        const arrowAt = (time) => arrowOf(this.#stateAt(time));
-        const positions = (time) => {
-            const { position: center, vector } = arrowAt(time);
+        const currentArrow = () => arrowOf(this.#currentState());
+        const positions = () => {
+            const { position: center, vector } = currentArrow();
             const magnitude = Cesium.Cartesian3.magnitude(vector);
             if (magnitude < scale.minMagnitude) {
                 return [Cesium.Cartesian3.clone(center), Cesium.Cartesian3.clone(center)];
@@ -2992,8 +3000,8 @@ class ParticleView {
         return this.#viewer.entities.add({
             polyline: {
                 positions: new Cesium.CallbackProperty(positions, false),
-                show: new Cesium.CallbackProperty((time) => {
-                    return Cesium.Cartesian3.magnitude(arrowAt(time).vector) >= scale.minMagnitude;
+                show: new Cesium.CallbackProperty(() => {
+                    return Cesium.Cartesian3.magnitude(currentArrow().vector) >= scale.minMagnitude;
                 }, false),
                 width: ARROW_WIDTH,
                 arcType: Cesium.ArcType.NONE,
@@ -3066,7 +3074,7 @@ class SceneView {
 
         viewModel.on("change", () => this.#render());
         viewModel.on("startPositionLocated", () => this.#frameStartPosition());
-        viewer.scene.preRender.addEventListener((scene, time) => this.#update(time));
+        viewer.scene.preRender.addEventListener(() => this.#update());
 
         this.#frameStartPosition();
         this.#render();
@@ -3080,21 +3088,14 @@ class SceneView {
         };
     }
 
-    #secondsAt(time = this.#viewer.clock.currentTime) {
-        return Cesium.JulianDate.secondsDifference(time, this.#viewer.clock.startTime);
-    }
-
-    #frameAt(time) {
-        return this.#vm.frameAt(this.#secondsAt(time));
-    }
-
     #frameStartPosition() {
         this.#vm.frameStartPosition(this.#camera.tanHalfFovWidth);
-        this.#showCamera(this.#secondsAt());
+        this.#showCamera();
     }
 
-    #showCamera(seconds) {
+    #showCamera() {
         const vm = this.#vm;
+        const { seconds } = vm.frame;
         const move = this.#camera.takeUserMove();
         if (move) {
             vm.moveCamera(move.system, move.pose, move.seconds);
@@ -3108,13 +3109,13 @@ class SceneView {
         this.#particleViews.forEach((view, particle) => view.render(particle === vm.selectedParticle));
 
         this.#viewer.canvas.style.cursor = vm.pickMode ? "crosshair" : "";
-        this.#showCamera(this.#secondsAt());
+        this.#showCamera();
     }
 
-    #update(time) {
-        const frame = this.#frameAt(time);
-        this.#showCamera(frame.seconds);
-        this.#particleViews.forEach((view, { id }) => view.update(frame.particles.get(id)));
+    #update() {
+        const { particles } = this.#vm.frame;
+        this.#showCamera();
+        this.#particleViews.forEach((view, { id }) => view.update(particles.get(id)));
     }
 
     #syncParticleViews() {
@@ -3126,16 +3127,16 @@ class SceneView {
             }
         });
         particles.filter((particle) => !this.#particleViews.has(particle)).forEach((particle) => {
-            const stateAt = (time) => this.#frameAt(time).particles.get(particle.id);
+            const currentState = () => this.#vm.frame.particles.get(particle.id);
             this.#particleViews.set(
-                particle, new ParticleView(this.#viewer, particle, velocityScale, stateAt)
+                particle, new ParticleView(this.#viewer, particle, velocityScale, currentState)
             );
         });
     }
 
     #addHandle(control, shapeOf, poseOf) {
         return new HandleView(
-            this.#viewer, this.#vm, control, shapeOf(control), (time) => poseOf(this.#frameAt(time).selected)
+            this.#viewer, this.#vm, control, shapeOf(control), () => poseOf(this.#vm.frame.selected)
         );
     }
 
@@ -3196,6 +3197,57 @@ class SceneView {
     }
 }
 
+const FILE_DECIMALS = 9;
+
+function fileNumber(x) {
+    return Number(x.toFixed(FILE_DECIMALS));
+}
+
+function writeParticleData(particle, visibility) {
+    const { latitudeDeg, longitudeDeg, altitude } = particle.startPosition;
+    const { magnitude, azimuthDeg, elevationDeg } = particle.velocity.ecef;
+    return {
+        position: {
+            latitude: fileNumber(latitudeDeg),
+            longitude: fileNumber(longitudeDeg),
+            altitude: fileNumber(altitude / METERS_PER_KM)
+        },
+        velocity: {
+            magnitude: fileNumber(magnitude),
+            azimuth: fileNumber(azimuthDeg),
+            elevation: fileNumber(elevationDeg)
+        },
+        visibility: visibility
+    };
+}
+
+function readParticleData(data, visibleItems) {
+    const position = data.object("position");
+    const velocity = data.object("velocity");
+    return {
+        position: {
+            latitudeDeg: position.number("latitude", { min: -90, max: 90 }),
+            longitudeDeg: position.number("longitude"),
+            altitude: position.number("altitude", { min: 0 }) * METERS_PER_KM
+        },
+        velocity: {
+            magnitude: velocity.number("magnitude", { min: 0 }),
+            azimuthDeg: velocity.number("azimuth"),
+            elevationDeg: velocity.number("elevation", { min: -90, max: 90 })
+        },
+        visibility: readVisibility(data.object("visibility"), visibleItems)
+    };
+}
+
+function readVisibility(data, visibleItems) {
+    return Object.fromEntries(Object.entries(visibleItems).map(([item, systems]) => {
+        const choices = data.object(item);
+        return [item, Object.fromEntries(
+            Object.keys(systems).map((system) => [system, choices.boolean(system)])
+        )];
+    }));
+}
+
 class HandleControl {
     #handle;
     #modes;
@@ -3213,10 +3265,6 @@ class HandleControl {
 
     get active() {
         return this.#handle !== null && this.#isActive();
-    }
-
-    get handle() {
-        return this.#handle;
     }
 
     setHandle(handle) {
@@ -3288,13 +3336,21 @@ class HandleControl {
 }
 
 class CartesianControl extends HandleControl {
-    altitudeUnit;
-    altitudeStep;
+    #altitudeUnit;
+    #altitudeStep;
 
     constructor(handle, { altitudeUnit, altitudeStep, ...options }) {
         super(handle, Object.keys(CARTESIAN_HANDLE_COORDINATES), options);
-        this.altitudeUnit = altitudeUnit;
-        this.altitudeStep = altitudeStep;
+        this.#altitudeUnit = Object.freeze({ ...altitudeUnit });
+        this.#altitudeStep = altitudeStep;
+    }
+
+    get altitudeUnit() {
+        return this.#altitudeUnit;
+    }
+
+    get altitudeStep() {
+        return this.#altitudeStep;
     }
 
     get latitudeDeg() {
@@ -3574,16 +3630,34 @@ function allVisible() {
     };
 }
 
-class ParticleViewModel {
-    id;
-    visibility;
+function readOnlyVisibility(visibility) {
+    return Object.freeze(Object.fromEntries(
+        Object.entries(visibility).map(([item, systems]) => [item, Object.freeze({ ...systems })])
+    ));
+}
 
+class ParticleViewModel {
+    #id;
     #particle;
+    #visibility;
 
     constructor(id, particle, visibility = allVisible()) {
-        this.id = id;
-        this.visibility = visibility;
+        this.#id = id;
         this.#particle = particle;
+        this.#visibility = readOnlyVisibility(visibility);
+    }
+
+    get id() {
+        return this.#id;
+    }
+
+    get visibility() {
+        return this.#visibility;
+    }
+
+    setVisibility(item, system, show) {
+        const systems = { ...this.#visibility[item], [system]: show };
+        this.#visibility = readOnlyVisibility({ ...this.#visibility, [item]: systems });
     }
 
     get radius() {
@@ -3634,67 +3708,29 @@ function geographicPosition(earthModel, pointEcef) {
     };
 }
 
-const FILE_DECIMALS = 9;
-
-function fileNumber(x) {
-    return Number(x.toFixed(FILE_DECIMALS));
-}
-
-function writeParticleData(particle, visibility) {
-    const { latitudeDeg, longitudeDeg, altitude } = particle.startPosition;
-    const { magnitude, azimuthDeg, elevationDeg } = particle.velocity.ecef;
-    return {
-        position: {
-            latitude: fileNumber(latitudeDeg),
-            longitude: fileNumber(longitudeDeg),
-            altitude: fileNumber(altitude / METERS_PER_KM)
-        },
-        velocity: {
-            magnitude: fileNumber(magnitude),
-            azimuth: fileNumber(azimuthDeg),
-            elevation: fileNumber(elevationDeg)
-        },
-        visibility: visibility
-    };
-}
-
-function readParticleData(data) {
-    const position = data.object("position");
-    const velocity = data.object("velocity");
-    return {
-        position: {
-            latitudeDeg: position.number("latitude", { min: -90, max: 90 }),
-            longitudeDeg: position.number("longitude"),
-            altitude: position.number("altitude", { min: 0 }) * METERS_PER_KM
-        },
-        velocity: {
-            magnitude: velocity.number("magnitude", { min: 0 }),
-            azimuthDeg: velocity.number("azimuth"),
-            elevationDeg: velocity.number("elevation", { min: -90, max: 90 })
-        },
-        visibility: readVisibility(data.object("visibility"))
-    };
-}
-
-function readVisibility(data) {
-    const visibility = allVisible();
-    Object.entries(visibility).forEach(([item, systems]) => {
-        const choices = data.object(item);
-        Object.keys(systems).forEach((system) => {
-            systems[system] = choices.boolean(system);
-        });
-    });
-    return visibility;
-}
-
 class SphericalControl extends HandleControl {
-    magnitudeUnit;
-    magnitudeStep;
+    #vectorHandle;
+    #magnitudeUnit;
+    #magnitudeStep;
 
     constructor(handle, { magnitudeUnit, magnitudeStep, ...options }) {
         super(handle, Object.keys(SPHERICAL_HANDLE_COORDINATES), options);
-        this.magnitudeUnit = magnitudeUnit;
-        this.magnitudeStep = magnitudeStep;
+        this.#vectorHandle = handle;
+        this.#magnitudeUnit = Object.freeze({ ...magnitudeUnit });
+        this.#magnitudeStep = magnitudeStep;
+    }
+
+    get magnitudeUnit() {
+        return this.#magnitudeUnit;
+    }
+
+    get magnitudeStep() {
+        return this.#magnitudeStep;
+    }
+
+    setHandle(handle) {
+        super.setHandle(handle);
+        this.#vectorHandle = handle;
     }
 
     get magnitude() {
@@ -3710,7 +3746,7 @@ class SphericalControl extends HandleControl {
     }
 
     get length() {
-        return this.handle?.length;
+        return this.#vectorHandle?.length;
     }
 
     setMagnitude(magnitude) {
@@ -3732,15 +3768,11 @@ const PICK_REQUIRES_RESET_MESSAGE =
     "Per selezionare un nuovo punto premi prima il pulsante Stop.";
 
 class SimulationViewModel extends Observable {
-    cameraMode = "eci";
-
-    pickMode = false;
-
-    particlesControl;
-
-    startPositionControl;
-
-    velocityControls;
+    #cameraMode = "eci";
+    #pickMode = false;
+    #particlesControl;
+    #startPositionControl;
+    #velocityControls;
 
     #simulation;
     #particleViewModels = new WeakMap();
@@ -3759,7 +3791,7 @@ class SimulationViewModel extends Observable {
             edit: (change) => this.#editAtStart(change),
             notify: () => this.emit("change")
         };
-        this.particlesControl = new ListControl(simulation.particles, {
+        this.#particlesControl = new ListControl(simulation.particles, {
             ...atStart,
             create: () => simulation.createParticle(),
             onSelect: () => this.#followSelection(),
@@ -3773,14 +3805,35 @@ class SimulationViewModel extends Observable {
                 showError: (message) => this.emit("error", message)
             }
         });
-        this.startPositionControl = new CartesianControl(null, {
+        this.#startPositionControl = new CartesianControl(null, {
             altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10, ...atStart
         });
-        this.velocityControls = bySystem(() => new SphericalControl(null, {
+        this.#velocityControls = Object.freeze(bySystem(() => new SphericalControl(null, {
             magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
-        }));
+        })));
         this.#followSelection();
         this.#restarted();
+        this.#clock.onTick(() => this.#followClock());
+    }
+
+    get cameraMode() {
+        return this.#cameraMode;
+    }
+
+    get pickMode() {
+        return this.#pickMode;
+    }
+
+    get particlesControl() {
+        return this.#particlesControl;
+    }
+
+    get startPositionControl() {
+        return this.#startPositionControl;
+    }
+
+    get velocityControls() {
+        return this.#velocityControls;
     }
 
     get running() {
@@ -3847,7 +3900,7 @@ class SimulationViewModel extends Observable {
         }
         this.#clock.running = !this.#clock.running;
         if (this.running) {
-            this.pickMode = false;
+            this.#pickMode = false;
             this.startPositionControl.setHandleMode(null);
             Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
         }
@@ -3867,7 +3920,7 @@ class SimulationViewModel extends Observable {
             return;
         }
         this.#hideError();
-        this.pickMode = !this.pickMode;
+        this.#pickMode = !this.pickMode;
         this.emit("change");
     }
 
@@ -3875,7 +3928,7 @@ class SimulationViewModel extends Observable {
         if (!this.pickMode || !this.editableAtStart) {
             return false;
         }
-        this.pickMode = false;
+        this.#pickMode = false;
         this.startPositionControl.change({ latitudeDeg, longitudeDeg });
         return true;
     }
@@ -3887,7 +3940,7 @@ class SimulationViewModel extends Observable {
     }
 
     setCameraMode(mode) {
-        this.cameraMode = mode;
+        this.#cameraMode = mode;
         this.emit("change");
     }
 
@@ -3906,9 +3959,7 @@ class SimulationViewModel extends Observable {
     }
 
     setVisibility(item, frame, show) {
-        if (this.visibility) {
-            this.visibility[item][frame] = show;
-        }
+        this.selectedParticle?.setVisibility(item, frame, show);
         this.emit("change");
     }
 
@@ -3932,10 +3983,14 @@ class SimulationViewModel extends Observable {
         this.emit("startPositionLocated");
     }
 
-    frameAt(seconds) {
-        if (this.#frame && this.#frame.seconds === seconds) {
-            return this.#frame;
+    #followClock() {
+        const { seconds } = this.#clock;
+        if (seconds !== this.#frame.seconds) {
+            this.#computeFrame(seconds);
         }
+    }
+
+    #computeFrame(seconds) {
         const { earth } = this.#simulation;
         this.#simulation.advanceTo(seconds);
 
@@ -3950,7 +4005,6 @@ class SimulationViewModel extends Observable {
             status: { timeSeconds: seconds, ...selected?.status }
         };
         this.emit("frame", this.#frame);
-        return this.#frame;
     }
 
     #editSetup(change) {
@@ -3969,13 +4023,12 @@ class SimulationViewModel extends Observable {
     }
 
     #refreshFrame(seconds = this.#frame.seconds) {
-        this.#frame = undefined;
-        this.frameAt(seconds);
+        this.#computeFrame(seconds);
         this.emit("change");
     }
 
     #readParticle(data, id) {
-        const { position, velocity, visibility } = readParticleData(data);
+        const { position, velocity, visibility } = readParticleData(data, allVisible());
         const particle = this.#simulation.createParticle(position);
         particle.velocity.ecef.change(velocity);
         this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, visibility));
@@ -3989,7 +4042,7 @@ class SimulationViewModel extends Observable {
         Object.entries(this.velocityControls).forEach(([system, control]) => {
             control.setHandle(particle?.velocityHandles[system] ?? null);
         });
-        this.pickMode = this.pickMode && particle !== null;
+        this.#pickMode = this.pickMode && particle !== null;
     }
 
     #editAtStart(change) {
@@ -4007,7 +4060,17 @@ class SimulationViewModel extends Observable {
 
 const TIME_SCALE = 600;
 
+const clock = new Cesium.Clock();
+const simulation = new Simulation();
+const viewModel = new SimulationViewModel(
+    simulation,
+    new CesiumSimulationClock(clock, TIME_SCALE),
+    new BrowserGeolocationService(navigator.geolocation),
+    new BrowserFileService(askFileName)
+);
+
 const viewer = new Cesium.Viewer("cesiumContainer", {
+    clockViewModel: new Cesium.ClockViewModel(clock),
     animation: false,
     timeline: false,
     infoBox: false,
@@ -4015,14 +4078,6 @@ const viewer = new Cesium.Viewer("cesiumContainer", {
     navigationHelpButton: false,
     orderIndependentTranslucency: false
 });
-
-const simulation = new Simulation();
-const viewModel = new SimulationViewModel(
-    simulation,
-    new CesiumSimulationClock(viewer.clock, TIME_SCALE),
-    new BrowserGeolocationService(navigator.geolocation),
-    new BrowserFileService(askFileName)
-);
 
 new PanelView(viewer.container, viewModel);
 const sceneView = new SceneView(viewer, viewModel);

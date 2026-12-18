@@ -25,7 +25,20 @@ import { SimulationViewModel } from "./viewmodel/simulationViewModel.js";
 
 const TIME_SCALE = 600; // 1 secondo reale = 600 secondi simulati
 
+// Il ViewModel è creato prima del Viewer, quindi a ogni scatto
+// dell'orologio avanza per primo: Cesium aggiorna le entità nello stesso
+// scatto e deve trovare lo stato del nuovo istante.
+const clock = new Cesium.Clock();
+const simulation = new Simulation();
+const viewModel = new SimulationViewModel(
+    simulation,
+    new CesiumSimulationClock(clock, TIME_SCALE),
+    new BrowserGeolocationService(navigator.geolocation),
+    new BrowserFileService(askFileName)
+);
+
 const viewer = new Cesium.Viewer("cesiumContainer", {
+    clockViewModel: new Cesium.ClockViewModel(clock),
     animation: false,
     timeline: false,
     // La particella selezionata è indicata dalla sfera e dal pannello.
@@ -40,14 +53,6 @@ const viewer = new Cesium.Viewer("cesiumContainer", {
     // alcuni telefoni Android (visto su Ulefone Armor 8 Pro).
     orderIndependentTranslucency: false
 });
-
-const simulation = new Simulation();
-const viewModel = new SimulationViewModel(
-    simulation,
-    new CesiumSimulationClock(viewer.clock, TIME_SCALE),
-    new BrowserGeolocationService(navigator.geolocation),
-    new BrowserFileService(askFileName)
-);
 
 // Prima il pannello: dà alla vista 3D la sua dimensione definitiva,
 // usata dalla scena per l'inquadratura iniziale.

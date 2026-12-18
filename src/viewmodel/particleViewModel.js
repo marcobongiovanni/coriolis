@@ -19,18 +19,41 @@ export function allVisible() {
     };
 }
 
-export class ParticleViewModel {
-    id;         // Numero della particella nell'insieme
-    visibility; // Elementi visibili (vedi allVisible)
+// Copia in sola lettura degli elementi visibili "visibility".
+function readOnlyVisibility(visibility) {
+    return Object.freeze(Object.fromEntries(
+        Object.entries(visibility).map(([item, systems]) => [item, Object.freeze({ ...systems })])
+    ));
+}
 
+export class ParticleViewModel {
+    #id;
     #particle;
+    #visibility;
 
     // "id": numero della particella nell'insieme; "particle": Particle;
     // "visibility": elementi visibili.
     constructor(id, particle, visibility = allVisible()) {
-        this.id = id;
-        this.visibility = visibility;
+        this.#id = id;
         this.#particle = particle;
+        this.#visibility = readOnlyVisibility(visibility);
+    }
+
+    // Numero della particella nell'insieme.
+    get id() {
+        return this.#id;
+    }
+
+    // Elementi visibili (vedi allVisible), in sola lettura: si cambiano con
+    // setVisibility.
+    get visibility() {
+        return this.#visibility;
+    }
+
+    // Mostra o nasconde l'elemento "item" nel sistema "system".
+    setVisibility(item, system, show) {
+        const systems = { ...this.#visibility[item], [system]: show };
+        this.#visibility = readOnlyVisibility({ ...this.#visibility, [item]: systems });
     }
 
     // Raggio della sfera [m].

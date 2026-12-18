@@ -12,8 +12,8 @@ import { CARTESIAN_HANDLE_COORDINATES } from "../model/cartesianHandle.js";
 import { HandleControl } from "./handleControl.js";
 
 export class CartesianControl extends HandleControl {
-    altitudeUnit; // Unità della quota: { name, meters } (es. "km", 1000)
-    altitudeStep; // Passo della quota, in quella unità
+    #altitudeUnit;
+    #altitudeStep;
 
     // "handle": maniglia con il suo punto controllato (CartesianHandle) o
     // null (vedi HandleControl.setHandle);
@@ -21,8 +21,18 @@ export class CartesianControl extends HandleControl {
     // HandleControl.
     constructor(handle, { altitudeUnit, altitudeStep, ...options }) {
         super(handle, Object.keys(CARTESIAN_HANDLE_COORDINATES), options);
-        this.altitudeUnit = altitudeUnit;
-        this.altitudeStep = altitudeStep;
+        this.#altitudeUnit = Object.freeze({ ...altitudeUnit });
+        this.#altitudeStep = altitudeStep;
+    }
+
+    // Unità della quota: { name, meters } (es. "km", 1000).
+    get altitudeUnit() {
+        return this.#altitudeUnit;
+    }
+
+    // Passo della quota, nella sua unità.
+    get altitudeStep() {
+        return this.#altitudeStep;
     }
 
     // Senza maniglia i valori sono undefined.

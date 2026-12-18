@@ -70,12 +70,4 @@ The project follows the MVVM paradigm.
 ## Rules not yet applied
 The code does not yet follow these rules. Remove each item from the list
 when the code complies with it.
-- Simulated time: view/scene reads the Cesium clock and, through
-  `frameAt`, makes the Model advance while drawing.
-- Read-only state: `cameraMode`, `pickMode` and `visibility` can be
-  changed from outside the ViewModel. `HandleControl.handle` exposes an
-  object of the Model.
-- persistence: the folder does not exist yet. Its code is in viewmodel
-  (`fileData.js`, `listFile.js`, `particleData.js`).
-- ESLint does not yet check the use of Cesium, nor the imports between
-  view/panel and view/scene.
+- None at present.

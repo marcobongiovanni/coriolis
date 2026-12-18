@@ -2,38 +2,108 @@
 // Configurazione di ESLint (npm run lint).
 //
 // Oltre alle regole consigliate fa rispettare le dipendenze tra i
-// livelli MVVM (vedi ARCHITECTURE.md): un import non consentito è un
-// errore.
+// livelli MVVM e limita l'uso del browser e di Cesium in ogni livello
+// (vedi ARCHITECTURE.md).
 // ============================================================
 
 import js from "@eslint/js";
 import globals from "globals";
 
-// Import vietati in un livello: { gruppo di percorsi, motivo }.
-function forbidImports(...rules) {
-    return {
-        "no-restricted-imports": ["error", {
-            patterns: rules.map(([group, message]) => ({ group, message }))
-        }]
-    };
+// --------------------------------------------------
+// Import tra i livelli
+// --------------------------------------------------
+
+// Percorsi degli import di ogni livello. "services" comprende le
+// interfacce, "services/interfaces" solo quelle.
+const LAYER_PATHS = {
+    "view/panel": ["**/panel/**"],
+    "view/scene": ["**/scene/**"],
+    "view/palette": ["**/view/*.js", "**/palette.js"],
+    viewmodel: ["**/viewmodel/**"],
+    persistence: ["**/persistence/**"],
+    model: ["**/model/**"],
+    services: ["**/services/**"],
+    geometry: ["**/geometry/**"],
+    main: ["**/main.js"]
+};
+
+// Regola per il livello "layer", che può importare i propri file e i
+// livelli "allowed": ogni altro livello è vietato.
+function allowImports(layer, allowed) {
+    const onlyInterfaces = allowed.includes("services/interfaces");
+    const patterns = Object.entries(LAYER_PATHS)
+        .filter(([other]) => other !== layer && !allowed.includes(other))
+        .map(([other, paths]) => (other === "services" && onlyInterfaces
+            ? {
+                group: [...paths, "!**/services/interfaces.js"],
+                message: `${layer} usa solo le interfacce dei servizi (services/interfaces.js).`
+            }
+            : { group: paths, message: `${layer} non può importare ${other} (vedi ARCHITECTURE.md).` }));
+    return { "no-restricted-imports": ["error", { patterns: patterns }] };
 }
 
-const NO_VIEW = [["**/view/**"], "Il livello View non può essere importato da qui."];
-const NO_VIEWMODEL = [["**/viewmodel/**"], "Il ViewModel non può essere importato da qui."];
-const NO_MODEL = [["**/model/**"], "La vista non conosce il modello: riceve il ViewModel dal costruttore."];
-const NO_SERVICES = [["**/services/**"], "I servizi sono collegati solo in main.js."];
-const ONLY_SERVICE_INTERFACES = [
-    ["**/services/**", "!**/services/interfaces.js"],
-    "Il ViewModel usa solo le interfacce dei servizi (services/interfaces.js)."
-];
+// --------------------------------------------------
+// Uso del browser
+// --------------------------------------------------
 
-// Il modello, il ViewModel e la geometria non toccano il browser.
+// Il modello, il ViewModel, i file e la geometria non toccano il browser.
 const NO_BROWSER = {
     "no-restricted-globals": ["error",
         { name: "window", message: "Non usare il browser fuori da view/, services/ e main.js." },
         { name: "document", message: "Non usare il DOM fuori da view/ e main.js." },
         { name: "navigator", message: "Usa un'interfaccia di services/interfaces.js." }
     ]
+};
+
+// --------------------------------------------------
+// Uso di Cesium
+// --------------------------------------------------
+
+// Nomi di Cesium ammessi in ogni livello (classi e funzioni matematiche),
+// in tutta la vista (colori) e nei servizi (orologio).
+const CESIUM_MATH = [
+    "Cartesian2", "Cartesian3", "Cartesian4", "Cartographic", "Ellipsoid", "Math",
+    "Matrix2", "Matrix3", "Matrix4", "Quaternion", "defined"
+];
+const CESIUM_COLOR = ["Color"];
+const CESIUM_CLOCK = ["Clock", "ClockRange", "ClockStep", "ClockViewModel", "JulianDate"];
+
+// Cesium si usa solo come "Cesium.Nome": altrimenti i controlli sui nomi
+// si potrebbero aggirare.
+const CESIUM_NAMESPACE_ONLY = [
+    {
+        selector: "ImportDeclaration[source.value='cesium'] > :not(ImportNamespaceSpecifier, Literal)",
+        message: 'Importa Cesium con: import * as Cesium from "cesium".'
+    },
+    {
+        selector: "MemberExpression[object.name='Cesium'][computed=true]",
+        message: "Usa Cesium.Nome, senza parentesi quadre."
+    },
+    {
+        selector: "VariableDeclarator[init.name='Cesium']",
+        message: "Usa Cesium.Nome, senza copiare Cesium in altre variabili."
+    }
+];
+
+// Regola che ammette solo i nomi "names" di Cesium.
+function allowCesium(names) {
+    return {
+        "no-restricted-syntax": ["error", ...CESIUM_NAMESPACE_ONLY, {
+            selector: `MemberExpression[object.name='Cesium']:not([property.name=/^(${names.join("|")})$/])`,
+            message: "Questa parte di Cesium non è ammessa in questo livello (vedi ARCHITECTURE.md)."
+        }]
+    };
+}
+
+// Regola di view/scene: tutto Cesium tranne l'orologio.
+const NO_CESIUM_CLOCK = {
+    "no-restricted-syntax": ["error", ...CESIUM_NAMESPACE_ONLY, {
+        selector: `MemberExpression[object.name='Cesium'][property.name=/^(${CESIUM_CLOCK.join("|")})$/]`,
+        message: "L'orologio di Cesium è ammesso solo in services/ e main.js."
+    }, {
+        selector: "MemberExpression[property.name='clock']",
+        message: "L'orologio di Cesium è ammesso solo in services/ e main.js."
+    }]
 };
 
 export default [
@@ -65,30 +135,43 @@ export default [
         languageOptions: { globals: globals.browser }
     },
     {
-        files: ["src/view/**/*.js"],
-        rules: forbidImports(NO_MODEL, NO_VIEWMODEL, NO_SERVICES)
+        files: ["src/view/*.js"],
+        rules: { ...allowImports("view/palette", []), ...allowCesium([...CESIUM_MATH, ...CESIUM_COLOR]) }
+    },
+    {
+        files: ["src/view/panel/**/*.js"],
+        rules: {
+            ...allowImports("view/panel", ["geometry", "view/palette"]),
+            ...allowCesium([...CESIUM_MATH, ...CESIUM_COLOR])
+        }
+    },
+    {
+        files: ["src/view/scene/**/*.js"],
+        rules: { ...allowImports("view/scene", ["geometry", "view/palette"]), ...NO_CESIUM_CLOCK }
     },
     {
         files: ["src/viewmodel/**/*.js"],
-        rules: { ...forbidImports(NO_VIEW, ONLY_SERVICE_INTERFACES), ...NO_BROWSER }
-    },
-    {
-        files: ["src/model/**/*.js"],
-        rules: { ...forbidImports(NO_VIEW, NO_VIEWMODEL, NO_SERVICES), ...NO_BROWSER }
-    },
-    {
-        files: ["src/geometry/**/*.js"],
         rules: {
-            ...forbidImports(
-                NO_VIEW, NO_VIEWMODEL, NO_SERVICES,
-                [["**/model/**"], "La geometria è condivisa: non dipende dal modello."]
-            ),
+            ...allowImports("viewmodel", ["model", "persistence", "geometry", "services/interfaces"]),
+            ...allowCesium(CESIUM_MATH),
             ...NO_BROWSER
         }
     },
     {
+        files: ["src/persistence/**/*.js"],
+        rules: { ...allowImports("persistence", ["geometry"]), ...allowCesium(CESIUM_MATH), ...NO_BROWSER }
+    },
+    {
+        files: ["src/model/**/*.js"],
+        rules: { ...allowImports("model", ["geometry"]), ...allowCesium(CESIUM_MATH), ...NO_BROWSER }
+    },
+    {
+        files: ["src/geometry/**/*.js"],
+        rules: { ...allowImports("geometry", []), ...allowCesium(CESIUM_MATH), ...NO_BROWSER }
+    },
+    {
         files: ["src/services/**/*.js"],
-        rules: forbidImports(NO_VIEW, NO_VIEWMODEL, [["**/model/**"], "I servizi non dipendono dal modello."])
+        rules: { ...allowImports("services", []), ...allowCesium([...CESIUM_MATH, ...CESIUM_CLOCK]) }
     },
 
     // Test, script e configurazioni (Node; i test e2e eseguono anche

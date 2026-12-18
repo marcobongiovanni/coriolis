@@ -32,6 +32,17 @@ export class SimulationClock {
         notImplemented("SimulationClock.running");
     }
 
+    // Tempo simulato: secondi trascorsi da t = 0.
+    get seconds() {
+        return notImplemented("SimulationClock.seconds");
+    }
+
+    // Registra "listener", chiamato a ogni scatto dell'orologio, prima del
+    // disegno della scena (anche a tempo fermo).
+    onTick(listener) {
+        notImplemented("SimulationClock.onTick()");
+    }
+
     // Riporta il tempo simulato a t = 0.
     reset() {
         notImplemented("SimulationClock.reset()");
@@ -39,7 +50,7 @@ export class SimulationClock {
 
     // Vero se il tempo simulato è t = 0.
     isAtStart() {
-        return notImplemented("SimulationClock.isAtStart()");
+        return this.seconds === 0;
     }
 }
 

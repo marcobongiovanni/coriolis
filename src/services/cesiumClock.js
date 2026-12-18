@@ -36,13 +36,18 @@ export class CesiumSimulationClock extends SimulationClock {
         this.#clock.shouldAnimate = value;
     }
 
+    // Secondi simulati trascorsi dall'istante iniziale.
+    get seconds() {
+        return Cesium.JulianDate.secondsDifference(this.#clock.currentTime, this.#clock.startTime);
+    }
+
+    // Cesium chiama gli ascoltatori nell'ordine di registrazione.
+    onTick(listener) {
+        this.#clock.onTick.addEventListener(() => listener());
+    }
+
     // Riporta l'orologio all'istante iniziale.
     reset() {
         this.#clock.currentTime = this.#clock.startTime.clone();
-    }
-
-    // Vero se l'orologio è all'istante iniziale.
-    isAtStart() {
-        return Cesium.JulianDate.equals(this.#clock.currentTime, this.#clock.startTime);
     }
 }

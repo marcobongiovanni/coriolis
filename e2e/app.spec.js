@@ -863,6 +863,27 @@ test("stato: la Posizione della particella si aggiorna durante la simulazione", 
     await expectNoErrors(page, errors);
 });
 
+test("a ogni frame la sfera è disegnata nell'istante dell'orologio", async ({ page }) => {
+    const errors = await openApp(page);
+    // Ritardo [s simulati] dello stato rispetto all'orologio, ogni volta che
+    // Cesium legge la posizione della sfera.
+    await page.evaluate(() => {
+        const { viewer, simulation, sceneObjects: { sphere } } = window.__coriolis;
+        const original = sphere.position;
+        window.__delays = [];
+        sphere.position = new Cesium.CallbackProperty((time, result) => {
+            const seconds = Cesium.JulianDate.secondsDifference(time, viewer.clock.startTime);
+            window.__delays.push({ seconds: seconds, delay: seconds - simulation.time });
+            return original.getValue(time, result);
+        }, false);
+    });
+    await runFor(page, 1000);
+    const delays = await page.evaluate(() => window.__delays);
+    expect(Math.max(...delays.map(({ seconds }) => seconds))).toBeGreaterThan(0);
+    expect(delays.filter(({ delay }) => delay !== 0)).toEqual([]);
+    await expectNoErrors(page, errors);
+});
+
 test("modello di Terra: Sfera (predefinito) o Ellissoide", async ({ page }) => {
     const errors = await openApp(page);
     const sphere = page.getByLabel("Sfera", { exact: true });

@@ -48,6 +48,14 @@ describe("controllo sferico generico", function () {
         expect(control.length).toBe(200);
     });
 
+    it("la lunghezza segue la maniglia attuale, che non è esposta", function () {
+        control.setHandle(new SphericalHandle(new ControlledVector({ magnitude: 3 }), 500, SCALE));
+        expect(control.length).toBe(60);
+        control.setHandle(null);
+        expect(control.length).toBeUndefined();
+        expect(control.handle).toBeUndefined();
+    });
+
     it("le modalità hanno l'ordine delle figure rossa, verde e blu", function () {
         expect(control.handleModes).toEqual(["magnitude", "azimuth", "elevation"]);
     });

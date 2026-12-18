@@ -30,14 +30,14 @@
 
 import { METERS_PER_KM, bySystem } from "../geometry/referenceFrames.js";
 import { VELOCITY_METERS_PER_MS } from "../model/particle.js";
+import { readParticleData, writeParticleData } from "../persistence/particleData.js";
 import {
     FileService, GeolocationService, SimulationClock, requireImplementation
 } from "../services/interfaces.js";
 import { CartesianControl } from "./cartesianControl.js";
 import { ListControl } from "./listControl.js";
 import { Observable } from "./observable.js";
-import { readParticleData, writeParticleData } from "./particleData.js";
-import { ParticleViewModel } from "./particleViewModel.js";
+import { ParticleViewModel, allVisible } from "./particleViewModel.js";
 import { SphericalControl } from "./sphericalControl.js";
 
 const PARTICLES_FILE_NAME = "particelle.json";
@@ -46,24 +46,12 @@ export const PICK_REQUIRES_RESET_MESSAGE =
     "Per selezionare un nuovo punto premi prima il pulsante Stop.";
 
 export class SimulationViewModel extends Observable {
-    // Telecamera attiva: quella ferma in "eci" oppure quella ferma in
-    // "ecef". Ognuna conserva la propria posa.
-    cameraMode = "eci";
-
-    // Vero mentre si attende il clic sul globo che sceglie il punto.
-    pickMode = false;
-
-    // Controllo a elenco delle particelle (ListControl).
-    particlesControl;
-
-    // Controllo della posizione iniziale della particella selezionata
-    // (CartesianControl).
-    startPositionControl;
-
-    // Controlli della velocità iniziale assoluta (eci) e relativa (ecef)
-    // della particella selezionata (SphericalControl): l'ultima velocità
-    // modificata determina l'altra.
-    velocityControls;
+    // Stato e controlli: si leggono con le proprietà omonime.
+    #cameraMode = "eci";
+    #pickMode = false;
+    #particlesControl;
+    #startPositionControl;
+    #velocityControls;
 
     #simulation;
     #particleViewModels = new WeakMap(); // Particle -> ParticleViewModel
@@ -86,7 +74,7 @@ export class SimulationViewModel extends Observable {
             edit: (change) => this.#editAtStart(change),
             notify: () => this.emit("change")
         };
-        this.particlesControl = new ListControl(simulation.particles, {
+        this.#particlesControl = new ListControl(simulation.particles, {
             ...atStart,
             create: () => simulation.createParticle(),
             onSelect: () => this.#followSelection(),
@@ -100,19 +88,49 @@ export class SimulationViewModel extends Observable {
                 showError: (message) => this.emit("error", message)
             }
         });
-        this.startPositionControl = new CartesianControl(null, {
+        this.#startPositionControl = new CartesianControl(null, {
             altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10, ...atStart
         });
-        this.velocityControls = bySystem(() => new SphericalControl(null, {
+        this.#velocityControls = Object.freeze(bySystem(() => new SphericalControl(null, {
             magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
-        }));
+        })));
         this.#followSelection();
         this.#restarted();
+        this.#clock.onTick(() => this.#followClock());
     }
 
     // --------------------------------------------------
     // PROPRIETÀ
     // --------------------------------------------------
+
+    // Telecamera attiva: quella ferma in "eci" oppure quella ferma in
+    // "ecef". Ognuna conserva la propria posa.
+    get cameraMode() {
+        return this.#cameraMode;
+    }
+
+    // Vero mentre si attende il clic sul globo che sceglie il punto.
+    get pickMode() {
+        return this.#pickMode;
+    }
+
+    // Controllo a elenco delle particelle (ListControl).
+    get particlesControl() {
+        return this.#particlesControl;
+    }
+
+    // Controllo della posizione iniziale della particella selezionata
+    // (CartesianControl).
+    get startPositionControl() {
+        return this.#startPositionControl;
+    }
+
+    // Controlli della velocità iniziale assoluta (eci) e relativa (ecef)
+    // della particella selezionata (SphericalControl): l'ultima velocità
+    // modificata determina l'altra.
+    get velocityControls() {
+        return this.#velocityControls;
+    }
 
     // Vero mentre il tempo simulato scorre.
     get running() {
@@ -165,7 +183,7 @@ export class SimulationViewModel extends Observable {
     }
 
     // Elementi visibili della particella selezionata, per tipo e sistema
-    // di riferimento; undefined se non ce ne sono.
+    // di riferimento, in sola lettura; undefined se non ce ne sono.
     get visibility() {
         return this.selectedParticle?.visibility;
     }
@@ -189,7 +207,7 @@ export class SimulationViewModel extends Observable {
         return rotationAxis.axesIn(earth, 0)[2]; // L'asse è l'asse Z del nodo
     }
 
-    // Ultimo istante calcolato (vedi frameAt).
+    // Stato della scena nell'istante corrente (vedi #computeFrame).
     get frame() {
         return this.#frame;
     }
@@ -208,7 +226,7 @@ export class SimulationViewModel extends Observable {
         }
         this.#clock.running = !this.#clock.running;
         if (this.running) {
-            this.pickMode = false;
+            this.#pickMode = false;
             this.startPositionControl.setHandleMode(null);
             Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
         }
@@ -232,7 +250,7 @@ export class SimulationViewModel extends Observable {
             return;
         }
         this.#hideError();
-        this.pickMode = !this.pickMode;
+        this.#pickMode = !this.pickMode;
         this.emit("change");
     }
 
@@ -241,7 +259,7 @@ export class SimulationViewModel extends Observable {
         if (!this.pickMode || !this.editableAtStart) {
             return false;
         }
-        this.pickMode = false;
+        this.#pickMode = false;
         this.startPositionControl.change({ latitudeDeg, longitudeDeg });
         return true;
     }
@@ -257,7 +275,7 @@ export class SimulationViewModel extends Observable {
     // Telecamera attiva ("eci" o "ecef"). Attivo anche durante la
     // simulazione.
     setCameraMode(mode) {
-        this.cameraMode = mode;
+        this.#cameraMode = mode;
         this.emit("change");
     }
 
@@ -284,9 +302,7 @@ export class SimulationViewModel extends Observable {
     // item: "frame", "track", "velocity" o "coriolis"; frame: "eci" o
     // "ecef". Attivo anche durante la simulazione: agisce solo sulla vista.
     setVisibility(item, frame, show) {
-        if (this.visibility) {
-            this.visibility[item][frame] = show;
-        }
+        this.selectedParticle?.setVisibility(item, frame, show);
         this.emit("change");
     }
 
@@ -315,22 +331,27 @@ export class SimulationViewModel extends Observable {
     }
 
     // --------------------------------------------------
-    // STATO A UN ISTANTE
+    // AVANZAMENTO DEL TEMPO
     // --------------------------------------------------
 
-    // Stato della scena all'istante "seconds" [s simulati]:
+    // A ogni scatto dell'orologio: porta la simulazione all'istante
+    // dell'orologio. A tempo fermo non fa nulla.
+    #followClock() {
+        const { seconds } = this.#clock;
+        if (seconds !== this.#frame.seconds) {
+            this.#computeFrame(seconds);
+        }
+    }
+
+    // Porta la simulazione all'istante "seconds" [s simulati] e calcola lo
+    // stato della scena, letto dalle viste con "frame":
     //   seconds    l'istante;
     //   particles  Map dal numero di ogni particella al suo stato in
     //              coordinate ECEF (vedi ParticleViewModel.stateAt);
     //   selected   stato della particella selezionata (undefined se non
     //              ce ne sono);
     //   status     valori mostrati nel pannello.
-    // È idempotente: le chiamate successive con lo stesso istante
-    // restituiscono lo stesso oggetto.
-    frameAt(seconds) {
-        if (this.#frame && this.#frame.seconds === seconds) {
-            return this.#frame;
-        }
+    #computeFrame(seconds) {
         const { earth } = this.#simulation;
         this.#simulation.advanceTo(seconds);
 
@@ -345,7 +366,6 @@ export class SimulationViewModel extends Observable {
             status: { timeSeconds: seconds, ...selected?.status }
         };
         this.emit("frame", this.#frame);
-        return this.#frame;
     }
 
     // --------------------------------------------------
@@ -374,14 +394,13 @@ export class SimulationViewModel extends Observable {
     // Ricalcola lo stato dell'istante "seconds" (quello corrente se non
     // indicato) e notifica le viste.
     #refreshFrame(seconds = this.#frame.seconds) {
-        this.#frame = undefined;
-        this.frameAt(seconds);
+        this.#computeFrame(seconds);
         this.emit("change");
     }
 
     // Crea la particella con numero "id" dai suoi dati nel file (FileData).
     #readParticle(data, id) {
-        const { position, velocity, visibility } = readParticleData(data);
+        const { position, velocity, visibility } = readParticleData(data, allVisible());
         const particle = this.#simulation.createParticle(position);
         particle.velocity.ecef.change(velocity);
         this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, visibility));
@@ -397,7 +416,7 @@ export class SimulationViewModel extends Observable {
         Object.entries(this.velocityControls).forEach(([system, control]) => {
             control.setHandle(particle?.velocityHandles[system] ?? null);
         });
-        this.pickMode = this.pickMode && particle !== null;
+        this.#pickMode = this.pickMode && particle !== null;
     }
 
     // Modifica "change" delle particelle, della posizione iniziale o della

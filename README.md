@@ -80,7 +80,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/particleViewModel.js` | ViewModel | `ParticleViewModel`: visibilità degli elementi di una particella e suo stato a ogni istante in coordinate ECEF. |
 | `src/viewmodel/observable.js` | ViewModel | `Observable`: notifica di eventi con nome, base di `SimulationViewModel`. |
 | `src/viewmodel/listControl.js` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme, li salva in un file e li riapre (vedi `LIST_CONTROL.md`). |
-| `src/viewmodel/listFile.js`, `fileData.js`, `particleData.js` | ViewModel | File JSON di un controllo a elenco: formato comune, lettura controllata dei dati (`FileData`, `InvalidFileError`) e dati di una particella. |
+| `src/persistence/listFile.js`, `fileData.js`, `particleData.js` | Persistence | File JSON di un controllo a elenco: formato comune, lettura controllata dei dati (`FileData`, `InvalidFileError`) e dati di una particella. |
 | `src/viewmodel/handleControl.js` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `HANDLE_CONTROL.md`). |
 | `src/viewmodel/cartesianControl.js` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
 | `src/viewmodel/sphericalControl.js` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `SPHERICAL_CONTROL.md`). |
@@ -228,7 +228,8 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 | Livello | Può importare |
 |---|---|
 | View | `geometry/`, `view/` — mai `model/` né `services/`: riceve il ViewModel dal costruttore |
-| ViewModel | `model/`, `services/interfaces.js`, `geometry/` — mai DOM, `viewer` o implementazioni concrete dei servizi |
+| ViewModel | `model/`, `persistence/`, `services/interfaces.js`, `geometry/` — mai DOM, `viewer` o implementazioni concrete dei servizi |
+| Persistence | `geometry/` — legge e scrive il formato dei file, senza conoscere modello né ViewModel |
 | Model | `geometry/` e Cesium solo come libreria matematica — mai `viewer`, `document` né l'orologio di Cesium (il tempo è in secondi simulati dall'inizio) |
 
 - **Vista**: solo presentazione. Costruisce i controlli, inoltra le

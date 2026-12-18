@@ -45,11 +45,6 @@ export class HandleControl {
         return this.#handle !== null && this.#isActive();
     }
 
-    // Maniglia attuale (ControlHandle) o null: per le sottoclassi.
-    get handle() {
-        return this.#handle;
-    }
-
     // Passa alla maniglia "handle" (o null). La modalità attiva passa alla
     // nuova maniglia, se la ammette.
     setHandle(handle) {

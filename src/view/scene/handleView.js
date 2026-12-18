@@ -72,7 +72,7 @@ function keepFocusDuringPress() {
 export class HandleView {
     #viewer;
     #control;
-    #poseAt;
+    #currentPose;
     #shape;
     #figures; // Figure per modalità: { modalità: TubeFigure }
     #drag;    // Trascinamento in corso: { curve, first, last } (vedi #startDrag)
@@ -80,13 +80,13 @@ export class HandleView {
     // "viewModel": notifica i cambiamenti di stato ("change");
     // "control": controllo a cui appartiene la maniglia (HandleControl);
     // "shape": forma della maniglia (vedi handleShapes.js);
-    // "poseAt(time)": posa { position, axes: [E, N, U] } della maniglia
-    // in ECEF all'istante "time" dell'orologio di Cesium.
-    constructor(viewer, viewModel, control, shape, poseAt) {
+    // "currentPose()": posa { position, axes: [E, N, U] } della maniglia
+    // in ECEF nell'istante corrente.
+    constructor(viewer, viewModel, control, shape, currentPose) {
         this.#viewer = viewer;
         this.#control = control;
         this.#shape = shape;
-        this.#poseAt = poseAt;
+        this.#currentPose = currentPose;
         this.#figures = Object.fromEntries(control.handleModes.map((mode, i) => [
             mode, new TubeFigure(viewer.scene.primitives, cesiumColor(PALETTE.frameAxes[i]))
         ]));
@@ -105,11 +105,6 @@ export class HandleView {
     // DISEGNO
     // --------------------------------------------------
 
-    // Posa della maniglia nell'istante corrente.
-    get #pose() {
-        return this.#poseAt(this.#viewer.clock.currentTime);
-    }
-
     // Visibilità, forma e opacità delle figure secondo lo stato del
     // controllo. Basta aggiornarle quando lo stato cambia: la maniglia si
     // vede solo quando il controllo è attivo, cioè a tempo fermo.
@@ -119,7 +114,7 @@ export class HandleView {
             Object.values(this.#figures).forEach((figure) => figure.hide());
             return;
         }
-        const pose = this.#pose;
+        const pose = this.#currentPose();
         const radius = FIGURE_RADIUS * control.handleSize;
         Object.entries(this.#figures).forEach(([mode, figure]) => {
             const { curve, from, to } = this.#shape.figure(mode);
@@ -201,7 +196,7 @@ export class HandleView {
         if (!control.beginDrag()) {
             return;
         }
-        const curve = this.#shape.dragCurve(control.handleMode, this.#pose);
+        const curve = this.#shape.dragCurve(control.handleMode, this.#currentPose());
         const pressed = this.#viewer.scene.pickPosition(position);
         this.#drag = { curve: curve, last: Cesium.defined(pressed) ? curve.parameterNear(pressed) : 0 };
         this.#drag.first = this.#readDrag(position);

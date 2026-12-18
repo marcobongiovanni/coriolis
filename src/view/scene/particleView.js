@@ -40,7 +40,7 @@ const FRAME_LINE_WIDTH = 3;   // [px]
 export class ParticleView {
     #viewer;
     #particle;
-    #stateAt;
+    #currentState;
     #sphere;
     #sphereAlpha;
     #arrows;
@@ -52,12 +52,12 @@ export class ParticleView {
 
     // "particle": particella da disegnare (ParticleViewModel);
     // "velocityScale": scala delle velocità [m per m/s];
-    // "stateAt(time)": stato della particella all'istante "time"
-    // dell'orologio di Cesium (vedi ParticleViewModel.stateAt).
-    constructor(viewer, particle, velocityScale, stateAt) {
+    // "currentState()": stato della particella nell'istante corrente (vedi
+    // ParticleViewModel.stateAt).
+    constructor(viewer, particle, velocityScale, currentState) {
         this.#viewer = viewer;
         this.#particle = particle;
-        this.#stateAt = stateAt;
+        this.#currentState = currentState;
 
         this.#sphere = this.#addSphere();
         const velocityArrow = { metersPerUnit: velocityScale, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
@@ -126,7 +126,7 @@ export class ParticleView {
         const r = this.#particle.radius;
         return this.#viewer.entities.add({
             position: new Cesium.CallbackProperty((time, result) => {
-                return Cesium.Cartesian3.clone(this.#stateAt(time).sphereCenterEcef, result);
+                return Cesium.Cartesian3.clone(this.#currentState().sphereCenterEcef, result);
             }, false),
             ellipsoid: { radii: new Cesium.Cartesian3(r, r, r) }
         });
@@ -146,9 +146,9 @@ export class ParticleView {
     // { position, vector } (ECEF); "scale" è { metersPerUnit, minMagnitude }
     // (vedi le costanti delle frecce).
     #addArrow(cssColor, arrowOf, scale) {
-        const arrowAt = (time) => arrowOf(this.#stateAt(time));
-        const positions = (time) => {
-            const { position: center, vector } = arrowAt(time);
+        const currentArrow = () => arrowOf(this.#currentState());
+        const positions = () => {
+            const { position: center, vector } = currentArrow();
             const magnitude = Cesium.Cartesian3.magnitude(vector);
             if (magnitude < scale.minMagnitude) {
                 return [Cesium.Cartesian3.clone(center), Cesium.Cartesian3.clone(center)];
@@ -161,8 +161,8 @@ export class ParticleView {
         return this.#viewer.entities.add({
             polyline: {
                 positions: new Cesium.CallbackProperty(positions, false),
-                show: new Cesium.CallbackProperty((time) => {
-                    return Cesium.Cartesian3.magnitude(arrowAt(time).vector) >= scale.minMagnitude;
+                show: new Cesium.CallbackProperty(() => {
+                    return Cesium.Cartesian3.magnitude(currentArrow().vector) >= scale.minMagnitude;
                 }, false),
                 width: ARROW_WIDTH,
                 // NONE: segmento rettilineo nello spazio.

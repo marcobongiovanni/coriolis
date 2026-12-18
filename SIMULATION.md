@@ -10,7 +10,7 @@ corrispondente nel codice.
 
 - **Tempo simulato**: secondi trascorsi da t = 0 nella simulazione.
   Scorre 600 volte più veloce del tempo reale.
-  Nel codice: `simulation.time`, `TIME_SCALE`.
+  Nel codice: `SimulationClock.seconds`, `simulation.time`, `TIME_SCALE`.
 
 - **Insieme delle particelle**: ogni **Particella** presente nella
   simulazione. All'avvio è vuoto; si modifica con il

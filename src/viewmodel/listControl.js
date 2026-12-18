@@ -17,8 +17,8 @@
 // viste.
 // ============================================================
 
-import { InvalidFileError } from "./fileData.js";
-import { formatListFile, parseListFile } from "./listFile.js";
+import { InvalidFileError } from "../persistence/fileData.js";
+import { formatListFile, parseListFile } from "../persistence/listFile.js";
 
 export class ListControl {
     #list;

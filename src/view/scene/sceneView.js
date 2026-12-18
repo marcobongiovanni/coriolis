@@ -9,11 +9,11 @@
 // della posizione e della velocità sono disegnate e trascinate da
 // HandleView.
 //
-// Orologio di Cesium come unica sorgente del tempo: le entità sono
-// aggiornate da Cesium con il "time" del frame (CallbackProperty) e
-// telecamera, tracce e terne in preRender con lo stesso "time".
-// ViewModel.frameAt() è idempotente, quindi nello stesso frame tutti
-// usano lo stesso stato.
+// Il disegno non fa avanzare il tempo: a ogni scatto dell'orologio il
+// ViewModel calcola lo stato dell'istante (viewModel.frame), poi Cesium
+// aggiorna le entità (CallbackProperty) e in preRender si aggiornano
+// telecamera, tracce e terne. Nello stesso frame tutti leggono lo stesso
+// stato.
 // ============================================================
 
 import * as Cesium from "cesium";
@@ -58,7 +58,7 @@ export class SceneView {
         viewModel.on("change", () => this.#render());
         // Il ViewModel inquadra solo le telecamere non spostate dall'utente.
         viewModel.on("startPositionLocated", () => this.#frameStartPosition());
-        viewer.scene.preRender.addEventListener((scene, time) => this.#update(time));
+        viewer.scene.preRender.addEventListener(() => this.#update());
 
         this.#frameStartPosition();
         this.#render();
@@ -78,28 +78,18 @@ export class SceneView {
     // AGGIORNAMENTO
     // --------------------------------------------------
 
-    // Secondi simulati all'istante "time" dell'orologio di Cesium
-    // (dell'istante corrente se non indicato).
-    #secondsAt(time = this.#viewer.clock.currentTime) {
-        return Cesium.JulianDate.secondsDifference(time, this.#viewer.clock.startTime);
-    }
-
-    // Stato del ViewModel all'istante "time" dell'orologio di Cesium.
-    #frameAt(time) {
-        return this.#vm.frameAt(this.#secondsAt(time));
-    }
-
     // Inquadratura iniziale sulla posizione predefinita, mostrata subito.
     #frameStartPosition() {
         this.#vm.frameStartPosition(this.#camera.tanHalfFovWidth);
-        this.#showCamera(this.#secondsAt());
+        this.#showCamera();
     }
 
     // Registra nel modello l'eventuale spostamento della telecamera fatto
-    // dall'utente, poi mostra la posa della telecamera attiva
-    // all'istante "seconds".
-    #showCamera(seconds) {
+    // dall'utente, poi mostra la posa della telecamera attiva nell'istante
+    // corrente.
+    #showCamera() {
         const vm = this.#vm;
+        const { seconds } = vm.frame;
         const move = this.#camera.takeUserMove();
         if (move) {
             vm.moveCamera(move.system, move.pose, move.seconds);
@@ -116,16 +106,16 @@ export class SceneView {
         this.#viewer.canvas.style.cursor = vm.pickMode ? "crosshair" : "";
         // Subito, senza attendere il frame: la telecamera attiva può
         // essere cambiata.
-        this.#showCamera(this.#secondsAt());
+        this.#showCamera();
     }
 
     // A ogni frame, prima del rendering.
-    #update(time) {
-        const frame = this.#frameAt(time);
-        this.#showCamera(frame.seconds);
+    #update() {
+        const { particles } = this.#vm.frame;
+        this.#showCamera();
         // Dopo la telecamera: la dimensione a schermo delle terne usa la
         // sua posa.
-        this.#particleViews.forEach((view, { id }) => view.update(frame.particles.get(id)));
+        this.#particleViews.forEach((view, { id }) => view.update(particles.get(id)));
     }
 
     // --------------------------------------------------
@@ -144,9 +134,9 @@ export class SceneView {
             }
         });
         particles.filter((particle) => !this.#particleViews.has(particle)).forEach((particle) => {
-            const stateAt = (time) => this.#frameAt(time).particles.get(particle.id);
+            const currentState = () => this.#vm.frame.particles.get(particle.id);
             this.#particleViews.set(
-                particle, new ParticleView(this.#viewer, particle, velocityScale, stateAt)
+                particle, new ParticleView(this.#viewer, particle, velocityScale, currentState)
             );
         });
     }
@@ -156,7 +146,7 @@ export class SceneView {
     // sua posa dallo stato della particella selezionata.
     #addHandle(control, shapeOf, poseOf) {
         return new HandleView(
-            this.#viewer, this.#vm, control, shapeOf(control), (time) => poseOf(this.#frameAt(time).selected)
+            this.#viewer, this.#vm, control, shapeOf(control), () => poseOf(this.#vm.frame.selected)
         );
     }
 

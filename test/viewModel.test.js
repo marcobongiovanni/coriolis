@@ -22,14 +22,21 @@ import { FakeFiles, eciToEcef } from "./helpers.js";
 
 class FakeClock extends SimulationClock {
     running = false;
-    atStart = true;
+    seconds = 0;
+    #listeners = [];
 
-    reset() {
-        this.atStart = true;
+    onTick(listener) {
+        this.#listeners.push(listener);
     }
 
-    isAtStart() {
-        return this.atStart;
+    reset() {
+        this.seconds = 0;
+    }
+
+    // Scatto dell'orologio all'istante "seconds".
+    tick(seconds) {
+        this.seconds = seconds;
+        this.#listeners.forEach((listener) => listener());
     }
 }
 
@@ -72,8 +79,7 @@ function createViewModel(position, particles = 1) {
 // Simulazione avviata e poi messa in pausa dopo qualche istante.
 function runAndPause() {
     vm.togglePlay();
-    clock.atStart = false;
-    vm.frameAt(100);
+    clock.tick(100);
     vm.togglePlay();
 }
 
@@ -121,7 +127,7 @@ describe("avvio e arresto", function () {
         runAndPause();
         events.length = 0;
         vm.stop();
-        expect(clock.atStart).toBe(true);
+        expect(clock.isAtStart()).toBe(true);
         expect(simulation.time).toBe(0);
         expect(vm.frame.seconds).toBe(0);
         expect(vm.selectedParticle.trajectory("eci").points).toHaveLength(1);
@@ -130,9 +136,9 @@ describe("avvio e arresto", function () {
 
     it("stop è ignorato durante la simulazione", function () {
         vm.togglePlay();
-        clock.atStart = false;
+        clock.tick(100);
         vm.stop();
-        expect(clock.atStart).toBe(false);
+        expect(clock.isAtStart()).toBe(false);
     });
 });
 
@@ -142,7 +148,7 @@ describe("condizioni iniziali", function () {
         events.length = 0;
         vm.setSphericalEarth(false);
         expect(vm.sphericalEarth).toBe(false);
-        expect(clock.atStart).toBe(true);
+        expect(clock.isAtStart()).toBe(true);
         expect(vm.frame.seconds).toBe(0);
         expect(events).toEqual(["change"]);
     });
@@ -166,7 +172,7 @@ describe("condizioni iniziali", function () {
         expect([vm.startPositionControl.latitudeDeg, vm.startPositionControl.longitudeDeg, vm.startPositionControl.altitude]).toEqual([45, 7.1, 0]);
         expect(vm.velocityControls.ecef.magnitude).toBe(0);
         expect(vm.velocityControls.eci.azimuthDeg).toBe(azimuthBefore);
-        expect(clock.atStart).toBe(false);
+        expect(clock.isAtStart()).toBe(false);
     });
 
     it("a t = 0 la velocità iniziale si modifica", function () {
@@ -259,7 +265,7 @@ describe("maniglia della posizione iniziale", function () {
         vm.togglePlay();
         expect(vm.startPositionControl.handleMode).toBeNull();
         expect(vm.startPositionControl.setHandleMode("altitude")).toBe(false);
-        clock.atStart = false;
+        clock.tick(100);
         vm.togglePlay();
         expect(vm.startPositionControl.setHandleMode("altitude")).toBe(false);
         expect(vm.startPositionControl.handleVisible).toBe(false);
@@ -295,12 +301,12 @@ describe("maniglia della posizione iniziale", function () {
         vm.startPositionControl.beginDrag();
         vm.startPositionControl.drag(120000);
         expect(vm.startPositionControl.altitude).toBe(120);
-        expect(clock.atStart).toBe(true);
+        expect(clock.isAtStart()).toBe(true);
         expect(vm.frame.status.altitudeKm).toBeCloseTo(120, 6);
     });
 
     it("lo stato a un istante contiene la posa della maniglia, uguale alla terna locale relativa", function () {
-        const { positionHandle, referenceFrames } = vm.frameAt(0).selected;
+        const { positionHandle, referenceFrames } = vm.frame.selected;
         expect(Cesium.Cartesian3.distance(positionHandle.position, referenceFrames.ecef.position)).toBeLessThan(1e-6);
         positionHandle.axes.forEach((axis, i) => {
             expect(Cesium.Cartesian3.distance(axis, referenceFrames.ecef.axes[i])).toBeLessThan(1e-12);
@@ -343,7 +349,7 @@ describe("maniglie della velocità iniziale", function () {
     });
 
     it("a t = 0 hanno la posa delle terne locali", function () {
-        const { velocityHandles, referenceFrames } = vm.frameAt(0).selected;
+        const { velocityHandles, referenceFrames } = vm.frame.selected;
         expect(velocityHandles).toEqual(referenceFrames);
     });
 });
@@ -389,8 +395,7 @@ describe("particelle", function () {
     it("durante la simulazione si può selezionare, non aggiungere né togliere", function () {
         vm.particlesControl.add();
         vm.togglePlay();
-        clock.atStart = false;
-        vm.frameAt(100);
+        clock.tick(100);
         vm.particlesControl.add();
         vm.particlesControl.remove();
         vm.particlesControl.select(1);
@@ -435,6 +440,22 @@ describe("visualizzazione", function () {
         expect(vm.cameraMode).toBe("ecef");
         expect(vm.visibility.track.eci).toBe(false);
         expect(events).toEqual(["change", "change"]);
+    });
+
+    it("lo stato si legge ma non si modifica dall'esterno", function () {
+        ["cameraMode", "pickMode", "visibility", "particlesControl", "startPositionControl", "velocityControls"]
+            .forEach((name) => {
+                expect(() => {
+                    vm[name] = undefined;
+                }, name).toThrow(TypeError);
+            });
+        expect(() => {
+            vm.visibility.track.eci = false;
+        }).toThrow(TypeError);
+        expect(() => {
+            vm.visibility.track = {};
+        }).toThrow(TypeError);
+        expect(vm.visibility.track.eci).toBe(true);
     });
 });
 
@@ -484,14 +505,26 @@ describe("telecamere", function () {
 });
 
 describe("stato a un istante", function () {
-    it("è idempotente per lo stesso istante", function () {
-        const frame = vm.frameAt(500);
-        expect(vm.frameAt(500)).toBe(frame);
+    it("avanza a ogni scatto dell'orologio; a tempo fermo non si ricalcola", function () {
+        const instants = [];
+        vm.on("frame", ({ seconds }) => instants.push(seconds));
+        clock.tick(500);
+        const { frame } = vm;
+        clock.tick(500);
+        expect(vm.frame).toBe(frame);
         expect(simulation.time).toBe(500);
+        expect(instants).toEqual([500]);
+    });
+
+    it("leggere lo stato non fa avanzare la simulazione", function () {
+        clock.seconds = 500; // L'orologio non ha ancora segnalato lo scatto
+        expect(vm.frame.seconds).toBe(0);
+        vm.cameraPose(500);
+        expect(simulation.time).toBe(0);
     });
 
     it("a t = 0 la particella è nella posizione iniziale e le due terne coincidono", function () {
-        const frame = vm.frameAt(0);
+        const { frame } = vm;
         expect(frame.status.latitudeDeg).toBeCloseTo(45, 9);
         expect(frame.status.longitudeDeg).toBeCloseTo(7.1, 9);
         expect(frame.status.timeSeconds).toBe(0);
@@ -505,13 +538,14 @@ describe("stato a un istante", function () {
     ])("Terra %s: in quota la latitudine mostrata è quella impostata", function (name, spherical) {
         vm.setSphericalEarth(spherical);
         vm.startPositionControl.setAltitude(2000);
-        const { status } = vm.frameAt(0);
+        const { status } = vm.frame;
         expect(status.latitudeDeg).toBeCloseTo(45, 9);
         expect(status.altitudeKm).toBeCloseTo(2000, 6);
     });
 
     it("la terna ECI ruota rispetto a quella ECEF", function () {
-        const frame = vm.frameAt(3600);
+        clock.tick(3600);
+        const { frame } = vm;
         const { eci, ecef } = frame.selected.referenceFrames;
         expect(Cesium.Cartesian3.distance(eci.position, ecef.position)).toBeGreaterThan(1000);
         // Vista dalla Terra, la terna ECI è ruotata all'indietro
@@ -522,8 +556,8 @@ describe("stato a un istante", function () {
 
     it("le traiettorie crescono con il tempo e ripartono al Reset", function () {
         const before = vm.selectedParticle.trajectory("ecef");
-        vm.frameAt(600);
-        vm.frameAt(1200);
+        clock.tick(600);
+        clock.tick(1200);
         expect(vm.selectedParticle.trajectory("ecef").points).toHaveLength(3);
         expect(vm.selectedParticle.trajectory("eci").points).toHaveLength(3);
 
