@@ -61,13 +61,19 @@ export class ParticleViewModel {
         return this.#particle.radius;
     }
 
-    // Traiettoria assoluta ("eci") o relativa ("ecef"):
-    // { points, revision } (vedi Trajectory). I punti sono nelle
-    // coordinate della traiettoria (vedi stateAt().trajectoryTransforms),
-    // in sola lettura.
-    trajectory(system) {
+    // Punti della traiettoria assoluta ("eci") o relativa ("ecef") non
+    // ancora disegnati: { points, revision } (vedi Trajectory). "drawn" è
+    // ciò che è già disegnato: { revision, count }, con "count" numero di
+    // punti. Se la revisione è cambiata restituisce tutti i punti. Sono
+    // copie, nelle coordinate della traiettoria (vedi
+    // stateAt().trajectoryTransforms).
+    trajectory(system, drawn) {
         const { points, revision } = this.#particle.trajectories[system];
-        return { points, revision };
+        const start = drawn?.revision === revision ? drawn.count : 0;
+        return {
+            points: points.slice(start).map((point) => Cesium.Cartesian3.clone(point)),
+            revision: revision
+        };
     }
 
     // Stato nelle coordinate della Terra "earth" all'istante "seconds", a

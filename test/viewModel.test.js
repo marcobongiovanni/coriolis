@@ -567,6 +567,19 @@ describe("stato a un istante", function () {
         expect(after.revision).toBeGreaterThan(before.revision);
     });
 
+    it("dà solo i punti non ancora disegnati delle traiettorie, come copie", function () {
+        const { points, revision } = vm.selectedParticle.trajectory("eci");
+        const drawn = { revision: revision, count: points.length };
+        clock.tick(600);
+        const { points: added } = vm.selectedParticle.trajectory("eci", drawn);
+        const modelPoints = simulation.particles.selected.trajectories.eci.points;
+        expect(added).toEqual([modelPoints[1]]);
+        expect(added[0]).not.toBe(modelPoints[1]);
+
+        vm.stop();
+        expect(vm.selectedParticle.trajectory("eci", drawn).points).toHaveLength(1);
+    });
+
     it("espone l'asse di rotazione del modello di Terra", function () {
         expect(Cesium.Cartesian3.equals(vm.rotationAxis, Cesium.Cartesian3.UNIT_Z)).toBe(true);
     });

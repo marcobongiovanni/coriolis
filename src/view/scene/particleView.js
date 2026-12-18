@@ -184,8 +184,9 @@ export class ParticleView {
     // Aggiorna la posa delle tracce e aggiunge i punti nuovi.
     #updateTracks({ trajectoryTransforms }) {
         REFERENCE_SYSTEMS.forEach((system) => {
-            this.#tracks[system].setModelMatrix(trajectoryTransforms[system]);
-            this.#tracks[system].sync(this.#particle.trajectory(system));
+            const track = this.#tracks[system];
+            track.setModelMatrix(trajectoryTransforms[system]);
+            track.append(this.#particle.trajectory(system, track.drawn));
         });
     }
 

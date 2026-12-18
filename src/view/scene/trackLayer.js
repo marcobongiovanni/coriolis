@@ -48,17 +48,21 @@ export class TrackLayer {
         this.#frozenChunks.show = show;
     }
 
-    // Allinea il disegno alla traiettoria { points, revision }: aggiunge
-    // i punti nuovi e ricomincia se la traiettoria è stata azzerata.
-    sync({ points, revision }) {
+    // Ciò che è già disegnato: revisione della traiettoria e numero dei
+    // suoi punti.
+    get drawn() {
+        return { revision: this.#revision, count: this.#drawnCount };
+    }
+
+    // Aggiunge al disegno i punti nuovi "points" della traiettoria; se la
+    // sua "revision" è cambiata (traiettoria azzerata) prima ricomincia.
+    append({ points, revision }) {
         if (revision !== this.#revision) {
             this.#clear();
             this.#revision = revision;
         }
-        for (let i = this.#drawnCount; i < points.length; i++) {
-            this.#addPoint(points[i]);
-        }
-        this.#drawnCount = points.length;
+        points.forEach((point) => this.#addPoint(point));
+        this.#drawnCount += points.length;
     }
 
     // Matrice dai vertici della traiettoria al sistema ECEF di Cesium.
@@ -98,7 +102,7 @@ export class TrackLayer {
             this.#points = [last];
         }
 
-        this.#points.push(Cesium.Cartesian3.clone(position));
+        this.#points.push(position);
         if (this.#points.length < 2) {
             return;
         }

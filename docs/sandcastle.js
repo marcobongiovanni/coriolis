@@ -238,6 +238,10 @@ class Camera extends SceneNode {
     }
 }
 
+function finiteCoordinates(changes) {
+    return Object.fromEntries(Object.entries(changes).filter(([, value]) => Number.isFinite(value)));
+}
+
 class ControlledQuantity {
     #coordinates;
     #onChange;
@@ -258,7 +262,7 @@ class ControlledQuantity {
     }
 
     assign(changes) {
-        this.#coordinates = this.validated({ ...this.#coordinates, ...changes });
+        this.#coordinates = this.validated({ ...this.#coordinates, ...finiteCoordinates(changes) });
     }
 }
 
@@ -268,7 +272,9 @@ function isPoleLatitude(latitudeDeg) {
 
 class ControlledPoint extends ControlledQuantity {
     constructor(coordinates = {}, onChange) {
-        const longitudeDeg = normalizeDegrees(coordinates.longitudeDeg ?? 0);
+        const longitudeDeg = Number.isFinite(coordinates.longitudeDeg)
+            ? normalizeDegrees(coordinates.longitudeDeg)
+            : 0;
         super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
     }
 
@@ -870,6 +876,13 @@ class RotationAxis extends SceneNode {
     }
 }
 
+function requireValidIds(entries) {
+    const ids = entries.map(({ id }) => id);
+    if (!ids.every((id) => Number.isInteger(id) && id > 0) || new Set(ids).size < ids.length) {
+        throw new RangeError("I numeri degli elementi devono essere interi maggiori di 0 e distinti.");
+    }
+}
+
 class SelectableList {
     #baseName;
     #onAdd;
@@ -909,6 +922,7 @@ class SelectableList {
     }
 
     replaceAll(entries, selectedId) {
+        requireValidIds(entries);
         const removed = this.items;
         this.#entries = [];
         this.#selectedEntry = null;
@@ -1200,6 +1214,8 @@ class GeolocationService {
     }
 }
 
+class FileAccessError extends Error {}
+
 class FileService {
     open() {
         return notImplemented("FileService.open()");
@@ -1213,6 +1229,25 @@ class FileService {
 const JSON_MIME_TYPE = "application/json";
 const JSON_EXTENSION = ".json";
 const DOWNLOAD_URL_LIFETIME_MS = 10000;
+
+const PICKER_DENIED_ERRORS = ["SecurityError", "NotAllowedError"];
+
+async function accessFile(action) {
+    try {
+        return await action();
+    } catch (error) {
+        if (error instanceof DOMException) {
+            throw new FileAccessError(error.message, { cause: error });
+        }
+        throw error;
+    }
+}
+
+async function writeFile(file, blob) {
+    const stream = await file.createWritable();
+    await stream.write(blob);
+    await stream.close();
+}
 
 function withJsonExtension(name) {
     return name.toLowerCase().endsWith(JSON_EXTENSION) ? name : name + JSON_EXTENSION;
@@ -1239,7 +1274,9 @@ class BrowserFileService extends FileService {
             const input = document.createElement("input");
             input.type = "file";
             input.accept = `${JSON_EXTENSION},${JSON_MIME_TYPE}`;
-            input.addEventListener("change", () => input.files[0].text().then(resolve, reject));
+            input.addEventListener("change", () => {
+                accessFile(() => input.files[0].text()).then(resolve, reject);
+            });
             input.addEventListener("cancel", () => resolve(undefined));
             input.click();
         });
@@ -1252,9 +1289,7 @@ class BrowserFileService extends FileService {
             return;
         }
         if (picked.file) {
-            const stream = await picked.file.createWritable();
-            await stream.write(blob);
-            await stream.close();
+            await accessFile(() => writeFile(picked.file, blob));
             return;
         }
         const chosenName = await this.#askFileName(name);
@@ -1274,7 +1309,13 @@ class BrowserFileService extends FileService {
             });
             return { file };
         } catch (error) {
-            return { cancelled: error.name === "AbortError" };
+            if (error.name === "AbortError") {
+                return { cancelled: true };
+            }
+            if (PICKER_DENIED_ERRORS.includes(error.name)) {
+                return {};
+            }
+            throw error;
         }
     }
 }
@@ -2810,15 +2851,17 @@ class TrackLayer {
         this.#frozenChunks.show = show;
     }
 
-    sync({ points, revision }) {
+    get drawn() {
+        return { revision: this.#revision, count: this.#drawnCount };
+    }
+
+    append({ points, revision }) {
         if (revision !== this.#revision) {
             this.#clear();
             this.#revision = revision;
         }
-        for (let i = this.#drawnCount; i < points.length; i++) {
-            this.#addPoint(points[i]);
-        }
-        this.#drawnCount = points.length;
+        points.forEach((point) => this.#addPoint(point));
+        this.#drawnCount += points.length;
     }
 
     setModelMatrix(matrix) {
@@ -2851,7 +2894,7 @@ class TrackLayer {
             this.#points = [last];
         }
 
-        this.#points.push(Cesium.Cartesian3.clone(position));
+        this.#points.push(position);
         if (this.#points.length < 2) {
             return;
         }
@@ -3012,8 +3055,9 @@ class ParticleView {
 
     #updateTracks({ trajectoryTransforms }) {
         REFERENCE_SYSTEMS.forEach((system) => {
-            this.#tracks[system].setModelMatrix(trajectoryTransforms[system]);
-            this.#tracks[system].sync(this.#particle.trajectory(system));
+            const track = this.#tracks[system];
+            track.setModelMatrix(trajectoryTransforms[system]);
+            track.append(this.#particle.trajectory(system, track.drawn));
         });
     }
 
@@ -3557,15 +3601,13 @@ class ListControl {
         }
         const { service, showError } = this.#file;
         showError(undefined);
-        let text;
         try {
-            text = await service.open();
-        } catch {
-            showError("Non è stato possibile aprire il file.");
-            return;
-        }
-        if (text !== undefined) {
-            this.#replaceWithFile(text);
+            const text = await service.open();
+            if (text !== undefined) {
+                this.#replaceWithFile(text);
+            }
+        } catch (error) {
+            this.#showExpectedError(error, FileAccessError, "Non è stato possibile aprire il file.");
         }
     }
 
@@ -3578,24 +3620,27 @@ class ListControl {
         showError(undefined);
         try {
             await service.save(fileName, text);
-        } catch {
-            showError("Non è stato possibile salvare il file.");
+        } catch (error) {
+            this.#showExpectedError(error, FileAccessError, "Non è stato possibile salvare il file.");
         }
     }
 
     #replaceWithFile(text) {
-        const { readItem, showError } = this.#file;
         let content;
         try {
-            content = parseListFile(text, readItem);
+            content = parseListFile(text, this.#file.readItem);
         } catch (error) {
-            if (!(error instanceof InvalidFileError)) {
-                throw error;
-            }
-            showError(`File non valido: ${error.message}`);
+            this.#showExpectedError(error, InvalidFileError, `File non valido: ${error.message}`);
             return;
         }
         this.#changeList(() => this.#list.replaceAll(content.entries, content.selectedId));
+    }
+
+    #showExpectedError(error, expected, message) {
+        if (!(error instanceof expected)) {
+            throw error;
+        }
+        this.#file.showError(message);
     }
 
     #changeList(change) {
@@ -3664,9 +3709,13 @@ class ParticleViewModel {
         return this.#particle.radius;
     }
 
-    trajectory(system) {
+    trajectory(system, drawn) {
         const { points, revision } = this.#particle.trajectories[system];
-        return { points, revision };
+        const start = drawn?.revision === revision ? drawn.count : 0;
+        return {
+            points: points.slice(start).map((point) => Cesium.Cartesian3.clone(point)),
+            revision: revision
+        };
     }
 
     stateAt(earth, seconds) {

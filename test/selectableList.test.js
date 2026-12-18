@@ -5,6 +5,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { SelectableList } from "../src/model/selectableList.js";
+import { FileAccessError } from "../src/services/interfaces.js";
 import { ListControl } from "../src/viewmodel/listControl.js";
 import { FakeFiles, createControlContext } from "./helpers.js";
 
@@ -74,6 +75,12 @@ describe("insieme con un elemento selezionato", function () {
         expect(list.selected).toBe("x");
         list.add("z");
         expect(list.entries.map(({ name }) => name)).toEqual(["Elemento 4", "Elemento 2", "Elemento 5"]);
+    });
+
+    it.each([[[1, 1]], [[0]], [[1.5]], [[undefined]]])("rifiuta i numeri %j senza cambiare l'insieme", function (ids) {
+        list.add("a");
+        expect(() => list.replaceAll(ids.map((id) => ({ id, item: "x" })), 1)).toThrow(RangeError);
+        expect(list.items).toEqual(["a"]);
     });
 });
 
@@ -208,12 +215,20 @@ describe("controllo a elenco generico", function () {
 
     it("segnala se il file non si può leggere o scrivere", async function () {
         list.add("a");
-        files.fails = true;
+        files.error = new FileAccessError();
         await control.open();
         await control.save();
         expect(errors).toEqual([
             undefined, "Non è stato possibile aprire il file.", undefined, "Non è stato possibile salvare il file."
         ]);
         expect(list.items).toEqual(["a"]);
+    });
+
+    it("non nasconde un errore imprevisto", async function () {
+        list.add("a");
+        files.error = new TypeError("imprevisto");
+        await expect(control.open()).rejects.toBe(files.error);
+        await expect(control.save()).rejects.toBe(files.error);
+        expect(errors).toEqual([undefined, undefined]);
     });
 });

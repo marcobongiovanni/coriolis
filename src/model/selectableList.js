@@ -9,6 +9,15 @@
 // ricomincia solo se tutti gli elementi sono sostituiti.
 // ============================================================
 
+// Verifica che i numeri degli elementi "entries" ([{ id }]) siano interi
+// maggiori di 0 e distinti.
+function requireValidIds(entries) {
+    const ids = entries.map(({ id }) => id);
+    if (!ids.every((id) => Number.isInteger(id) && id > 0) || new Set(ids).size < ids.length) {
+        throw new RangeError("I numeri degli elementi devono essere interi maggiori di 0 e distinti.");
+    }
+}
+
 export class SelectableList {
     #baseName;
     #onAdd;
@@ -56,10 +65,12 @@ export class SelectableList {
         this.#append(this.#lastId + 1, item);
     }
 
-    // Sostituisce tutti gli elementi con "entries" ([{ id, item }], con
-    // numeri distinti) e seleziona quello con numero "selectedId". La
-    // numerazione riprende dal numero più alto.
+    // Sostituisce tutti gli elementi con "entries" ([{ id, item }]) e
+    // seleziona quello con numero "selectedId". La numerazione riprende dal
+    // numero più alto. Se i numeri non sono validi (vedi requireValidIds)
+    // lancia un errore e l'insieme non cambia.
     replaceAll(entries, selectedId) {
+        requireValidIds(entries);
         const removed = this.items;
         this.#entries = [];
         this.#selectedEntry = null;

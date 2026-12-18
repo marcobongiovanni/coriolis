@@ -38,6 +38,13 @@ describe("controllo cartesiano generico", function () {
         expect(context.edits).toBe(3);
     });
 
+    it("ignora i valori che non sono numeri finiti", function () {
+        point.change({ latitudeDeg: NaN, longitudeDeg: Infinity, altitude: 2000 });
+        expect(point.coordinates).toEqual({ latitudeDeg: 20, longitudeDeg: 350, altitude: 2000 });
+        expect(new ControlledPoint({ latitudeDeg: 10, longitudeDeg: NaN }).coordinates)
+            .toEqual({ latitudeDeg: 10, longitudeDeg: 0, altitude: 0 });
+    });
+
     it("usa unità, passo e dimensione dell'istanza", function () {
         expect([control.altitudeUnit, control.altitudeStep, control.handleSize]).toEqual([ALTITUDE_UNIT, 5, 500]);
     });

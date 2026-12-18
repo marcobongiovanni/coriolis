@@ -60,12 +60,12 @@ export function createSimulation(options = {}) {
 }
 
 // FileService finto: "open()" restituisce "content" ("undefined" =
-// annullato) e "save()" ricorda in "saved" il nome e il testo. Con "fails"
-// vero le due operazioni falliscono.
+// annullato) e "save()" ricorda in "saved" il nome e il testo. Se "error" è
+// definito le due operazioni falliscono con quell'errore.
 export class FakeFiles extends FileService {
     content = undefined;
     saved = undefined;
-    fails = false;
+    error = undefined;
 
     async open() {
         this.#check();
@@ -78,8 +78,8 @@ export class FakeFiles extends FileService {
     }
 
     #check() {
-        if (this.fails) {
-            throw new Error("File non accessibile");
+        if (this.error) {
+            throw this.error;
         }
     }
 }

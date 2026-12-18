@@ -19,6 +19,7 @@
 
 import { InvalidFileError } from "../persistence/fileData.js";
 import { formatListFile, parseListFile } from "../persistence/listFile.js";
+import { FileAccessError } from "../services/interfaces.js";
 
 export class ListControl {
     #list;
@@ -105,15 +106,13 @@ export class ListControl {
         }
         const { service, showError } = this.#file;
         showError(undefined);
-        let text;
         try {
-            text = await service.open();
-        } catch {
-            showError("Non è stato possibile aprire il file.");
-            return;
-        }
-        if (text !== undefined) {
-            this.#replaceWithFile(text);
+            const text = await service.open();
+            if (text !== undefined) {
+                this.#replaceWithFile(text);
+            }
+        } catch (error) {
+            this.#showExpectedError(error, FileAccessError, "Non è stato possibile aprire il file.");
         }
     }
 
@@ -127,25 +126,30 @@ export class ListControl {
         showError(undefined);
         try {
             await service.save(fileName, text);
-        } catch {
-            showError("Non è stato possibile salvare il file.");
+        } catch (error) {
+            this.#showExpectedError(error, FileAccessError, "Non è stato possibile salvare il file.");
         }
     }
 
     // Sostituisce gli elementi con quelli del file "text", se è valido.
     #replaceWithFile(text) {
-        const { readItem, showError } = this.#file;
         let content;
         try {
-            content = parseListFile(text, readItem);
+            content = parseListFile(text, this.#file.readItem);
         } catch (error) {
-            if (!(error instanceof InvalidFileError)) {
-                throw error;
-            }
-            showError(`File non valido: ${error.message}`);
+            this.#showExpectedError(error, InvalidFileError, `File non valido: ${error.message}`);
             return;
         }
         this.#changeList(() => this.#list.replaceAll(content.entries, content.selectedId));
+    }
+
+    // Mostra "message" se "error" è del tipo previsto "expected"; un errore
+    // imprevisto è rilanciato.
+    #showExpectedError(error, expected, message) {
+        if (!(error instanceof expected)) {
+            throw error;
+        }
+        this.#file.showError(message);
     }
 
     // Modifica dell'insieme, che cambia anche l'elemento selezionato.

@@ -88,7 +88,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
 | `src/view/palette.js` | View | Colori comuni a scena e legenda. |
 | `src/main.js` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
-| `test/` | | Test unitari di modello e ViewModel (Vitest, in Node). |
+| `test/` | | Test unitari di tutti i livelli tranne le viste (Vitest, in Node). |
 | `e2e/` | | Test dell'interfaccia nel browser (Playwright). |
 | `scripts/build.mjs` | | Unisce i file sorgente in `dist/sandcastle.js`. |
 | `scripts/server.mjs` | | Server locale per `index.html`. |
@@ -300,6 +300,10 @@ indipendenti.
 i controlli generici cartesiano e sferico su un punto e un vettore
 qualsiasi, senza particella né simulazione. `test/selectableList.test.js` fa
 lo stesso con l'insieme e il controllo a elenco.
+
+**Unitari dei servizi** (`test/services.test.js`, con oggetti finti al posto
+di quelli del browser): orologio di Cesium, geolocalizzazione, apertura e
+salvataggio dei file, errori previsti e imprevisti.
 
 **End-to-end** (`e2e/app.spec.js`, browser: Edge su Windows, Chromium
 altrove; si può forzare con la variabile `PW_CHANNEL`, es. `chrome`): avvio senza errori, play/pausa e

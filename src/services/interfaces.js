@@ -63,17 +63,21 @@ export class GeolocationService {
     }
 }
 
+// Errore previsto di FileService: il file non si può leggere o scrivere.
+export class FileAccessError extends Error {}
+
 // File di testo scelti dall'utente in una finestra.
 export class FileService {
     // Promise del testo del file scelto, oppure di undefined se l'utente
-    // annulla. È rifiutata se il file non si può leggere.
+    // annulla. È rifiutata con FileAccessError se il file non si può
+    // leggere.
     open() {
         return notImplemented("FileService.open()");
     }
 
     // Salva "text" in un file, proponendo il nome "name". La Promise
     // termina quando il file è salvato o se l'utente annulla; è rifiutata
-    // se il file non si può scrivere.
+    // con FileAccessError se il file non si può scrivere.
     save(name, text) {
         return notImplemented("FileService.save()");
     }

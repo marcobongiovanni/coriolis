@@ -4,18 +4,19 @@ The project follows the MVVM paradigm.
 
 ## Layers
 
-| Layer       | Responsibility                      | May import              |
-|-------------|-------------------------------------|-------------------------|
-| view/panel  | DOM of the user command panel       | geometry, view/palette  |
-| view/scene  | Cesium drawing and mouse input      | geometry, view/palette  |
-| viewmodel   | Presentation state and commands     | model, persistence,     |
-|             |                                     | geometry,               |
-|             |                                     | services/interfaces     |
-| persistence | File format: reading and writing    | geometry                |
-| model       | Dynamics, initial conditions, scene | geometry                |
-|             | nodes and their rules               |                         |
-| services    | Access to the external sources      | services/interfaces     |
-| geometry    | General-purpose geometric functions | no other layer          |
+| Layer        | Responsibility                      | May import              |
+|--------------|-------------------------------------|-------------------------|
+| view/panel   | DOM of the user command panel       | geometry, view/palette  |
+| view/scene   | Cesium drawing and mouse input      | geometry, view/palette  |
+| view/palette | Colors shared by the views          | no other layer          |
+| viewmodel    | Presentation state and commands     | model, persistence,     |
+|              |                                     | geometry,               |
+|              |                                     | services/interfaces     |
+| persistence  | File format: reading and writing    | geometry                |
+| model        | Dynamics, initial conditions, scene | geometry                |
+|              | nodes and their rules               |                         |
+| services     | Access to the external sources      | services/interfaces     |
+| geometry     | General-purpose geometric functions | no other layer          |
 
 - A layer may import its own files. Any other import not listed is
   forbidden.
@@ -41,11 +42,13 @@ The project follows the MVVM paradigm.
 ## ViewModels
 - ViewModels must not depend on concrete UI components.
 - The state is read-only from outside and changes only through commands.
-- Model objects must not be exposed to the Views.
+- Model objects must not be exposed to the Views: they receive copies.
 - Each ViewModel has one responsibility. The main one composes the others.
 - External sources are used only through the service interfaces.
 - Expected errors become messages for the user. Unexpected errors must not
-  be hidden.
+  be hidden: only the expected error types are caught.
+- An external source that is not available and has a default value (e.g.
+  the geolocation) is not an error: the service only logs it.
 
 ## Model
 - The Model must not depend on the presentation layer.
@@ -59,12 +62,16 @@ The project follows the MVVM paradigm.
   layer.
 - The classes that draw or handle input (e.g. Viewer, Scene, Entity) are
   allowed only in view/scene and main.js.
+- The class Color is also allowed in the whole view.
 - The Cesium clock is allowed only in services and main.js.
 
 ## Verification
-- ESLint checks the imports between layers and the use of the browser and
-  of Cesium.
-- test: unit tests of every layer except the views, without a browser.
+- ESLint checks the imports between layers and the use of Cesium. Dynamic
+  imports are forbidden, because they would escape this check.
+- ESLint forbids every global name of the browser outside the views, the
+  services and main.js.
+- test: unit tests of every layer except the views, without a browser. The
+  services are tested with fake browser objects.
 - e2e: tests of the views in the browser.
 
 ## Rules not yet applied

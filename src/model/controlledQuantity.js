@@ -9,7 +9,14 @@
 //   validated(coordinates)  coordinate valide ricavate da "coordinates"
 //                           (complete); le coordinate precedenti si
 //                           leggono ancora dalla grandezza.
+// Un valore che non è un numero finito è ignorato: la coordinata conserva
+// il valore precedente.
 // ============================================================
+
+// Solo le coordinate di "changes" che sono numeri finiti.
+function finiteCoordinates(changes) {
+    return Object.fromEntries(Object.entries(changes).filter(([, value]) => Number.isFinite(value)));
+}
 
 export class ControlledQuantity {
     #coordinates;
@@ -39,6 +46,6 @@ export class ControlledQuantity {
     // Come change(), ma senza chiamare onChange(): per i valori ricalcolati
     // dal modello.
     assign(changes) {
-        this.#coordinates = this.validated({ ...this.#coordinates, ...changes });
+        this.#coordinates = this.validated({ ...this.#coordinates, ...finiteCoordinates(changes) });
     }
 }

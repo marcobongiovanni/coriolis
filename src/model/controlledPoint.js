@@ -19,7 +19,9 @@ export class ControlledPoint extends ControlledQuantity {
     // "coordinates" e "onChange": vedi ControlledQuantity. La longitudine
     // iniziale vale anche ai poli, dove poi non cambia.
     constructor(coordinates = {}, onChange) {
-        const longitudeDeg = normalizeDegrees(coordinates.longitudeDeg ?? 0);
+        const longitudeDeg = Number.isFinite(coordinates.longitudeDeg)
+            ? normalizeDegrees(coordinates.longitudeDeg)
+            : 0;
         super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
     }
 

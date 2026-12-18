@@ -8,11 +8,36 @@
 // nella cartella dei download.
 // ============================================================
 
-import { FileService } from "./interfaces.js";
+import { FileAccessError, FileService } from "./interfaces.js";
 
 const JSON_MIME_TYPE = "application/json";
 const JSON_EXTENSION = ".json";
 const DOWNLOAD_URL_LIFETIME_MS = 10000; // Tempo lasciato al browser per iniziare il download
+
+// Errori del browser quando la pagina non può aprire la finestra "Salva
+// con nome" (es. in Sandcastle).
+const PICKER_DENIED_ERRORS = ["SecurityError", "NotAllowedError"];
+
+// Esegue action(), che legge o scrive un file. Gli errori di accesso del
+// browser (DOMException) diventano FileAccessError; gli altri sono
+// imprevisti e restano come sono.
+async function accessFile(action) {
+    try {
+        return await action();
+    } catch (error) {
+        if (error instanceof DOMException) {
+            throw new FileAccessError(error.message, { cause: error });
+        }
+        throw error;
+    }
+}
+
+// Scrive "blob" nel file "file" scelto nella finestra "Salva con nome".
+async function writeFile(file, blob) {
+    const stream = await file.createWritable();
+    await stream.write(blob);
+    await stream.close();
+}
 
 // Nome "name" con l'estensione .json.
 function withJsonExtension(name) {
@@ -44,7 +69,9 @@ export class BrowserFileService extends FileService {
             const input = document.createElement("input");
             input.type = "file";
             input.accept = `${JSON_EXTENSION},${JSON_MIME_TYPE}`;
-            input.addEventListener("change", () => input.files[0].text().then(resolve, reject));
+            input.addEventListener("change", () => {
+                accessFile(() => input.files[0].text()).then(resolve, reject);
+            });
             input.addEventListener("cancel", () => resolve(undefined));
             input.click();
         });
@@ -58,9 +85,7 @@ export class BrowserFileService extends FileService {
             return;
         }
         if (picked.file) {
-            const stream = await picked.file.createWritable();
-            await stream.write(blob);
-            await stream.close();
+            await accessFile(() => writeFile(picked.file, blob));
             return;
         }
         const chosenName = await this.#askFileName(name);
@@ -71,7 +96,7 @@ export class BrowserFileService extends FileService {
 
     // Finestra "Salva con nome" del sistema operativo: { file } con il file
     // scelto, { cancelled: true } se l'utente annulla, {} se la finestra
-    // non è disponibile.
+    // non è disponibile o non è permessa.
     async #pickSaveFile(name) {
         if (!window.showSaveFilePicker) {
             return {};
@@ -83,9 +108,13 @@ export class BrowserFileService extends FileService {
             });
             return { file };
         } catch (error) {
-            // Gli altri errori indicano che qui la finestra non è permessa
-            // (es. in Sandcastle).
-            return { cancelled: error.name === "AbortError" };
+            if (error.name === "AbortError") {
+                return { cancelled: true };
+            }
+            if (PICKER_DENIED_ERRORS.includes(error.name)) {
+                return {};
+            }
+            throw error;
         }
     }
 }

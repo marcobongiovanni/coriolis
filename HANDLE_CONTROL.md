@@ -59,6 +59,9 @@ Il suo intervallo di valori può essere:
 - limitato: un valore esterno è portato all'estremo più vicino;
 - circolare: superato uno dei due estremi, si riparte dall'altro.
 
+Un valore che non è un numero finito è ignorato: la coordinata conserva il
+valore precedente.
+
 ## Scena
 
 - **Modalità**: modo di funzionamento della **Maniglia** che modifica una

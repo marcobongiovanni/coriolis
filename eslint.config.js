@@ -46,13 +46,13 @@ function allowImports(layer, allowed) {
 // Uso del browser
 // --------------------------------------------------
 
-// Il modello, il ViewModel, i file e la geometria non toccano il browser.
+// Il modello, il ViewModel, i file e la geometria non toccano il browser:
+// sono vietati tutti i suoi nomi globali, anche attraverso globalThis.
 const NO_BROWSER = {
-    "no-restricted-globals": ["error",
-        { name: "window", message: "Non usare il browser fuori da view/, services/ e main.js." },
-        { name: "document", message: "Non usare il DOM fuori da view/ e main.js." },
-        { name: "navigator", message: "Usa un'interfaccia di services/interfaces.js." }
-    ]
+    "no-restricted-globals": ["error", ...[...Object.keys(globals.browser), "globalThis"].map((name) => ({
+        name: name,
+        message: "Non usare il browser fuori da view/, services/ e main.js (vedi ARCHITECTURE.md)."
+    }))]
 };
 
 // --------------------------------------------------
@@ -68,9 +68,14 @@ const CESIUM_MATH = [
 const CESIUM_COLOR = ["Color"];
 const CESIUM_CLOCK = ["Clock", "ClockRange", "ClockStep", "ClockViewModel", "JulianDate"];
 
-// Cesium si usa solo come "Cesium.Nome": altrimenti i controlli sui nomi
-// si potrebbero aggirare.
-const CESIUM_NAMESPACE_ONLY = [
+// Sintassi vietata in ogni livello, perché aggirerebbe gli altri controlli:
+// import dinamici (non visti da no-restricted-imports) e usi di Cesium
+// diversi da "Cesium.Nome".
+const NO_BYPASS = [
+    {
+        selector: "ImportExpression",
+        message: "Usa gli import statici: quelli dinamici non sono controllati tra i livelli."
+    },
     {
         selector: "ImportDeclaration[source.value='cesium'] > :not(ImportNamespaceSpecifier, Literal)",
         message: 'Importa Cesium con: import * as Cesium from "cesium".'
@@ -88,7 +93,7 @@ const CESIUM_NAMESPACE_ONLY = [
 // Regola che ammette solo i nomi "names" di Cesium.
 function allowCesium(names) {
     return {
-        "no-restricted-syntax": ["error", ...CESIUM_NAMESPACE_ONLY, {
+        "no-restricted-syntax": ["error", ...NO_BYPASS, {
             selector: `MemberExpression[object.name='Cesium']:not([property.name=/^(${names.join("|")})$/])`,
             message: "Questa parte di Cesium non è ammessa in questo livello (vedi ARCHITECTURE.md)."
         }]
@@ -97,7 +102,7 @@ function allowCesium(names) {
 
 // Regola di view/scene: tutto Cesium tranne l'orologio.
 const NO_CESIUM_CLOCK = {
-    "no-restricted-syntax": ["error", ...CESIUM_NAMESPACE_ONLY, {
+    "no-restricted-syntax": ["error", ...NO_BYPASS, {
         selector: `MemberExpression[object.name='Cesium'][property.name=/^(${CESIUM_CLOCK.join("|")})$/]`,
         message: "L'orologio di Cesium è ammesso solo in services/ e main.js."
     }, {
