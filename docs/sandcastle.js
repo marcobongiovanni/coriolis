@@ -4,7 +4,9 @@
 // "npm run sandcastle" e incolla questo file in Sandcastle.
 // ============================================================
 
-function pointAlong(origin, direction, distance, result = new Cesium.Cartesian3()) {
+function pointAlong(
+    origin, direction, distance, result = new Cesium.Cartesian3()
+) {
     Cesium.Cartesian3.multiplyByScalar(direction, distance, result);
     return Cesium.Cartesian3.add(origin, result, result);
 }
@@ -257,12 +259,16 @@ function dragVelocity(omega, position, result = new Cesium.Cartesian3()) {
 
 const scratchDrag = new Cesium.Cartesian3();
 
-function relativeVelocity(omega, position, velocity, result = new Cesium.Cartesian3()) {
+function relativeVelocity(
+    omega, position, velocity, result = new Cesium.Cartesian3()
+) {
     const drag = dragVelocity(omega, position, scratchDrag);
     return Cesium.Cartesian3.subtract(velocity, drag, result);
 }
 
-function coriolisAcceleration(omega, relativeVelocity, result = new Cesium.Cartesian3()) {
+function coriolisAcceleration(
+    omega, relativeVelocity, result = new Cesium.Cartesian3()
+) {
     Cesium.Cartesian3.cross(omega, relativeVelocity, result);
     return Cesium.Cartesian3.multiplyByScalar(result, -2, result);
 }
@@ -318,6 +324,10 @@ class ValidatedQuantity {
         this.#coordinates = defaults;
         this.assign(coordinates);
         this.#onChange = onChange;
+    }
+
+    validated(coordinates) {
+        throw new Error("ValidatedQuantity.validated() non implementato");
     }
 
     get coordinates() {
@@ -1046,8 +1056,9 @@ class BrowserFileService extends FileService {
         if (picked.cancelled) {
             return;
         }
-        if (picked.file) {
-            await accessFile(() => writeFile(picked.file, blob));
+        const { file } = picked;
+        if (file) {
+            await accessFile(() => writeFile(file, blob));
             return;
         }
         const chosenName = await this.#askFileName(name);
@@ -1067,10 +1078,11 @@ class BrowserFileService extends FileService {
             });
             return { file };
         } catch (error) {
-            if (error.name === "AbortError") {
+            const { name: errorName } = error;
+            if (errorName === "AbortError") {
                 return { cancelled: true };
             }
-            if (PICKER_DENIED_ERRORS.includes(error.name)) {
+            if (PICKER_DENIED_ERRORS.includes(errorName)) {
                 return {};
             }
             throw error;
@@ -1150,7 +1162,9 @@ class CesiumSimulationClock extends SimulationClock {
     }
 }
 
-function element(tag, properties, children) {
+function element(
+    tag, properties, children
+) {
     const node = Object.assign(document.createElement(tag), properties);
     node.append(...(children || []));
     return node;
@@ -1501,10 +1515,10 @@ function sphericalFields(control) {
 
 class PanelView {
     #vm;
-    #panel;
     #refreshers = [];
-    #errorBox;
     #errorTimer;
+    #panel;
+    #errorBox;
     #status;
 
     constructor(sceneContainer, viewModel) {
@@ -1594,7 +1608,9 @@ class PanelView {
         parent.append(element("label", { className: "sim-field" }, [labelText, control]));
     }
 
-    #radioGroup(parent, { name, className, options, read, write, lockWhileRunning }) {
+    #radioGroup(
+        parent, { name, className, options, read, write, lockWhileRunning }
+    ) {
         const row = element("div", { className: className });
         options.forEach(([labelText, value]) => {
             const radio = element("input", { type: "radio", name: name });
@@ -1679,9 +1695,11 @@ class PanelView {
             .forEach(({ label, input }) => this.#field(section, label, input));
     }
 
-    #controlFields(control, fields, suffix) {
+    #controlFields(
+        control, fields, suffix
+    ) {
         const inputs = {};
-        const list = Object.entries(fields).map(([mode, { label, ...field }]) => {
+        const list = (Object.entries(fields)).map(([mode, { label, ...field }]) => {
             inputs[mode] = this.#numberInput({
                 ...field,
                 ariaLabel: suffix && `${label} ${suffix}`,
@@ -1695,7 +1713,7 @@ class PanelView {
 
     #linkHandle(inputs, control) {
         const fields = Object.values(inputs);
-        Object.entries(inputs).forEach(([mode, input]) => {
+        (Object.entries(inputs)).forEach(([mode, input]) => {
             input.addEventListener("focus", () => control.setHandleMode(mode));
             input.addEventListener("blur", (event) => {
                 if (!fields.includes(event.relatedTarget)) {
@@ -1757,7 +1775,7 @@ class PanelView {
                 checkbox.addEventListener("change", () => vm.setVisibility(item, frame, checkbox.checked));
                 this.#bind(() => {
                     checkbox.disabled = !vm.visibility;
-                    checkbox.checked = vm.visibility?.[item][frame] ?? false;
+                    checkbox.checked = (vm.visibility?.[item])?.[frame] ?? false;
                 });
                 grid.append(checkbox);
             });
@@ -1848,7 +1866,7 @@ function disableCesiumControls(controller) {
     controller.enableLook = false;
 }
 
-function setCameraPose(camera, position, direction, up) {
+function setCameraPose(camera, { position, direction, up }) {
     const C3 = Cesium.Cartesian3;
     if (!Cesium.Matrix4.equals(camera.transform, Cesium.Matrix4.IDENTITY)) {
         camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
@@ -1879,14 +1897,18 @@ class CameraRig {
         const container = this.#viewer.container;
         const width = container.clientWidth || 1;
         const height = container.clientHeight || 1;
-        return Math.tan(this.#camera.frustum.fov / 2) * width / Math.max(width, height);
+        return Math.tan(this.#frustum.fov / 2) * width / Math.max(width, height);
+    }
+
+    get #frustum() {
+        return this.#camera.frustum;
     }
 
     apply(system, seconds, pose) {
         if (system !== this.#applied?.system) {
             this.#inertia = undefined;
         }
-        setCameraPose(this.#camera, pose.position, pose.direction, pose.up);
+        setCameraPose(this.#camera, pose);
         this.#applied = { system: system, seconds: seconds, pose: this.#currentPose() };
     }
 
@@ -2057,7 +2079,7 @@ class CameraRig {
             this.#distanceAlong(camera.directionWC, picked) :
             Cesium.Cartesian3.magnitude(camera.positionWC);
         const height = this.#viewer.scene.canvas.clientHeight || 1;
-        return 2 * depth * Math.tan(camera.frustum.fovy / 2) / height;
+        return 2 * depth * Math.tan(this.#frustum.fovy / 2) / height;
     }
 
     #pickEarth(windowPosition) {
@@ -2076,7 +2098,10 @@ const ARC_STEP_DEG = 3;
 
 const scratchOffset = new Cesium.Cartesian3();
 
-function closestLineParameter(rayOrigin, rayDirection, lineOrigin, lineDirection) {
+function closestLineParameter(
+    rayOrigin, rayDirection,
+    lineOrigin, lineDirection
+) {
     const C3 = Cesium.Cartesian3;
     const offset = C3.subtract(rayOrigin, lineOrigin, scratchOffset);
     const cosine = C3.dot(rayDirection, lineDirection);
@@ -2093,7 +2118,9 @@ const CIRCLE_REFINE_ITERATIONS = 40;
 
 const scratchCirclePoint = new Cesium.Cartesian3();
 
-function closestCircleAngle(rayOrigin, rayDirection, circle, startAngle = 0) {
+function closestCircleAngle(
+    rayOrigin, rayDirection, circle, startAngle = 0
+) {
     const C3 = Cesium.Cartesian3;
     const distanceSquared = (theta) => {
         const point = scratchCirclePoint;
@@ -2144,6 +2171,9 @@ function pointFromPose(point, pose) {
 }
 
 class LineCurve {
+    origin;
+    direction;
+
     constructor(origin, direction) {
         this.origin = origin;
         this.direction = direction;
@@ -2185,6 +2215,11 @@ class LineCurve {
 }
 
 class CircleCurve {
+    center;
+    u;
+    v;
+    radius;
+
     constructor(center, u, v, radius) {
         this.center = center;
         this.u = u;
@@ -2417,19 +2452,20 @@ function tubeGeometry({ curve, from, to, radius }) {
         });
     }
 
+    const attributes = new Cesium.GeometryAttributes();
+    attributes.position = new Cesium.GeometryAttribute({
+        componentDatatype: Cesium.ComponentDatatype.DOUBLE,
+        componentsPerAttribute: 3,
+        values: new Float64Array(positions)
+    });
+    attributes.normal = new Cesium.GeometryAttribute({
+        componentDatatype: Cesium.ComponentDatatype.FLOAT,
+        componentsPerAttribute: 3,
+        values: new Float32Array(normals)
+    });
+
     return new Cesium.Geometry({
-        attributes: {
-            position: new Cesium.GeometryAttribute({
-                componentDatatype: Cesium.ComponentDatatype.DOUBLE,
-                componentsPerAttribute: 3,
-                values: new Float64Array(positions)
-            }),
-            normal: new Cesium.GeometryAttribute({
-                componentDatatype: Cesium.ComponentDatatype.FLOAT,
-                componentsPerAttribute: 3,
-                values: new Float32Array(normals)
-            })
-        },
+        attributes: attributes,
         indices: new Uint16Array(indices),
         primitiveType: Cesium.PrimitiveType.TRIANGLES,
         boundingSphere: Cesium.BoundingSphere.fromVertices(positions)
@@ -2469,7 +2505,10 @@ class HandleView {
     #figures;
     #drag;
 
-    constructor(viewer, viewModel, control, shape, currentPose) {
+    constructor(
+        viewer, viewModel, control,
+        shape, currentPose
+    ) {
         this.#viewer = viewer;
         this.#control = control;
         this.#shape = shape;
@@ -2495,7 +2534,7 @@ class HandleView {
         }
         const pose = this.#currentPose();
         const radius = FIGURE_RADIUS * control.handleSize;
-        Object.entries(this.#figures).forEach(([mode, figure]) => {
+        (Object.entries(this.#figures)).forEach(([mode, figure]) => {
             const { curve, from, to } = this.#shape.figure(mode);
             figure.draw(
                 { curve: curve.placedAt(pose), from, to, radius },
@@ -2540,7 +2579,7 @@ class HandleView {
     #modeAt(position) {
         const modes = [];
         for (const picked of this.#viewer.scene.drillPick(position, PICK_LIMIT)) {
-            const mode = Object.keys(this.#figures).find((m) => this.#figures[m].owns(picked));
+            const mode = (Object.keys(this.#figures)).find((m) => this.#figures[m].owns(picked));
             if (!mode) {
                 break;
             }
@@ -2573,8 +2612,9 @@ class HandleView {
         if (value === undefined) {
             return;
         }
-        this.#drag.first ??= value;
-        this.#control.drag(value - this.#drag.first);
+        const drag = this.#drag;
+        drag.first ??= value;
+        this.#control.drag(value - drag.first);
     }
 
     #endDrag() {
@@ -2713,7 +2753,10 @@ class ParticleView {
     #frames;
     #scratchPixelSphere = new Cesium.BoundingSphere();
 
-    constructor(viewer, particle, scales, currentState) {
+    constructor(
+        viewer, particle,
+        scales, currentState
+    ) {
         this.#viewer = viewer;
         this.#particle = particle;
         this.#currentState = currentState;
@@ -2773,7 +2816,7 @@ class ParticleView {
     #addSphere() {
         const r = this.#particle.radius;
         return this.#viewer.entities.add({
-            position: new Cesium.CallbackProperty((time, result) => {
+            position: new Cesium.CallbackPositionProperty((time, result) => {
                 return Cesium.Cartesian3.clone(this.#currentState().sphereCenterEcef, result);
             }, false),
             ellipsoid: { radii: new Cesium.Cartesian3(r, r, r) }
@@ -2783,11 +2826,15 @@ class ParticleView {
     #setSphereAlpha(alpha) {
         if (alpha !== this.#sphereAlpha) {
             this.#sphereAlpha = alpha;
-            this.#sphere.ellipsoid.material = cesiumColor(PALETTE.particle).withAlpha(alpha);
+            this.#sphere.ellipsoid.material = new Cesium.ColorMaterialProperty(
+                cesiumColor(PALETTE.particle).withAlpha(alpha)
+            );
         }
     }
 
-    #addArrow(cssColor, arrowOf, scale) {
+    #addArrow(
+        cssColor, arrowOf, scale
+    ) {
         const currentArrow = () => arrowOf(this.#currentState());
         const positions = () => {
             const { position: center, vector } = currentArrow();
@@ -2939,7 +2986,9 @@ class SceneView {
         });
     }
 
-    #addHandle(control, shapeOf, poseOf) {
+    #addHandle(
+        control, shapeOf, poseOf
+    ) {
         return new HandleView(
             this.#viewer, this.#vm, control, shapeOf(control), () => poseOf(this.#vm.frame.handles)
         );
@@ -3026,7 +3075,8 @@ function writeParticleData({ position, velocity, visibility }) {
     };
 }
 
-function readParticleData(data, { visibleItems, positionLimits, velocityLimits }) {
+function readParticleData(data, { visibleItems, positionLimits, velocityLimits }
+) {
     const position = data.object("position");
     const velocity = data.object("velocity");
     return {
@@ -3208,7 +3258,10 @@ class HandleControl {
     #edit;
     #notify;
 
-    constructor(slot, modes, { isActive, edit, notify }) {
+    constructor(
+        slot, modes,
+        { isActive, edit, notify }
+    ) {
         this.#slot = slot;
         this.#modes = Object.freeze([...modes]);
         this.#isActive = isActive;
@@ -3497,7 +3550,10 @@ class ListControl {
     #notify;
     #file;
 
-    constructor(list, { baseName, create, isActive, edit, onSelect, notify, file }) {
+    constructor(
+        list,
+        { baseName, create, isActive, edit, onSelect, notify, file }
+    ) {
         this.#list = list;
         this.#baseName = baseName;
         this.#selectedId = list.entries.at(-1)?.id ?? null;
@@ -3597,7 +3653,7 @@ class ListControl {
             selectedId = content.selectedId;
             entries = content.entries.map(({ id, data }) => ({ id: id, item: readItem(data, id) }));
         } catch (error) {
-            this.#showExpectedError(error, InvalidFileError, `File non valido: ${error.message}`);
+            this.#showExpectedError(error, InvalidFileError, `File non valido: ${(error).message}`);
             return;
         }
         this.#changeList(() => {
@@ -3791,7 +3847,9 @@ class ParticleViewModel {
         return SPHERE_RADIUS;
     }
 
-    trajectory(system, drawn) {
+    trajectory(
+        system, drawn
+    ) {
         const { points, revision } = this.#particle.trajectories[system];
         const start = drawn?.revision === revision ? drawn.count : 0;
         return {
@@ -3911,7 +3969,10 @@ class SimulationViewModel {
     #startPositionControl;
     #velocityControls;
 
-    #handleSlots = { position: new HandleSlot(), velocities: bySystem(() => new HandleSlot()) };
+    #handleSlots = {
+        position: new HandleSlot(),
+        velocities: bySystem(() => new HandleSlot())
+    };
 
     #simulation;
     #particleViewModels = new WeakMap();
@@ -3921,7 +3982,9 @@ class SimulationViewModel {
     #geolocation;
     #frame;
 
-    constructor(simulation, clock, geolocation, files) {
+    constructor(
+        simulation, clock, geolocation, files
+    ) {
         this.#simulation = simulation;
         this.#cameras = { eci: new Camera(simulation.world), ecef: new Camera(simulation.earth) };
         this.#clock = requireImplementation(clock, SimulationClock);
@@ -4127,7 +4190,7 @@ class SimulationViewModel {
         const current = this.startPositionControl.coordinates;
         const untouched = particles.items.length === 1 &&
             !this.#particlesFromFile.has(this.#selectedModel) &&
-            Object.keys(previous).every((name) => current[name] === previous[name]);
+            (Object.keys(previous)).every((name) => current[name] === previous[name]);
 
         defaultPosition.change({ latitudeDeg, longitudeDeg });
         if (untouched && this.editableAtStart) {
