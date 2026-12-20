@@ -39,6 +39,7 @@ visibili all'esterno del file.
   vengono riutilizzati dopo una rimozione. Il nome non si può modificare.
   Dopo l'apertura di un file la numerazione riprende dal numero più alto
   tra quelli del file.
+  Nel codice: `ListControl.entries`.
 
 - **Regola di creazione**: caratteristiche di un nuovo elemento. Possono
   dipendere dall'**Elemento selezionato**; la regola indica anche quelle da

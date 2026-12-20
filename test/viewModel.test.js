@@ -367,11 +367,23 @@ describe("particelle", function () {
         expect(vm.startPositionControl.isFieldActive("latitude")).toBe(false);
         expect([vm.startPositionControl.altitude, vm.velocityControls.eci.magnitude]).toEqual([undefined, undefined]);
         expect(vm.startPositionControl.setHandleMode("latitude")).toBe(false);
+        vm.startPositionControl.setLatitude(10);
+        vm.velocityControls.ecef.setMagnitude(100);
+        expect(vm.startPositionControl.latitudeDeg).toBeUndefined();
         expect(vm.frame.status).toEqual({ timeSeconds: 0 });
         expect(vm.frame.handles).toBeUndefined();
         vm.particlesControl.add();
         expect(vm.canTogglePlay).toBe(true);
         expect(vm.startPositionControl.latitudeDeg).toBe(45);
+    });
+
+    it("cambiare la visibilità di una particella avvisa sempre le viste", function () {
+        let changes = 0;
+        vm.on("change", () => changes++);
+        vm.setVisibility("track", "eci", false);
+        vm.selectedParticle.setVisibility("track", "ecef", false);
+        expect(changes).toBe(2);
+        expect(vm.visibility.track).toEqual({ eci: false, ecef: false });
     });
 
     it("i controlli, la visibilità e lo stato seguono la particella selezionata", function () {
@@ -520,6 +532,18 @@ describe("telecamere", function () {
         expect(Cesium.Cartesian3.distance(vm.cameraPose(3600).position, rotated)).toBeLessThan(1e-6);
         vm.setCameraMode("ecef");
         expect(poseDistance(vm.cameraPose(3600), start)).toBeLessThan(1e-6);
+    });
+});
+
+describe("scale dei vettori", function () {
+    it("ai poli la freccia di Coriolis è lunga circa il doppio di quella della velocità relativa", function () {
+        vm.startPositionControl.setLatitude(90);
+        vm.velocityControls.ecef.setMagnitude(1000);
+        const { velocities, coriolis } = vm.frame.selected;
+        const velocityLength = Cesium.Cartesian3.magnitude(velocities.ecef.vector) * vm.velocityScale;
+        const coriolisLength = Cesium.Cartesian3.magnitude(coriolis.vector) * vm.coriolisScale;
+        expect(coriolisLength / velocityLength).toBeGreaterThan(1.9);
+        expect(coriolisLength / velocityLength).toBeLessThan(2.1);
     });
 });
 

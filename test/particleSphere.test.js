@@ -19,7 +19,7 @@ function createMovingParticle(spherical) {
         spherical, latitude: 30, longitude: 100, ecef: { magnitude: 3000, azimuthDeg: 45, elevationDeg: 30 }
     });
     const [particle] = simulation.particles.items;
-    return { simulation, particle, shown: new ParticleViewModel(1, particle, simulation.earth) };
+    return { simulation, particle, shown: new ParticleViewModel(1, particle, simulation.earth, () => {}) };
 }
 
 describe("centro della sfera", function () {

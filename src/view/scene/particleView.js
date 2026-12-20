@@ -17,21 +17,12 @@ import { TrackLayer } from "./trackLayer.js";
 const SELECTED_SPHERE_ALPHA = 0.85;
 const UNSELECTED_SPHERE_ALPHA = 0.4;
 
-// Frecce: partono dalla superficie della sfera della particella e sono
-// lunghe "metersPerUnit" metri per unità della grandezza; sotto
-// "minMagnitude" sono nascoste.
+// Frecce: partono dalla superficie della sfera della particella. La loro
+// scala è data dal ViewModel; sotto una soglia sono nascoste.
 const ARROW_WIDTH = 12; // [px] (serve per la punta)
-
-// Velocità: la scala è quella delle maniglie (viewModel.velocityScale).
 const VELOCITY_ARROW_MIN_MAGNITUDE = 1; // [m/s]
-
-// Componente orizzontale dell'accelerazione di Coriolis (2ω·v·sin φ per
-// velocità relativa orizzontale alla latitudine φ): scala scelta perché
-// ai poli la freccia sia lunga circa il doppio di quella della velocità
-// relativa (2 · 600 s / 2ω ≈ 8·10⁶ s²), alla latitudine φ sin φ volte
-// tanto. La soglia corrisponde a circa 0,7 m/s di velocità relativa ai
-// poli.
-const CORIOLIS_ARROW = { metersPerUnit: 8e6, minMagnitude: 1e-4 }; // [m per m/s²], [m/s²]
+// Corrisponde a circa 0,7 m/s di velocità relativa ai poli.
+const CORIOLIS_ARROW_MIN_MAGNITUDE = 1e-4; // [m/s²]
 
 // Terne di riferimento: assi lunghi sempre FRAME_AXIS_PIXELS a schermo.
 const FRAME_AXIS_PIXELS = 70; // [px]
@@ -51,20 +42,23 @@ export class ParticleView {
     #scratchPixelSphere = new Cesium.BoundingSphere();
 
     // "particle": particella da disegnare (ParticleViewModel);
-    // "velocityScale": scala delle velocità [m per m/s];
+    // "scales": scale delle frecce, { velocity [m per m/s], coriolis
+    // [m per m/s²] };
     // "currentState()": stato della particella nell'istante corrente (vedi
     // ParticleViewModel.stateAt).
-    constructor(viewer, particle, velocityScale, currentState) {
+    constructor(viewer, particle, scales, currentState) {
         this.#viewer = viewer;
         this.#particle = particle;
         this.#currentState = currentState;
 
         this.#sphere = this.#addSphere();
-        const velocityArrow = { metersPerUnit: velocityScale, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
+        const velocityArrow = { metersPerUnit: scales.velocity, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
         this.#arrows = bySystem((system) => this.#addArrow(
             PALETTE[system], (state) => state.velocities[system], velocityArrow
         ));
-        this.#coriolisArrow = this.#addArrow(PALETTE.coriolis, (state) => state.coriolis, CORIOLIS_ARROW);
+        this.#coriolisArrow = this.#addArrow(PALETTE.coriolis, (state) => state.coriolis, {
+            metersPerUnit: scales.coriolis, minMagnitude: CORIOLIS_ARROW_MIN_MAGNITUDE
+        });
         this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, cesiumColor(PALETTE[system])));
         this.#frameLines = viewer.scene.primitives.add(new Cesium.PolylineCollection());
         this.#frames = this.#addFrames();
@@ -143,8 +137,8 @@ export class ParticleView {
 
     // Freccia di colore "cssColor", aggiornata da Cesium a ogni frame.
     // "arrowOf(state)" ricava dallo stato dell'istante la freccia
-    // { position, vector } (ECEF); "scale" è { metersPerUnit, minMagnitude }
-    // (vedi le costanti delle frecce).
+    // { position, vector } (ECEF); "scale" è { metersPerUnit, minMagnitude }:
+    // metri per unità della grandezza e soglia sotto cui è nascosta.
     #addArrow(cssColor, arrowOf, scale) {
         const currentArrow = () => arrowOf(this.#currentState());
         const positions = () => {

@@ -11,7 +11,9 @@
 import * as Cesium from "cesium";
 import { SceneNode } from "./sceneNode.js";
 
-export const TRAJECTORY_MIN_DISTANCE = 10; // [m] evita vertici coincidenti
+// Distanza minima tra due posizioni registrate [m]: una particella ferma o
+// quasi non fa crescere la traiettoria.
+export const TRAJECTORY_MIN_DISTANCE = 10;
 
 export class Trajectory extends SceneNode {
     // Posizioni registrate (Cartesian3, nelle coordinate del nodo), in

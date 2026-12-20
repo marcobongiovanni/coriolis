@@ -1,11 +1,10 @@
 // ============================================================
 // numberedList.js — Insieme ordinato di elementi numerati dello stesso
-// tipo: insieme controllato da un controllo a elenco (vedi
-// LIST_CONTROL.md).
+// tipo.
 //
 // Ogni elemento riceve un numero progressivo, mai riutilizzato, che lo
-// identifica e ne determina il nome ("Nome base" + numero). La numerazione
-// ricomincia solo se tutti gli elementi sono sostituiti.
+// identifica. La numerazione ricomincia solo se tutti gli elementi sono
+// sostituiti.
 // ============================================================
 
 // Verifica che i numeri degli elementi "entries" ([{ id }]) siano interi
@@ -18,22 +17,19 @@ function requireValidIds(entries) {
 }
 
 export class NumberedList {
-    #baseName;
     #onAdd;
     #onRemove;
-    #entries = []; // [{ id, name, item }], nell'ordine di aggiunta
+    #entries = []; // [{ id, item }], nell'ordine di aggiunta
     #lastId = 0;
 
-    // "baseName": testo da cui si ricavano i nomi degli elementi;
     // "onAdd(item)" e "onRemove(item)": chiamate quando un elemento entra
     // nell'insieme o ne esce.
-    constructor(baseName, { onAdd = () => {}, onRemove = () => {} } = {}) {
-        this.#baseName = baseName;
+    constructor({ onAdd = () => {}, onRemove = () => {} } = {}) {
         this.#onAdd = onAdd;
         this.#onRemove = onRemove;
     }
 
-    // Elementi con numero e nome: [{ id, name, item }] (copia).
+    // Elementi con il loro numero: [{ id, item }] (copia).
     get entries() {
         return [...this.#entries];
     }
@@ -69,7 +65,7 @@ export class NumberedList {
 
     // Aggiunge in fondo "item" con il numero "id".
     #append(id, item) {
-        this.#entries.push({ id: id, name: `${this.#baseName} ${id}`, item: item });
+        this.#entries.push({ id: id, item: item });
         this.#lastId = Math.max(this.#lastId, id);
         this.#onAdd(item);
     }

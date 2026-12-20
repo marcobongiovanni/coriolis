@@ -67,7 +67,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/geographicPoint.js` | Model | `GeographicPoint`: punto geografico (latitudine, longitudine, quota) e regole di validità delle coordinate. |
 | `src/model/localVector.js` | Model | `LocalVector`: vettore in una terna Est-Nord-Su (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
 | `src/model/trajectory.js` | Model | `Trajectory`: posizioni del baricentro della particella, nel sistema del padre (World o Terra). |
-| `src/model/numberedList.js` | Model | `NumberedList`: insieme ordinato di elementi con nome progressivo. |
+| `src/model/numberedList.js` | Model | `NumberedList`: insieme ordinato di elementi con numero progressivo. |
 | `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione, urti e scivolamento. |
 | `src/services/interfaces.js` | servizi | Interfacce `SimulationClock`, `GeolocationService` e `FileService`. |
 | `src/services/cesiumClock.js`, `browserGeolocation.js`, `browserFiles.js` | servizi | Implementazioni con l'orologio di Cesium, la Geolocation API e le finestre di apertura e salvataggio del browser. |
@@ -84,7 +84,8 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/cartesianHandle.js` | ViewModel | `CartesianHandle`: maniglia cartesiana, che modifica latitudine, longitudine o quota di un punto controllato. |
 | `src/viewmodel/sphericalHandle.js` | ViewModel | `SphericalHandle`: maniglia sferica, che modifica modulo, azimuth o elevazione di un vettore controllato; scala del vettore nella scena. |
 | `src/viewmodel/camera.js`, `cameraFraming.js` | ViewModel | `Camera`: telecamera ferma nel sistema di un nodo della scena (World o Terra), con la sua posa e l'inquadratura iniziale. |
-| `src/viewmodel/particleHandles.js` | ViewModel | `ParticleHandles`: maniglie della posizione e della velocità iniziale di una particella; scala delle velocità nella scena. |
+| `src/viewmodel/particleHandles.js` | ViewModel | `ParticleHandles`: maniglie della posizione e della velocità iniziale di una particella. |
+| `src/viewmodel/vectorScales.js` | ViewModel | Scale con cui velocità e accelerazione di Coriolis sono rappresentate nella scena. |
 | `src/viewmodel/particleSphere.js` | ViewModel | Sfera con cui è disegnata una particella: raggio, centro e spostamento nel centro di ciò che nel modello è riferito al baricentro (frecce, terne, traiettorie, maniglie). |
 | `src/viewmodel/particlePlacement.js` | ViewModel | Posizione iniziale di una nuova particella accanto a una già presente, nel primo posto libero per la sua sfera. |
 | `src/view/panel/` | View | Pannello dei controlli (DOM), suo stile e finestra che chiede il nome del file. |

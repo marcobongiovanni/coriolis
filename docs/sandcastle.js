@@ -390,14 +390,12 @@ function requireValidIds(entries) {
 }
 
 class NumberedList {
-    #baseName;
     #onAdd;
     #onRemove;
     #entries = [];
     #lastId = 0;
 
-    constructor(baseName, { onAdd = () => {}, onRemove = () => {} } = {}) {
-        this.#baseName = baseName;
+    constructor({ onAdd = () => {}, onRemove = () => {} } = {}) {
         this.#onAdd = onAdd;
         this.#onRemove = onRemove;
     }
@@ -430,7 +428,7 @@ class NumberedList {
     }
 
     #append(id, item) {
-        this.#entries.push({ id: id, name: `${this.#baseName} ${id}`, item: item });
+        this.#entries.push({ id: id, item: item });
         this.#lastId = Math.max(this.#lastId, id);
         this.#onAdd(item);
     }
@@ -746,7 +744,7 @@ class Simulation {
 
     defaultPosition = new GeographicPoint(DEFAULT_START_POSITION);
 
-    particles = new NumberedList("Particella", {
+    particles = new NumberedList({
         onAdd: (particle) => this.#forEachNode(particle, (parent, node) => parent.addChild(node)),
         onRemove: (particle) => this.#forEachNode(particle, (parent, node) => parent.removeChild(node))
     });
@@ -2696,10 +2694,8 @@ const SELECTED_SPHERE_ALPHA = 0.85;
 const UNSELECTED_SPHERE_ALPHA = 0.4;
 
 const ARROW_WIDTH = 12;
-
 const VELOCITY_ARROW_MIN_MAGNITUDE = 1;
-
-const CORIOLIS_ARROW = { metersPerUnit: 8e6, minMagnitude: 1e-4 };
+const CORIOLIS_ARROW_MIN_MAGNITUDE = 1e-4;
 
 const FRAME_AXIS_PIXELS = 70;
 const FRAME_LINE_WIDTH = 3;
@@ -2717,17 +2713,19 @@ class ParticleView {
     #frames;
     #scratchPixelSphere = new Cesium.BoundingSphere();
 
-    constructor(viewer, particle, velocityScale, currentState) {
+    constructor(viewer, particle, scales, currentState) {
         this.#viewer = viewer;
         this.#particle = particle;
         this.#currentState = currentState;
 
         this.#sphere = this.#addSphere();
-        const velocityArrow = { metersPerUnit: velocityScale, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
+        const velocityArrow = { metersPerUnit: scales.velocity, minMagnitude: VELOCITY_ARROW_MIN_MAGNITUDE };
         this.#arrows = bySystem((system) => this.#addArrow(
             PALETTE[system], (state) => state.velocities[system], velocityArrow
         ));
-        this.#coriolisArrow = this.#addArrow(PALETTE.coriolis, (state) => state.coriolis, CORIOLIS_ARROW);
+        this.#coriolisArrow = this.#addArrow(PALETTE.coriolis, (state) => state.coriolis, {
+            metersPerUnit: scales.coriolis, minMagnitude: CORIOLIS_ARROW_MIN_MAGNITUDE
+        });
         this.#tracks = bySystem((system) => new TrackLayer(viewer.scene.primitives, cesiumColor(PALETTE[system])));
         this.#frameLines = viewer.scene.primitives.add(new Cesium.PolylineCollection());
         this.#frames = this.#addFrames();
@@ -2925,7 +2923,8 @@ class SceneView {
     }
 
     #syncParticleViews() {
-        const { particles, velocityScale } = this.#vm;
+        const { particles, velocityScale, coriolisScale } = this.#vm;
+        const scales = { velocity: velocityScale, coriolis: coriolisScale };
         this.#particleViews.forEach((view, particle) => {
             if (!particles.includes(particle)) {
                 view.destroy();
@@ -2935,7 +2934,7 @@ class SceneView {
         particles.filter((particle) => !this.#particleViews.has(particle)).forEach((particle) => {
             const currentState = () => this.#vm.frame.particles[particle.id];
             this.#particleViews.set(
-                particle, new ParticleView(this.#viewer, particle, velocityScale, currentState)
+                particle, new ParticleView(this.#viewer, particle, scales, currentState)
             );
         });
     }
@@ -3236,6 +3235,10 @@ class HandleControl {
     }
 
     change(changes) {
+        if (this.#handle === null) {
+            this.#notify();
+            return;
+        }
         this.#edit(() => this.#handle.target.change(changes));
     }
 
@@ -3469,6 +3472,7 @@ function parseListFile(text) {
 
 class ListControl {
     #list;
+    #baseName;
     #selectedId;
     #create;
     #isActive;
@@ -3477,8 +3481,9 @@ class ListControl {
     #notify;
     #file;
 
-    constructor(list, { create, isActive, edit, onSelect, notify, file }) {
+    constructor(list, { baseName, create, isActive, edit, onSelect, notify, file }) {
         this.#list = list;
+        this.#baseName = baseName;
         this.#selectedId = list.entries.at(-1)?.id ?? null;
         this.#create = create;
         this.#isActive = isActive;
@@ -3489,7 +3494,7 @@ class ListControl {
     }
 
     get entries() {
-        return this.#list.entries.map(({ id, name }) => ({ id, name }));
+        return this.#list.entries.map(({ id }) => ({ id: id, name: `${this.#baseName} ${id}` }));
     }
 
     get selectedId() {
@@ -3657,6 +3662,8 @@ class SphericalHandle extends ControlHandle {
 
 const VELOCITY_METERS_PER_MS = 600;
 
+const CORIOLIS_METERS_PER_MS2 = 8e6;
+
 class ParticleHandles {
     position;
 
@@ -3740,11 +3747,13 @@ class ParticleViewModel {
     #particle;
     #earth;
     #visibility;
+    #notify;
 
-    constructor(id, particle, earth, visibility = allVisible()) {
+    constructor(id, particle, earth, notify, visibility = allVisible()) {
         this.#id = id;
         this.#particle = particle;
         this.#earth = earth;
+        this.#notify = notify;
         this.#visibility = readOnlyVisibility(visibility);
     }
 
@@ -3759,6 +3768,7 @@ class ParticleViewModel {
     setVisibility(item, system, show) {
         const systems = { ...this.#visibility[item], [system]: show };
         this.#visibility = readOnlyVisibility({ ...this.#visibility, [item]: systems });
+        this.#notify();
     }
 
     get radius() {
@@ -3910,6 +3920,7 @@ class SimulationViewModel {
         };
         this.#particlesControl = new ListControl(simulation.particles, {
             ...atStart,
+            baseName: "Particella",
             create: () => this.#createParticle(),
             onSelect: () => this.#followSelection(),
             notify: () => this.#refreshFrame(),
@@ -3988,7 +3999,7 @@ class SimulationViewModel {
     get particles() {
         return this.#simulation.particles.entries.map(({ id, item }) => {
             if (!this.#particleViewModels.has(item)) {
-                this.#particleViewModels.set(item, new ParticleViewModel(id, item, this.#simulation.earth));
+                this.#addParticleViewModel(id, item);
             }
             return this.#particleViewModels.get(item);
         });
@@ -4008,6 +4019,10 @@ class SimulationViewModel {
 
     get velocityScale() {
         return VELOCITY_METERS_PER_MS;
+    }
+
+    get coriolisScale() {
+        return CORIOLIS_METERS_PER_MS2;
     }
 
     get rotationAxis() {
@@ -4086,7 +4101,6 @@ class SimulationViewModel {
 
     setVisibility(item, frame, show) {
         this.selectedParticle?.setVisibility(item, frame, show);
-        this.#events.emit("change");
     }
 
     async locateStartPosition() {
@@ -4165,14 +4179,20 @@ class SimulationViewModel {
         return this.#simulation.createParticle(neighbor && freePositionNear(neighbor, particles.items, earth.model));
     }
 
+    #addParticleViewModel(id, particle, visibility) {
+        const notify = () => this.#events.emit("change");
+        this.#particleViewModels.set(
+            particle, new ParticleViewModel(id, particle, this.#simulation.earth, notify, visibility)
+        );
+    }
+
     #readParticle(data, id) {
         const { position, velocity, visibility } = readParticleData(data, {
             visibleItems: allVisible(), positionLimits: POINT_LIMITS, velocityLimits: VECTOR_LIMITS
         });
-        const { earth } = this.#simulation;
         const particle = this.#simulation.createParticle(position);
         particle.velocity.ecef.change(velocity);
-        this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, earth, visibility));
+        this.#addParticleViewModel(id, particle, visibility);
         this.#particlesFromFile.add(particle);
         return particle;
     }

@@ -67,7 +67,7 @@ export class Simulation {
 
     // Particelle. I nodi di ognuna sono nella gerarchia della scena finché
     // la particella è nell'insieme.
-    particles = new NumberedList("Particella", {
+    particles = new NumberedList({
         onAdd: (particle) => this.#forEachNode(particle, (parent, node) => parent.addChild(node)),
         onRemove: (particle) => this.#forEachNode(particle, (parent, node) => parent.removeChild(node))
     });

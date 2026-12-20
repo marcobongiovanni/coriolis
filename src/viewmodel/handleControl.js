@@ -68,8 +68,13 @@ export class HandleControl {
     }
 
     // Modifica una o più coordinate ("changes" come nel metodo change
-    // della grandezza controllata, che le valida).
+    // della grandezza controllata, che le valida). Senza maniglia è ignorata
+    // (la notifica riallinea comunque le viste).
     change(changes) {
+        if (this.#handle === null) {
+            this.#notify();
+            return;
+        }
         this.#edit(() => this.#handle.target.change(changes));
     }
 

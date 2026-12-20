@@ -40,11 +40,12 @@ import { CartesianControl } from "./cartesianControl.js";
 import { deepFreeze } from "./immutable.js";
 import { ListControl } from "./listControl.js";
 import { Observable } from "./observable.js";
-import { ParticleHandles, VELOCITY_METERS_PER_MS } from "./particleHandles.js";
+import { ParticleHandles } from "./particleHandles.js";
 import { freePositionNear } from "./particlePlacement.js";
 import { sphereCenterAt } from "./particleSphere.js";
 import { ParticleViewModel, allVisible } from "./particleViewModel.js";
 import { SphericalControl } from "./sphericalControl.js";
+import { CORIOLIS_METERS_PER_MS2, VELOCITY_METERS_PER_MS } from "./vectorScales.js";
 
 const PARTICLES_FILE_NAME = "particelle.json";
 
@@ -86,6 +87,7 @@ export class SimulationViewModel {
         };
         this.#particlesControl = new ListControl(simulation.particles, {
             ...atStart,
+            baseName: "Particella",
             create: () => this.#createParticle(),
             onSelect: () => this.#followSelection(),
             notify: () => this.#refreshFrame(),
@@ -190,7 +192,7 @@ export class SimulationViewModel {
     get particles() {
         return this.#simulation.particles.entries.map(({ id, item }) => {
             if (!this.#particleViewModels.has(item)) {
-                this.#particleViewModels.set(item, new ParticleViewModel(id, item, this.#simulation.earth));
+                this.#addParticleViewModel(id, item);
             }
             return this.#particleViewModels.get(item);
         });
@@ -217,6 +219,12 @@ export class SimulationViewModel {
     // Scala con cui le velocità sono rappresentate nella scena [m per m/s].
     get velocityScale() {
         return VELOCITY_METERS_PER_MS;
+    }
+
+    // Scala con cui l'accelerazione di Coriolis è rappresentata nella scena
+    // [m per m/s²].
+    get coriolisScale() {
+        return CORIOLIS_METERS_PER_MS2;
     }
 
     // Direzione dell'asse di rotazione terrestre (verso il Polo Nord), in
@@ -325,7 +333,6 @@ export class SimulationViewModel {
     // "ecef". Attivo anche durante la simulazione: agisce solo sulla vista.
     setVisibility(item, frame, show) {
         this.selectedParticle?.setVisibility(item, frame, show);
-        this.#events.emit("change");
     }
 
     // Usa la posizione del PC come latitudine e longitudine della
@@ -439,15 +446,23 @@ export class SimulationViewModel {
         return this.#simulation.createParticle(neighbor && freePositionNear(neighbor, particles.items, earth.model));
     }
 
+    // Crea il ParticleViewModel della particella "particle" con numero "id".
+    // Senza "visibility" tutti i suoi elementi sono visibili.
+    #addParticleViewModel(id, particle, visibility) {
+        const notify = () => this.#events.emit("change");
+        this.#particleViewModels.set(
+            particle, new ParticleViewModel(id, particle, this.#simulation.earth, notify, visibility)
+        );
+    }
+
     // Crea la particella con numero "id" dai suoi dati nel file (FileData).
     #readParticle(data, id) {
         const { position, velocity, visibility } = readParticleData(data, {
             visibleItems: allVisible(), positionLimits: POINT_LIMITS, velocityLimits: VECTOR_LIMITS
         });
-        const { earth } = this.#simulation;
         const particle = this.#simulation.createParticle(position);
         particle.velocity.ecef.change(velocity);
-        this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, earth, visibility));
+        this.#addParticleViewModel(id, particle, visibility);
         this.#particlesFromFile.add(particle);
         return particle;
     }

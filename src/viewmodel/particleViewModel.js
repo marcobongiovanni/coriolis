@@ -33,14 +33,16 @@ export class ParticleViewModel {
     #particle;
     #earth;
     #visibility;
+    #notify;
 
     // "id": numero della particella nell'insieme; "particle": Particle;
-    // "earth": Terra su cui si muove (Earth); "visibility": elementi
-    // visibili.
-    constructor(id, particle, earth, visibility = allVisible()) {
+    // "earth": Terra su cui si muove (Earth); "notify()": avvisa le viste
+    // che la visibilità è cambiata; "visibility": elementi visibili.
+    constructor(id, particle, earth, notify, visibility = allVisible()) {
         this.#id = id;
         this.#particle = particle;
         this.#earth = earth;
+        this.#notify = notify;
         this.#visibility = readOnlyVisibility(visibility);
     }
 
@@ -59,6 +61,7 @@ export class ParticleViewModel {
     setVisibility(item, system, show) {
         const systems = { ...this.#visibility[item], [system]: show };
         this.#visibility = readOnlyVisibility({ ...this.#visibility, [item]: systems });
+        this.#notify();
     }
 
     // Raggio della sfera [m].

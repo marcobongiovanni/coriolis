@@ -1,5 +1,5 @@
 // ============================================================
-// cameraRig.js — Presentazione delle telecamere del modello sulla
+// cameraRig.js — Presentazione delle telecamere del ViewModel sulla
 // telecamera di Cesium e comandi del mouse che la muovono (vedi
 // CAMERA.md).
 //
@@ -8,7 +8,7 @@
 // successivo la telecamera di Cesium può essere mossa dai comandi del
 // mouse o dai pulsanti di Cesium (vista iniziale, ricerca di un luogo):
 // takeUserMove() riconosce lo spostamento e lo restituisce, così che il
-// ViewModel lo registri nella telecamera del modello che era mostrata.
+// ViewModel lo registri nella telecamera che era mostrata.
 // ============================================================
 
 import * as Cesium from "cesium";
@@ -114,7 +114,7 @@ export class CameraRig {
     // POSA
     // --------------------------------------------------
 
-    // Mostra la posa "pose" (ECEF) della telecamera "system" del modello
+    // Mostra la posa "pose" (ECEF) della telecamera "system" del ViewModel
     // all'istante "seconds". L'inerzia non passa da una telecamera all'altra.
     apply(system, seconds, pose) {
         if (system !== this.#applied?.system) {
@@ -125,7 +125,7 @@ export class CameraRig {
     }
 
     // Se l'utente ha spostato la telecamera dopo l'ultimo apply(),
-    // restituisce { system, seconds, pose }: la telecamera del modello
+    // restituisce { system, seconds, pose }: la telecamera del ViewModel
     // che era mostrata, l'istante in cui era stata applicata e la nuova
     // posa ECEF. Altrimenti undefined.
     takeUserMove() {

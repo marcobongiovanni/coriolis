@@ -101,7 +101,8 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   lunga circa il doppio della **Freccia della velocità relativa**,
   all'equatore è nulla. E' nascosta per valori inferiori a 10⁻⁴ m/s². Figlia
   del **Nodo Terra**.
-  Nel codice: `particle.coriolisQuantity`, `tangentialComponent`.
+  Nel codice: `particle.coriolisQuantity`, `tangentialComponent`,
+  `viewModel.coriolisScale`.
 
 - **Terna locale assoluta**: **Terna locale** definita nella **Particella** a
   t = 0 e disegnata nel **Centro della sfera** di quell'istante. Resta

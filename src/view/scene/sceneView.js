@@ -84,7 +84,7 @@ export class SceneView {
         this.#showCamera();
     }
 
-    // Registra nel modello l'eventuale spostamento della telecamera fatto
+    // Registra nel ViewModel l'eventuale spostamento della telecamera fatto
     // dall'utente, poi mostra la posa della telecamera attiva nell'istante
     // corrente.
     #showCamera() {
@@ -124,7 +124,8 @@ export class SceneView {
 
     // Aggiunge alla scena le particelle nuove e toglie quelle rimosse.
     #syncParticleViews() {
-        const { particles, velocityScale } = this.#vm;
+        const { particles, velocityScale, coriolisScale } = this.#vm;
+        const scales = { velocity: velocityScale, coriolis: coriolisScale };
         // Non si confrontano i numeri: le particelle lette da un file
         // possono avere quelli delle particelle che sostituiscono.
         this.#particleViews.forEach((view, particle) => {
@@ -136,7 +137,7 @@ export class SceneView {
         particles.filter((particle) => !this.#particleViews.has(particle)).forEach((particle) => {
             const currentState = () => this.#vm.frame.particles[particle.id];
             this.#particleViews.set(
-                particle, new ParticleView(this.#viewer, particle, velocityScale, currentState)
+                particle, new ParticleView(this.#viewer, particle, scales, currentState)
             );
         });
     }

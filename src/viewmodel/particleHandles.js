@@ -1,19 +1,15 @@
 // ============================================================
 // particleHandles.js — Maniglie di una particella: quella della posizione
 // iniziale e quelle della velocità iniziale (vedi "Controlli con maniglia"
-// in USER_PANEL.md), con la scala delle velocità nella scena. Sono
-// disegnate nel centro della sfera della particella.
+// in USER_PANEL.md). Sono disegnate nel centro della sfera della
+// particella.
 // ============================================================
 
 import { KMH_PER_MS, bySystem } from "../geometry/referenceFrames.js";
 import { CartesianHandle } from "./cartesianHandle.js";
 import { SPHERE_RADIUS, placedAtSphereCenter } from "./particleSphere.js";
 import { SphericalHandle } from "./sphericalHandle.js";
-
-// Scala con cui le velocità sono rappresentate nella scena (frecce e
-// maniglie): lunghezza pari allo spazio percorso in 600 s a velocità
-// costante (es. 1 km/s -> 600 km).
-export const VELOCITY_METERS_PER_MS = 600; // [m per m/s]
+import { VELOCITY_METERS_PER_MS } from "./vectorScales.js";
 
 export class ParticleHandles {
     // Maniglia della posizione iniziale, nella terna locale relativa.

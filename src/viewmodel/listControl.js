@@ -5,7 +5,8 @@
 // LIST_CONTROL.md).
 //
 // Parametri di un'istanza:
-//   insieme controllato e nome base -> NumberedList (modello)
+//   insieme controllato             -> NumberedList (modello)
+//   nome base                       -> baseName
 //   regola di creazione             -> create()
 //   condizione di modifica          -> isActive()
 //   effetto della modifica          -> edit(change)
@@ -27,6 +28,7 @@ import { FileAccessError } from "../services/interfaces.js";
 
 export class ListControl {
     #list;
+    #baseName;
     #selectedId; // Numero dell'elemento selezionato (null = insieme vuoto)
     #create;
     #isActive;
@@ -37,6 +39,8 @@ export class ListControl {
 
     // "list": insieme controllato (NumberedList); all'inizio è
     //   selezionato l'ultimo elemento;
+    // "baseName": testo da cui si ricavano, con il numero, i nomi degli
+    //   elementi;
     // "create()": restituisce un nuovo elemento da aggiungere;
     // "isActive()": vero se si possono aggiungere e togliere elementi;
     // "edit(change)": esegue la modifica change() con i suoi effetti
@@ -51,8 +55,9 @@ export class ListControl {
     //   "readItem(data, id)": nuovo elemento, con numero "id", creato dai
     //     suoi dati (FileData);
     //   "showError(message)": mostra un errore (undefined = nascondi).
-    constructor(list, { create, isActive, edit, onSelect, notify, file }) {
+    constructor(list, { baseName, create, isActive, edit, onSelect, notify, file }) {
         this.#list = list;
+        this.#baseName = baseName;
         this.#selectedId = list.entries.at(-1)?.id ?? null;
         this.#create = create;
         this.#isActive = isActive;
@@ -64,7 +69,7 @@ export class ListControl {
 
     // Elementi nell'ordine dell'elenco: [{ id, name }].
     get entries() {
-        return this.#list.entries.map(({ id, name }) => ({ id, name }));
+        return this.#list.entries.map(({ id }) => ({ id: id, name: `${this.#baseName} ${id}` }));
     }
 
     // Numero dell'elemento selezionato; null se l'insieme è vuoto.

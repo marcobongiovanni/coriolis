@@ -54,8 +54,9 @@ The project follows the MVVM paradigm.
 - The state exposed to the Views is immutable: frozen objects or copies,
   never Model objects.
 - The presentation state belongs to the ViewModel: selection, visibility,
-  cameras, handles (mode and dragging), drawing scales and the shape with
-  which an element is drawn (e.g. the sphere of a particle).
+  cameras, handles (mode and dragging), drawing scales and the
+  dimensions on which other elements depend (e.g. the radius of the sphere
+  of a particle). The shapes and sizes used by a single View stay in it.
 - Presentation elements with a pose (cameras, handles) may derive from
   SceneNode or take the pose of a node, but belong to the ViewModel.
 - Each ViewModel has one responsibility. The main one composes the others.

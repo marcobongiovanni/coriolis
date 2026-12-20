@@ -11,7 +11,7 @@ let list;
 
 beforeEach(function () {
     calls = [];
-    list = new NumberedList("Elemento", {
+    list = new NumberedList({
         onAdd: (item) => calls.push(["add", item]),
         onRemove: (item) => calls.push(["remove", item])
     });
@@ -24,7 +24,7 @@ describe("insieme di elementi numerati", function () {
 
     it("un elemento aggiunto va in fondo e prende il numero seguente", function () {
         expect(["a", "b", "c"].map((item) => list.add(item))).toEqual([1, 2, 3]);
-        expect(list.entries.map(({ name }) => name)).toEqual(["Elemento 1", "Elemento 2", "Elemento 3"]);
+        expect(list.entries.map(({ id }) => id)).toEqual([1, 2, 3]);
         expect(list.items).toEqual(["a", "b", "c"]);
         expect(calls).toEqual([["add", "a"], ["add", "b"], ["add", "c"]]);
     });
@@ -41,7 +41,7 @@ describe("insieme di elementi numerati", function () {
         list.add("a");
         list.remove(1);
         list.add("b");
-        expect(list.entries).toEqual([{ id: 2, name: "Elemento 2", item: "b" }]);
+        expect(list.entries).toEqual([{ id: 2, item: "b" }]);
     });
 
     it("sostituendo tutti gli elementi la numerazione riprende dal numero più alto", function () {
@@ -52,7 +52,7 @@ describe("insieme di elementi numerati", function () {
             ...["a", "b", "c", "d", "e", "f"].map((item) => ["remove", item]), ["add", "x"], ["add", "y"]
         ]);
         list.add("z");
-        expect(list.entries.map(({ name }) => name)).toEqual(["Elemento 4", "Elemento 2", "Elemento 5"]);
+        expect(list.entries.map(({ id }) => id)).toEqual([4, 2, 5]);
     });
 
     it.each([[[1, 1]], [[0]], [[1.5]], [[undefined]]])("rifiuta i numeri %j senza cambiare l'insieme", function (ids) {

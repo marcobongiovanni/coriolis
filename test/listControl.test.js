@@ -34,11 +34,12 @@ describe("controllo a elenco generico", function () {
 
     // Controllo di un nuovo insieme che contiene già "items".
     function fill(...items) {
-        list = new NumberedList("Elemento");
+        list = new NumberedList();
         items.forEach((item) => list.add(item));
         let created = 0;
         control = new ListControl(list, {
             ...context.options,
+            baseName: "Elemento",
             create: () => `elemento ${++created} dopo ${control.selectedId}`,
             onSelect: () => selections.push(control.selectedId),
             // Gli elementi sono testi: nel file c'è la loro lunghezza.
