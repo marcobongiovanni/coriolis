@@ -93,7 +93,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.ts`: forme, `TubeFigure`: cilindri e tori). |
 | `src/view/palette.ts` | View | Colori comuni a scena e legenda. |
 | `src/tsconfig.json`, `src/browser.d.ts` | controllo dei tipi | Impostazioni del controllo e tipi del browser che TypeScript non conosce; non entrano nel codice generato. |
-| `tsconfig.json`, `e2e/globals.d.ts` | controllo dei tipi | Opzioni comuni e impostazioni per test e script; nomi globali della pagina usati dai test end-to-end. |
+| `tsconfig.json`, `e2e/globals.d.ts` | controllo dei tipi | Opzioni comuni e impostazioni per test, script e configurazioni; nomi globali della pagina usati dai test end-to-end. |
 | `src/main.ts` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
 | `test/` | | Test unitari di tutti i livelli tranne le viste (Vitest, in Node). |
 | `e2e/` | | Test dell'interfaccia nel browser (Playwright). |
@@ -176,7 +176,7 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 | `npm run e2e:ui` | Come sopra, con l'interfaccia grafica di Playwright. |
 | `npm run test:all` | Tutti i test. |
 | `npm run lint` | Controlla il codice con ESLint, comprese le dipendenze consentite tra i livelli MVVM. |
-| `npm run typecheck` | Controlla i tipi del codice, dei test e degli script con TypeScript, senza generare file. La build toglie i tipi senza controllarli; `sandcastle` e `pages` controllano prima quelli di `src/` (`npm run typecheck:src`). |
+| `npm run typecheck` | Controlla i tipi del codice, dei test, degli script e delle configurazioni con TypeScript, senza generare file. La build toglie i tipi senza controllarli; `sandcastle` e `pages` controllano prima quelli di `src/` (`npm run typecheck:src`). |
 | `npm run build` | Genera `dist/sandcastle.js`, senza i commenti del codice. Con `npm run build -- --comments` li conserva. |
 | `npm run sandcastle` | Genera `dist/sandcastle.js` e lo **copia negli appunti**, se il controllo dei tipi non trova errori. |
 | `npm run pages` | Genera la cartella `docs/` da pubblicare su GitHub Pages, se il controllo dei tipi non trova errori. |

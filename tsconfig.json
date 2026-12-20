@@ -1,6 +1,6 @@
 {
-    // Controllo dei tipi dei test e degli script, in VS Code e con
-    // "npm run typecheck". Le opzioni valgono anche per il codice
+    // Controllo dei tipi dei test, degli script e delle configurazioni, in
+    // VS Code e con "npm run typecheck". Le opzioni valgono anche per il codice
     // dell'applicazione (vedi src/tsconfig.json).
     "compilerOptions": {
         "module": "ESNext",
@@ -19,5 +19,5 @@
         "lib": ["ES2022", "DOM", "DOM.Iterable"],
         "types": ["node"]
     },
-    "include": ["scripts", "test", "e2e", "src/browser.d.ts"]
+    "include": ["*.config.ts", "scripts", "test", "e2e", "src/browser.d.ts"]
 }

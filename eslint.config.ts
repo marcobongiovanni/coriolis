@@ -7,6 +7,8 @@
 // ============================================================
 
 import js from "@eslint/js";
+import type { Linter } from "eslint";
+import { defineConfig } from "eslint/config";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
@@ -16,7 +18,7 @@ import tseslint from "typescript-eslint";
 
 // Percorsi degli import di ogni livello. "services" comprende le
 // interfacce, "services/interfaces" solo quelle.
-const LAYER_PATHS = {
+const LAYER_PATHS: Record<string, string[]> = {
     "view/panel": ["**/panel/**"],
     "view/scene": ["**/scene/**"],
     "view/palette": ["**/view/*.ts", "**/palette.ts"],
@@ -31,7 +33,7 @@ const LAYER_PATHS = {
 // Regola per il livello "layer", che può importare i propri file e i
 // livelli "allowed". Dai livelli "typesOnly" può importare solo tipi, con
 // "import type". Ogni altro livello è vietato.
-function allowImports(layer, allowed, typesOnly = []) {
+function allowImports(layer: string, allowed: string[], typesOnly: string[] = []): Linter.RulesRecord {
     const onlyInterfaces = allowed.includes("services/interfaces");
     const patterns = Object.entries(LAYER_PATHS)
         .filter(([other]) => other !== layer && !allowed.includes(other))
@@ -56,7 +58,7 @@ function allowImports(layer, allowed, typesOnly = []) {
 
 // Il modello, il ViewModel, i file e la geometria non toccano il browser:
 // sono vietati tutti i suoi nomi globali, anche attraverso globalThis.
-const NO_BROWSER = {
+const NO_BROWSER: Linter.RulesRecord = {
     "no-restricted-globals": ["error", ...[...Object.keys(globals.browser), "globalThis"].map((name) => ({
         name: name,
         message: "Non usare il browser fuori da view/, services/ e main.ts (vedi ARCHITECTURE.md)."
@@ -104,7 +106,7 @@ const NO_BYPASS = [
 
 // Regola che ammette solo i nomi "names" di Cesium, nel codice
 // (MemberExpression) e nei tipi (TSQualifiedName).
-function allowCesium(names) {
+function allowCesium(names: string[]): Linter.RulesRecord {
     const allowed = `/^(${names.join("|")})$/`;
     return {
         "no-restricted-syntax": ["error", ...NO_BYPASS, ...[
@@ -118,7 +120,7 @@ function allowCesium(names) {
 }
 
 // Regola di view/scene: tutto Cesium tranne l'orologio.
-const NO_CESIUM_CLOCK = {
+const NO_CESIUM_CLOCK: Linter.RulesRecord = {
     "no-restricted-syntax": ["error", ...NO_BYPASS, {
         selector: `MemberExpression[object.name='Cesium'][property.name=/^(${CESIUM_CLOCK.join("|")})$/]`,
         message: "L'orologio di Cesium è ammesso solo in services/ e main.ts."
@@ -131,7 +133,7 @@ const NO_CESIUM_CLOCK = {
     }]
 };
 
-export default [
+export default defineConfig([
     {
         ignores: ["node_modules/", "dist/", "docs/", "test-results/", "playwright-report/"]
     },
@@ -212,12 +214,5 @@ export default [
     {
         files: ["src/services/**/*.ts"],
         rules: { ...allowImports("services", []), ...allowCesium([...CESIUM_MATH, ...CESIUM_CLOCK]) }
-    },
-
-    // Configurazioni in JavaScript (Node). I nomi globali dei test e degli
-    // script, in TypeScript, sono verificati dal controllo dei tipi.
-    {
-        files: ["*.config.js"],
-        languageOptions: { globals: globals.node }
     }
-];
+]);

@@ -95,9 +95,9 @@ The project follows the MVVM paradigm.
   imports are forbidden, because they would escape this check.
 - ESLint forbids every global name of the browser outside the views, the
   services and main.ts.
-- TypeScript checks the types of src, of the tests and of the scripts (npm
-  run typecheck). The build, Vitest and Playwright remove the types without
-  checking them.
+- TypeScript checks the types of src, of the tests, of the scripts and of
+  the configurations (npm run typecheck). The build, Vitest and Playwright 
+  remove the types without checking them.
 - test: unit tests of every layer except the views, without a browser. The
   services are tested with fake browser objects.
 - e2e: tests of the views in the browser.
