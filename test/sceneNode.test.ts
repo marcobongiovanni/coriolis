@@ -5,10 +5,11 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
+import type { Particle } from "../src/model/particle.ts";
 import { OMEGA } from "../src/model/rotationAxis.ts";
 import { SceneNode } from "../src/model/sceneNode.ts";
 import { Simulation } from "../src/model/simulation.ts";
-import { createSystemNodes, ecefToEci } from "./helpers.js";
+import { createSystemNodes, ecefToEci } from "./helpers.ts";
 
 const C3 = Cesium.Cartesian3;
 
@@ -100,7 +101,7 @@ describe("trasformazioni tra i sistemi dei nodi", function () {
 describe("gerarchia della simulazione", function () {
     // Verifica i figli di World e della Terra: quelli comuni e quelli
     // delle particelle "particles".
-    function expectChildren({ world, earth, rotationAxis }, particles) {
+    function expectChildren({ world, earth, rotationAxis }: Simulation, particles: Particle[]): void {
         expect(world.parent).toBeNull();
         expect(new Set(world.children)).toEqual(new Set([
             earth, rotationAxis,

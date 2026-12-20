@@ -2,7 +2,7 @@
 
 Schema delle classi del modello (`src/model/`) e della gerarchia della
 scena. Va aggiornato insieme al codice: il test
-`test/modelDiagram.test.js` verifica che le classi del diagramma
+`test/modelDiagram.test.ts` verifica che le classi del diagramma
 corrispondano a quelle esportate da `src/model/` e che le sottoclassi di
 `SceneNode` siano indicate come tali.
 

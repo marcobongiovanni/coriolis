@@ -3,25 +3,47 @@
 // ============================================================
 
 import * as Cesium from "cesium";
+import type { BySystem } from "../src/geometry/referenceFrames.ts";
 import { Earth } from "../src/model/earth.ts";
+import type { VectorCoordinates } from "../src/model/localVector.ts";
+import type { Particle } from "../src/model/particle.ts";
 import { RotationAxis } from "../src/model/rotationAxis.ts";
 import { SceneNode } from "../src/model/sceneNode.ts";
 import { Simulation } from "../src/model/simulation.ts";
 import { FileService } from "../src/services/interfaces.ts";
+import type { HandleControlOptions } from "../src/viewmodel/handleControl.ts";
+
+// Condizioni iniziali della particella di prova e modello di Terra.
+export interface SimulationOptions {
+    latitude?: number;
+    longitude?: number;
+    altitudeKm?: number;
+    ecef?: Partial<VectorCoordinates>;
+    eci?: Partial<VectorCoordinates>;
+    spherical?: boolean;
+}
+
+// Ambiente di prova di un controllo (vedi createControlContext).
+export interface ControlContext {
+    active: boolean;
+    edits: number;
+    notifications: number;
+    options: HandleControlOptions;
+}
 
 // Riferimento indipendente dal modello per le trasformazioni tra ECI ed
 // ECEF: rotazione attorno all'asse Z di -angle (ECI -> ECEF) o di
 // +angle (ECEF -> ECI), con "angle" l'angolo di cui la Terra ha ruotato.
-export function eciToEcef(vector, angle) {
+export function eciToEcef(vector: Cesium.Cartesian3, angle: number): Cesium.Cartesian3 {
     return Cesium.Matrix3.multiplyByVector(Cesium.Matrix3.fromRotationZ(-angle), vector, new Cesium.Cartesian3());
 }
 
-export function ecefToEci(vector, angle) {
+export function ecefToEci(vector: Cesium.Cartesian3, angle: number): Cesium.Cartesian3 {
     return eciToEcef(vector, -angle);
 }
 
 // Gerarchia minima della scena: { eci: World, ecef: Terra }.
-export function createSystemNodes() {
+export function createSystemNodes(): BySystem<SceneNode> & { ecef: Earth } {
     const world = new SceneNode();
     const rotationAxis = world.addChild(new RotationAxis());
     const earth = world.addChild(new Earth(rotationAxis));
@@ -29,7 +51,7 @@ export function createSystemNodes() {
 }
 
 // Condizioni iniziali note (quota 225 km se non indicata).
-function configureParticle(particle, options) {
+function configureParticle(particle: Particle, options: SimulationOptions): void {
     particle.startPosition.change({
         latitudeDeg: options.latitude ?? 45.0,
         longitudeDeg: options.longitude ?? 7.1,
@@ -45,12 +67,12 @@ function configureParticle(particle, options) {
 
 // Particella configurata e portata allo stato iniziale, inserita nella
 // gerarchia della scena di una simulazione.
-export function createParticle(options = {}) {
+export function createParticle(options: SimulationOptions = {}): Particle {
     return createSimulation(options).particles.items[0];
 }
 
 // Simulazione con una particella configurata, a t = 0.
-export function createSimulation(options = {}) {
+export function createSimulation(options: SimulationOptions = {}): Simulation {
     const simulation = new Simulation();
     simulation.earth.spherical = options.spherical ?? true;
     simulation.particles.add(simulation.createParticle());
@@ -63,21 +85,21 @@ export function createSimulation(options = {}) {
 // annullato) e "save()" ricorda in "saved" il nome e il testo. Se "error" è
 // definito le due operazioni falliscono con quell'errore.
 export class FakeFiles extends FileService {
-    content = undefined;
-    saved = undefined;
-    error = undefined;
+    content: string | undefined;
+    saved: { name: string; text: string } | undefined;
+    error: Error | undefined;
 
-    async open() {
+    override async open(): Promise<string | undefined> {
         this.#check();
         return this.content;
     }
 
-    async save(name, text) {
+    override async save(name: string, text: string): Promise<void> {
         this.#check();
         this.saved = { name, text };
     }
 
-    #check() {
+    #check(): void {
         if (this.error) {
             throw this.error;
         }
@@ -88,16 +110,20 @@ export class FakeFiles extends FileService {
 // SphericalControl o ListControl): "options" sono le opzioni da passare al controllo,
 // "active" la condizione di attivazione, "edits" e "notifications" i
 // conteggi di modifiche e notifiche.
-export function createControlContext() {
-    const context = { active: true, edits: 0, notifications: 0 };
-    context.options = {
-        isActive: () => context.active,
-        edit: (change) => {
-            context.edits++;
-            change();
-        },
-        notify: () => {
-            context.notifications++;
+export function createControlContext(): ControlContext {
+    const context: ControlContext = {
+        active: true,
+        edits: 0,
+        notifications: 0,
+        options: {
+            isActive: () => context.active,
+            edit: (change) => {
+                context.edits++;
+                change();
+            },
+            notify: () => {
+                context.notifications++;
+            }
         }
     };
     return context;

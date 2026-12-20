@@ -22,7 +22,7 @@ const OMEGA_Z = new Cesium.Cartesian3(0, 0, OMEGA);
 
 describe("terna Est-Nord-Su da una verticale", function () {
     const C3 = Cesium.Cartesian3;
-    const column = (matrix, i) => matrixAxes(matrix)[i];
+    const column = (matrix: Cesium.Matrix3, i: number) => matrixAxes(matrix)[i];
 
     it("con la normale geodetica coincide con la terna ENU di Cesium", function () {
         const point = C3.fromDegrees(100, 30, 1000);

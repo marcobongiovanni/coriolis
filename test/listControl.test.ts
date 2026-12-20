@@ -7,21 +7,21 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { NumberedList } from "../src/model/numberedList.ts";
 import { FileAccessError } from "../src/services/interfaces.ts";
 import { ListControl } from "../src/viewmodel/listControl.ts";
-import { FakeFiles, createControlContext } from "./helpers.js";
+import { FakeFiles, createControlContext, type ControlContext } from "./helpers.ts";
 
 // Testo di un file valido con un elemento, modificato da "changes".
-function fileText(changes) {
+function fileText(changes?: object): string {
     return JSON.stringify({ version: 1, selected: 1, elements: [{ number: 1, size: 1 }], ...changes });
 }
 
 describe("controllo a elenco generico", function () {
-    let list;
-    let context;
-    let control;
-    let selections;
-    let files;
-    let errors;
-    let savable;
+    let list: NumberedList<string>;
+    let context: ControlContext;
+    let control: ListControl<string>;
+    let selections: (number | null)[];
+    let files: FakeFiles;
+    let errors: (string | undefined)[];
+    let savable: boolean;
 
     beforeEach(function () {
         context = createControlContext();
@@ -33,7 +33,7 @@ describe("controllo a elenco generico", function () {
     });
 
     // Controllo di un nuovo insieme che contiene già "items".
-    function fill(...items) {
+    function fill(...items: string[]): void {
         list = new NumberedList();
         items.forEach((item) => list.add(item));
         let created = 0;
@@ -114,11 +114,11 @@ describe("controllo a elenco generico", function () {
         control.select(1);
         control.remove();
         await control.save();
-        expect(files.saved.name).toBe("elementi.json");
-        expect(JSON.parse(files.saved.text)).toEqual({
+        expect(files.saved!.name).toBe("elementi.json");
+        expect(JSON.parse(files.saved!.text)).toEqual({
             version: 1, selected: 2, elements: [{ number: 2, size: 2 }, { number: 3, size: 3 }]
         });
-        expect(files.saved.text).toContain('\n    "version": 1');
+        expect(files.saved!.text).toContain('\n    "version": 1');
         expect(context.edits).toBe(1); // Solo la rimozione
     });
 

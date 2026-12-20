@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { CircleCurve, LineCurve } from "../src/geometry/curves.ts";
+import { CircleCurve, LineCurve, type Curve, type Ray } from "../src/geometry/curves.ts";
 
 const C3 = Cesium.Cartesian3;
 
@@ -15,10 +15,10 @@ const POSE = { position: new C3(10, 20, 30), axes: [C3.UNIT_Y, C3.UNIT_Z, C3.UNI
 const circle = new CircleCurve(C3.ZERO, C3.UNIT_X, C3.UNIT_Y, 100);
 
 // Raggio verticale (verso -Z) che passa per (x, y).
-const verticalRay = (x, y) => ({ origin: new C3(x, y, 500), direction: new C3(0, 0, -1) });
+const verticalRay = (x: number, y: number): Ray => ({ origin: new C3(x, y, 500), direction: new C3(0, 0, -1) });
 
 // Verifica che i punti "a" e "b" coincidano.
-function expectSamePoint(a, b) {
+function expectSamePoint(a: Cesium.Cartesian3, b: Cesium.Cartesian3): void {
     expect(C3.distance(a, b)).toBeLessThan(1e-9);
 }
 
@@ -41,7 +41,7 @@ describe.each([
 
 describe("disegno di un tratto", function () {
     it("la retta è un solo segmento; il cerchio si richiude dopo un giro intero", function () {
-        const line = new LineCurve(C3.ZERO, C3.UNIT_X);
+        const line: Curve = new LineCurve(C3.ZERO, C3.UNIT_X);
         expect([line.segmentCount(-1000, 1000), line.isLoop(-1000, 1000)]).toEqual([1, false]);
         expect([circle.segmentCount(0, 360), circle.isLoop(0, 360)]).toEqual([120, true]);
         expect([circle.segmentCount(-90, 90), circle.isLoop(-90, 90)]).toEqual([60, false]);

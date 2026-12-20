@@ -93,12 +93,13 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.ts`: forme, `TubeFigure`: cilindri e tori). |
 | `src/view/palette.ts` | View | Colori comuni a scena e legenda. |
 | `src/tsconfig.json`, `src/browser.d.ts` | controllo dei tipi | Impostazioni del controllo e tipi del browser che TypeScript non conosce; non entrano nel codice generato. |
+| `tsconfig.json`, `e2e/globals.d.ts` | controllo dei tipi | Opzioni comuni e impostazioni per test e script; nomi globali della pagina usati dai test end-to-end. |
 | `src/main.ts` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
 | `test/` | | Test unitari di tutti i livelli tranne le viste (Vitest, in Node). |
 | `e2e/` | | Test dell'interfaccia nel browser (Playwright). |
-| `scripts/build.mjs` | | Unisce i file sorgente in `dist/sandcastle.js`. |
-| `scripts/server.mjs` | | Server locale per `index.html`. |
-| `scripts/pages.mjs` | | Prepara la cartella `docs/` per GitHub Pages. |
+| `scripts/build.ts` | | Unisce i file sorgente in `dist/sandcastle.js`. |
+| `scripts/server.ts` | | Server locale per `index.html`. |
+| `scripts/pages.ts` | | Prepara la cartella `docs/` per GitHub Pages. |
 | `pages.config.json` | | Titolo, descrizione e token di Cesium ion del sito pubblicato. |
 | `index.html` | | Pagina locale che riproduce l'ambiente di Sandcastle. |
 | `dist/` | | File generati (non modificarli a mano). |
@@ -149,7 +150,7 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 
 ## Prima installazione (una volta sola)
 
-1. Serve **Node.js 22.13 o successivo** (`node --version` per controllare).
+1. Serve **Node.js 22.18 o successivo** (`node --version` per controllare).
    Se puoi, usa la versione LTS più recente da <https://nodejs.org>.
 2. Apri la cartella del progetto in **VS Code** e accetta le estensioni
    consigliate (*Vitest* e *Playwright Test for VS Code*).
@@ -175,7 +176,7 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 | `npm run e2e:ui` | Come sopra, con l'interfaccia grafica di Playwright. |
 | `npm run test:all` | Tutti i test. |
 | `npm run lint` | Controlla il codice con ESLint, comprese le dipendenze consentite tra i livelli MVVM. |
-| `npm run typecheck` | Controlla i tipi del codice di `src/` con TypeScript, senza generare file. La build toglie i tipi senza controllarli; `sandcastle` e `pages` eseguono prima questo controllo. |
+| `npm run typecheck` | Controlla i tipi del codice, dei test e degli script con TypeScript, senza generare file. La build toglie i tipi senza controllarli; `sandcastle` e `pages` controllano prima quelli di `src/` (`npm run typecheck:src`). |
 | `npm run build` | Genera `dist/sandcastle.js`, senza i commenti del codice. Con `npm run build -- --comments` li conserva. |
 | `npm run sandcastle` | Genera `dist/sandcastle.js` e lo **copia negli appunti**, se il controllo dei tipi non trova errori. |
 | `npm run pages` | Genera la cartella `docs/` da pubblicare su GitHub Pages, se il controllo dei tipi non trova errori. |
@@ -260,40 +261,40 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 ## Test
 
 **Unitari del modello**:
-- `test/geometry.test.js`: terna Est-Nord-Su (anche ai poli), operazioni
+- `test/geometry.test.ts`: terna Est-Nord-Su (anche ai poli), operazioni
   sui vettori, velocità in un sistema rotante, angoli;
-- `test/curves.test.js`: retta e cerchio delle maniglie: sezioni, posa,
+- `test/curves.test.ts`: retta e cerchio delle maniglie: sezioni, posa,
   punto più vicino al raggio del mouse;
-- `test/enuFrame.test.js`: conversioni dei vettori tra componenti ENU e
+- `test/enuFrame.test.ts`: conversioni dei vettori tra componenti ENU e
   coordinate cartesiane;
-- `test/localVector.test.js`: regole di validità del vettore
+- `test/localVector.test.ts`: regole di validità del vettore
   locale e conversioni tra componenti ENU e
   modulo/azimuth/elevazione;
-- `test/particle.test.js`: regole di validità delle condizioni
+- `test/particle.test.ts`: regole di validità delle condizioni
   iniziali, stato iniziale, coerenza tra velocità relativa e assoluta
   (`v_ECI = v_ECEF + ω × r`), frecce della velocità, terne
   nella posizione iniziale, traiettorie;
-- `test/numberedList.test.js`: insieme ordinato di elementi numerati;
-- `test/sceneNode.test.js`: relazioni padre-figlio, trasformazioni tra
+- `test/numberedList.test.ts`: insieme ordinato di elementi numerati;
+- `test/sceneNode.test.ts`: relazioni padre-figlio, trasformazioni tra
   i sistemi dei nodi, gerarchia della scena della simulazione;
-- `test/camera.test.js`: posa delle telecamere ferma in ECI o in ECEF,
+- `test/camera.test.ts`: posa delle telecamere ferma in ECI o in ECEF,
   inquadratura iniziale;
-- `test/simulation.test.js`: gravità con e senza J2 e J4, superficie, asse
+- `test/simulation.test.ts`: gravità con e senza J2 e J4, superficie, asse
   di rotazione, registrazione della traiettoria, conservazione
   dell'energia, rimbalzi, deriva su Terra sferica ed ellissoidale,
   scivolamento sulla superficie e distacco.
 
-`test/modelDiagram.test.js` verifica che lo schema in `MODEL.md`
+`test/modelDiagram.test.ts` verifica che lo schema in `MODEL.md`
 contenga esattamente le classi esportate da `src/model/` e le loro
 ereditarietà.
 
-`test/build.test.js` verifica che la build tolga i commenti senza toccare
+`test/build.test.ts` verifica che la build tolga i commenti senza toccare
 il resto del codice.
 
-`test/helpers.js` contiene gli strumenti comuni per creare la gerarchia
+`test/helpers.ts` contiene gli strumenti comuni per creare la gerarchia
 minima della scena e configurare particelle e simulazioni.
 
-**Unitari del ViewModel** (`test/viewModel.test.js`, senza browser, con
+**Unitari del ViewModel** (`test/viewModel.test.ts`, senza browser, con
 orologio, geolocalizzazione e file finti): play/pausa e blocco dei controlli,
 Reset, posizione iniziale e velocità iniziale bloccate in pausa,
 longitudine ai poli, maniglie della posizione e della velocità (modalità e
@@ -303,21 +304,21 @@ selezione del punto,
 posizione del PC, stato di ogni istante, traiettorie, telecamere
 indipendenti.
 
-`test/particleSphere.test.js` prova il centro della sfera e che frecce,
+`test/particleSphere.test.ts` prova il centro della sfera e che frecce,
 terne, maniglie e traiettorie siano disegnate rispetto a quel punto;
-`test/particlePlacement.test.js` la posizione di una nuova particella
+`test/particlePlacement.test.ts` la posizione di una nuova particella
 accanto a una già presente, anche vicino ai poli e con il parallelo pieno.
 
-`test/cartesianControl.test.js` e `test/sphericalControl.test.js` provano
+`test/cartesianControl.test.ts` e `test/sphericalControl.test.ts` provano
 i controlli generici cartesiano e sferico su un punto e un vettore
-qualsiasi, senza particella né simulazione. `test/listControl.test.js` fa
+qualsiasi, senza particella né simulazione. `test/listControl.test.ts` fa
 lo stesso con il controllo a elenco.
 
-**Unitari dei servizi** (`test/services.test.js`, con oggetti finti al posto
+**Unitari dei servizi** (`test/services.test.ts`, con oggetti finti al posto
 di quelli del browser): orologio di Cesium, geolocalizzazione, apertura e
 salvataggio dei file, errori previsti e imprevisti.
 
-**End-to-end** (`e2e/app.spec.js`, browser: Edge su Windows, Chromium
+**End-to-end** (`e2e/app.spec.ts`, browser: Edge su Windows, Chromium
 altrove; si può forzare con la variabile `PW_CHANNEL`, es. `chrome`): avvio senza errori, play/pausa e
 controlli disattivati, stop dopo una simulazione (regressione del bug
 "This object was destroyed"), pulsante *Posizione iniziale*, longitudine

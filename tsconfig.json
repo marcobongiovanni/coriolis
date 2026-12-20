@@ -1,0 +1,23 @@
+{
+    // Controllo dei tipi dei test e degli script, in VS Code e con
+    // "npm run typecheck". Le opzioni valgono anche per il codice
+    // dell'applicazione (vedi src/tsconfig.json).
+    "compilerOptions": {
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "target": "ES2022",
+        "strict": true,
+        "noEmit": true,
+        // Gli import indicano il file reale, anche ".ts".
+        "allowImportingTsExtensions": true,
+        // La build e Node tolgono i tipi senza trasformare il codice: solo
+        // sintassi che si può togliere (niente enum) e "import type" per i
+        // tipi.
+        "erasableSyntaxOnly": true,
+        "verbatimModuleSyntax": true,
+        "skipLibCheck": true,
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "types": ["node"]
+    },
+    "include": ["scripts", "test", "e2e", "src/browser.d.ts"]
+}

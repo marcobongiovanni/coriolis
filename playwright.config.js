@@ -5,7 +5,7 @@
 //   npm run e2e:ui   come sopra, con l'interfaccia grafica di Playwright
 //
 // I test aprono index.html, che carica lo stesso file da incollare in
-// Sandcastle, servito da scripts/server.mjs.
+// Sandcastle, servito da scripts/server.ts.
 // ============================================================
 
 import { defineConfig, devices } from "@playwright/test";
@@ -58,7 +58,7 @@ export default defineConfig({
         }
     ],
     webServer: {
-        command: "node scripts/server.mjs",
+        command: "node scripts/server.ts",
         port: PORT,
         reuseExistingServer: true
     }

@@ -3,12 +3,26 @@
 // del browser, con oggetti finti al posto di quelli del browser.
 // ============================================================
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 import * as Cesium from "cesium";
 import { BrowserFileService } from "../src/services/browserFiles.ts";
 import { BrowserGeolocationService } from "../src/services/browserGeolocation.ts";
 import { CesiumSimulationClock } from "../src/services/cesiumClock.ts";
 import { FileAccessError } from "../src/services/interfaces.ts";
+
+// Elemento della pagina finta, con le sole proprietà usate dai servizi.
+interface FakeElement extends EventTarget {
+    click: Mock<() => void>;
+    files?: { text: () => Promise<string> }[];
+    download?: string;
+}
+
+// Geolocalizzazione del browser finta, che risponde con "getCurrentPosition".
+function fakeGeolocation(
+    getCurrentPosition: (onSuccess: (position: object) => void, onError: (error: object) => void) => void
+): Geolocation {
+    return { getCurrentPosition } as unknown as Geolocation;
+}
 
 afterEach(function () {
     vi.unstubAllGlobals();
@@ -17,8 +31,8 @@ afterEach(function () {
 });
 
 describe("orologio di Cesium", function () {
-    let cesiumClock;
-    let clock;
+    let cesiumClock: Cesium.Clock;
+    let clock: CesiumSimulationClock;
 
     beforeEach(function () {
         cesiumClock = new Cesium.Clock();
@@ -56,15 +70,15 @@ describe("orologio di Cesium", function () {
 
 describe("geolocalizzazione del browser", function () {
     it("restituisce latitudine e longitudine", async function () {
-        const service = new BrowserGeolocationService({
-            getCurrentPosition: (onSuccess) => onSuccess({ coords: { latitude: 41.9, longitude: 12.5 } })
-        });
+        const service = new BrowserGeolocationService(
+            fakeGeolocation((onSuccess) => onSuccess({ coords: { latitude: 41.9, longitude: 12.5 } }))
+        );
         expect(await service.getCurrentPosition()).toEqual({ latitudeDeg: 41.9, longitudeDeg: 12.5 });
     });
 
     it.each([
         ["manca", undefined],
-        ["è negata", { getCurrentPosition: (onSuccess, onError) => onError({ message: "negata" }) }]
+        ["è negata", fakeGeolocation((_, onError) => onError({ message: "negata" }))]
     ])("se %s restituisce undefined e lo annota nella console", async function (_, geolocation) {
         const info = vi.spyOn(console, "info").mockImplementation(() => {});
         expect(await new BrowserGeolocationService(geolocation).getCurrentPosition()).toBeUndefined();
@@ -73,10 +87,10 @@ describe("geolocalizzazione del browser", function () {
 });
 
 describe("file del browser", function () {
-    let elements; // Elementi creati nella pagina finta
-    let browserWindow; // Oggetto "window" finto
-    let askFileName;
-    let service;
+    let elements: FakeElement[]; // Elementi creati nella pagina finta
+    let browserWindow: { showSaveFilePicker?: Mock }; // Oggetto "window" finto
+    let askFileName: Mock<(name: string) => Promise<string | undefined>>;
+    let service: BrowserFileService;
 
     beforeEach(function () {
         elements = [];
@@ -95,7 +109,7 @@ describe("file del browser", function () {
 
     // Apre la finestra di scelta e vi sceglie un file la cui lettura è
     // "text()".
-    function openWith(text) {
+    function openWith(text: () => Promise<string>): Promise<string | undefined> {
         const opened = service.open();
         elements[0].files = [{ text }];
         elements[0].dispatchEvent(new Event("change"));
@@ -103,7 +117,7 @@ describe("file del browser", function () {
     }
 
     // Finestra "Salva con nome" che dà un file la cui scrittura è "write".
-    function stubPicker(write, close = vi.fn()) {
+    function stubPicker(write: (blob: Blob) => Promise<void>, close = vi.fn()): Mock {
         browserWindow.showSaveFilePicker = vi.fn(async () => ({ createWritable: async () => ({ write, close }) }));
         return close;
     }
@@ -129,10 +143,10 @@ describe("file del browser", function () {
     });
 
     it("salva con la finestra del sistema operativo", async function () {
-        const write = vi.fn();
+        const write = vi.fn<(blob: Blob) => Promise<void>>();
         const close = stubPicker(write);
         await service.save("nome.json", "testo");
-        expect(browserWindow.showSaveFilePicker.mock.calls[0][0].suggestedName).toBe("nome.json");
+        expect(browserWindow.showSaveFilePicker!.mock.calls[0][0].suggestedName).toBe("nome.json");
         expect(await write.mock.calls[0][0].text()).toBe("testo");
         expect(close).toHaveBeenCalledOnce();
         expect(askFileName).not.toHaveBeenCalled();

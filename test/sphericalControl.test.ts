@@ -8,16 +8,16 @@ import { LocalVector } from "../src/model/localVector.ts";
 import { EnuFrame } from "../src/model/enuFrame.ts";
 import { HandleSlot } from "../src/viewmodel/handleSlot.ts";
 import { SphericalControl } from "../src/viewmodel/sphericalControl.ts";
-import { SphericalHandle } from "../src/viewmodel/sphericalHandle.ts";
-import { createControlContext } from "./helpers.js";
+import { SphericalHandle, type SphericalMode } from "../src/viewmodel/sphericalHandle.ts";
+import { createControlContext, type ControlContext } from "./helpers.ts";
 
 const MAGNITUDE_UNIT = { name: "N" };
 const SCALE = 20; // Metri nella scena per unità del modulo
 
-let context;
-let vector;
-let slot;
-let control;
+let context: ControlContext;
+let vector: LocalVector;
+let slot: HandleSlot<SphericalHandle>;
+let control: SphericalControl;
 
 // Istanza del controllo su un vettore qualsiasi.
 beforeEach(function () {
@@ -30,7 +30,7 @@ beforeEach(function () {
 });
 
 // Trascina la maniglia di "offset" nella modalità "mode".
-function dragBy(mode, offset) {
+function dragBy(mode: SphericalMode, offset: number): void {
     control.setHandleMode(mode);
     control.beginDrag();
     control.drag(offset);
@@ -58,7 +58,7 @@ describe("controllo sferico generico", function () {
         expect([control.magnitude, control.length, control.handleMode]).toEqual([3, 60, "azimuth"]);
         slot.connect(null);
         expect([control.length, control.handleMode]).toEqual([undefined, null]);
-        expect([control.handle, control.slot, control.setHandle]).toEqual([undefined, undefined, undefined]);
+        expect(["handle", "slot", "setHandle"].filter((name) => name in control)).toEqual([]);
     });
 
     it("le modalità hanno l'ordine delle figure rossa, verde e blu", function () {

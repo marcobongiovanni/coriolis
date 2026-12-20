@@ -8,7 +8,7 @@ import * as Cesium from "cesium";
 import { LocalVector } from "../src/model/localVector.ts";
 
 // Vettore con le coordinate indicate.
-function createVector(magnitude, azimuthDeg, elevationDeg) {
+function createVector(magnitude: number, azimuthDeg: number, elevationDeg: number): LocalVector {
     return new LocalVector({ magnitude, azimuthDeg, elevationDeg });
 }
 

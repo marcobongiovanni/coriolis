@@ -3,10 +3,10 @@
 // ============================================================
 
 import { describe, it, expect } from "vitest";
-import { javascriptLines } from "../scripts/build.mjs";
+import { javascriptLines } from "../scripts/build.ts";
 
 // Codice risultante da "lines" (righe di codice sorgente).
-function strip(...lines) {
+function strip(...lines: string[]): string[] {
     return javascriptLines(lines.join("\n")).map((line) => line.text);
 }
 

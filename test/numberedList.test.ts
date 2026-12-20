@@ -6,8 +6,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { NumberedList } from "../src/model/numberedList.ts";
 
-let calls;
-let list;
+let calls: [string, string][];
+let list: NumberedList<string>;
 
 beforeEach(function () {
     calls = [];
@@ -57,7 +57,7 @@ describe("insieme di elementi numerati", function () {
 
     it.each([[[1, 1]], [[0]], [[1.5]], [[undefined]]])("rifiuta i numeri %j senza cambiare l'insieme", function (ids) {
         list.add("a");
-        expect(() => list.replaceAll(ids.map((id) => ({ id, item: "x" })))).toThrow(RangeError);
+        expect(() => list.replaceAll(ids.map((id) => ({ id: id as number, item: "x" })))).toThrow(RangeError);
         expect(list.items).toEqual(["a"]);
     });
 });

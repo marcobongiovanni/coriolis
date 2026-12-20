@@ -10,9 +10,9 @@ import { EARTH_RADIUS, SPHERICAL_EARTH } from "../src/model/earth.ts";
 import { Particle } from "../src/model/particle.ts";
 import { OMEGA, RotationAxis } from "../src/model/rotationAxis.ts";
 import { TRAJECTORY_MIN_DISTANCE, Trajectory } from "../src/model/trajectory.ts";
-import { createParticle, createSimulation, eciToEcef } from "./helpers.js";
+import { createParticle, createSimulation, eciToEcef } from "./helpers.ts";
 
-function dragVelocity(r) {
+function dragVelocity(r: Cesium.Cartesian3): Cesium.Cartesian3 {
     return new Cesium.Cartesian3(-OMEGA * r.y, OMEGA * r.x, 0);
 }
 
@@ -27,7 +27,7 @@ describe("condizioni iniziali", function () {
     });
 
     it("la latitudine è limitata a ±90° e la longitudine avvolta in [0°, 360°)", function () {
-        const particle = new Particle(new RotationAxis());
+        const particle = new Particle(new RotationAxis(), {});
         particle.startPosition.change({ latitudeDeg: 10, longitudeDeg: -10 });
         expect(particle.startPosition.longitudeDeg).toBe(350);
         particle.startPosition.change({ latitudeDeg: 120 });
@@ -51,20 +51,20 @@ describe("condizioni iniziali", function () {
     });
 
     it("il punto sulla superficie segue latitudine e longitudine", function () {
-        const particle = new Particle(new RotationAxis());
+        const particle = new Particle(new RotationAxis(), {});
         particle.startPosition.change({ latitudeDeg: 30, longitudeDeg: 100 });
         const expected = Cesium.Cartesian3.fromDegrees(100, 30, 0);
         expect(Cesium.Cartesian3.distance(particle.startPosition.surfacePointECEF, expected)).toBeLessThan(1e-6);
     });
 
     it("la quota non è negativa", function () {
-        const particle = new Particle(new RotationAxis());
+        const particle = new Particle(new RotationAxis(), {});
         particle.startPosition.change({ altitude: -5000 });
         expect(particle.startPosition.altitude).toBe(0);
     });
 
     it("velocità: modulo non negativo, azimuth avvolto, elevazione limitata", function () {
-        const particle = new Particle(new RotationAxis());
+        const particle = new Particle(new RotationAxis(), {});
         particle.velocity.eci.change({ magnitude: -10, azimuthDeg: -1, elevationDeg: 120 });
         expect(particle.velocity.eci.coordinates).toEqual({ magnitude: 0, azimuthDeg: 359, elevationDeg: 90 });
         expect(particle.velocityMaster).toBe("eci");
@@ -109,7 +109,7 @@ describe("stato iniziale", function () {
 });
 
 describe("velocità iniziale relativa (ECEF) e assoluta (ECI)", function () {
-    function expectCoherent(particle) {
+    function expectCoherent(particle: Particle): void {
         const expected = Cesium.Cartesian3.add(
             particle.initial.velocity.ecef,
             dragVelocity(particle.initial.position),
@@ -206,7 +206,7 @@ describe("terne nella posizione iniziale", function () {
     });
 
     it("l'asse Su è la normale locale: radiale (sfera) o geodetica (ellissoide)", function () {
-        const up = (particle) => particle.startFrames.ecef.axes[2];
+        const up = (particle: Particle) => particle.startFrames.ecef.axes[2];
 
         const spherical = createParticle({ latitude: 45, longitude: 7.1 });
         const radial = Cesium.Cartesian3.normalize(spherical.initial.position, new Cesium.Cartesian3());

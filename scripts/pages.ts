@@ -1,5 +1,5 @@
 // ============================================================
-// pages.mjs — Prepara la cartella docs/ per GitHub Pages.
+// pages.ts — Prepara la cartella docs/ per GitHub Pages.
 //
 // Contenuto generato:
 //   docs/index.html     pagina con Cesium caricato da CDN (jsDelivr),
@@ -17,13 +17,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { ROOT, build, sandcastleText } from "./build.mjs";
+import { ROOT, build, sandcastleText } from "./build.ts";
 
 const DOCS = path.join(ROOT, "docs");
 const require = createRequire(import.meta.url);
 
+// Contenuto di pages.config.json.
+interface PagesConfig {
+    title: string;
+    description: string;
+    cesiumIonToken: string;
+}
+
 // Testo con i caratteri speciali dell'HTML sostituiti dalle entità.
-function escapeHtml(text) {
+function escapeHtml(text: string): string {
     return String(text)
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
@@ -32,9 +39,9 @@ function escapeHtml(text) {
 }
 
 // Legge pages.config.json, con valori predefiniti per i campi mancanti.
-function readConfig() {
+function readConfig(): PagesConfig {
     const file = path.join(ROOT, "pages.config.json");
-    const config = JSON.parse(fs.readFileSync(file, "utf8"));
+    const config: Partial<PagesConfig> = JSON.parse(fs.readFileSync(file, "utf8"));
     return {
         title: config.title || "Simulazione CesiumJS",
         description: config.description || "",
@@ -44,7 +51,7 @@ function readConfig() {
 
 // Pagina index.html del sito: Cesium dalla CDN nella versione
 // "cesiumVersion", token e testi da "config".
-function pageHtml(config, cesiumVersion) {
+function pageHtml(config: PagesConfig, cesiumVersion: string): string {
     const cdn = `https://cdn.jsdelivr.net/npm/cesium@${cesiumVersion}/Build/Cesium`;
 
     // Il token è scritto come stringa JSON, con "<" sostituito da \u003c
@@ -63,7 +70,7 @@ function pageHtml(config, cesiumVersion) {
     <meta name="description" content="${escapeHtml(config.description)}">
     <meta property="og:title" content="${escapeHtml(config.title)}">
     <meta property="og:description" content="${escapeHtml(config.description)}">
-    <!-- Generato da scripts/pages.mjs: non modificarlo qui.
+    <!-- Generato da scripts/pages.ts: non modificarlo qui.
          CesiumJS ${cesiumVersion} da CDN (jsDelivr). -->
     <link rel="stylesheet" href="${cdn}/Widgets/widgets.css">
     <style>
@@ -86,9 +93,9 @@ ${tokenScript}</head>
 }
 
 // Scrive la cartella docs/: pagina, script e .nojekyll.
-function main() {
+function main(): void {
     const config = readConfig();
-    const cesiumVersion = require("cesium/package.json").version;
+    const cesiumVersion: string = require("cesium/package.json").version;
 
     const script = sandcastleText(build());
 

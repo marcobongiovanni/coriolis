@@ -1,5 +1,5 @@
 // ============================================================
-// FILE GENERATO da scripts/build.mjs — non modificarlo qui.
+// FILE GENERATO da scripts/build.ts — non modificarlo qui.
 // Modifica i file di src/, poi esegui
 // "npm run sandcastle" e incolla questo file in Sandcastle.
 // ============================================================

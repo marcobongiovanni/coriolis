@@ -5,17 +5,18 @@
   "description": "Simulazione CesiumJS dell'accelerazione di Coriolis: particella in caduta libera con rimbalzi elastici, sistemi ECI ed ECEF.",
   "type": "module",
   "scripts": {
-    "dev": "node --disable-warning=ExperimentalWarning scripts/server.mjs --watch",
-    "build": "node --disable-warning=ExperimentalWarning scripts/build.mjs",
-    "sandcastle": "npm run typecheck && node --disable-warning=ExperimentalWarning scripts/build.mjs --copy",
-    "pages": "npm run typecheck && node --disable-warning=ExperimentalWarning scripts/pages.mjs",
+    "dev": "node --disable-warning=ExperimentalWarning scripts/server.ts --watch",
+    "build": "node --disable-warning=ExperimentalWarning scripts/build.ts",
+    "sandcastle": "npm run typecheck:src && node --disable-warning=ExperimentalWarning scripts/build.ts --copy",
+    "pages": "npm run typecheck:src && node --disable-warning=ExperimentalWarning scripts/pages.ts",
     "lint": "eslint .",
-    "typecheck": "tsc -p src",
+    "typecheck:src": "tsc -p src",
+    "typecheck": "npm run typecheck:src && tsc",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e:install": "playwright install chromium",
-    "e2e": "node --disable-warning=ExperimentalWarning scripts/build.mjs && playwright test",
-    "e2e:ui": "node --disable-warning=ExperimentalWarning scripts/build.mjs && playwright test --ui",
+    "e2e": "node --disable-warning=ExperimentalWarning scripts/build.ts && playwright test",
+    "e2e:ui": "node --disable-warning=ExperimentalWarning scripts/build.ts && playwright test --ui",
     "test:all": "npm test && npm run e2e"
   },
   "dependencies": {
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@playwright/test": "1.61.1",
+    "@types/node": "^22.20.8",
     "acorn": "^8.19.0",
     "eslint": "^9.39.1",
     "globals": "^16.5.0",
@@ -33,6 +35,6 @@
     "vitest": "^3.2.4"
   },
   "engines": {
-    "node": ">=22.13"
+    "node": ">=22.18"
   }
 }

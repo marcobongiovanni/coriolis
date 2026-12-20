@@ -5,16 +5,17 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
+import { REFERENCE_SYSTEMS } from "../src/geometry/referenceFrames.ts";
 import { EARTH_RADIUS, ELLIPSOIDAL_EARTH, SPHERICAL_EARTH } from "../src/model/earth.ts";
 import { ParticleHandles } from "../src/viewmodel/particleHandles.ts";
 import { SPHERE_RADIUS, sphereCenterAt } from "../src/viewmodel/particleSphere.ts";
 import { ParticleViewModel } from "../src/viewmodel/particleViewModel.ts";
-import { createSimulation } from "./helpers.js";
+import { createSimulation } from "./helpers.ts";
 
 const C3 = Cesium.Cartesian3;
 
 // Simulazione con una particella in moto, e il suo ParticleViewModel.
-function createMovingParticle(spherical) {
+function createMovingParticle(spherical: boolean) {
     const simulation = createSimulation({
         spherical, latitude: 30, longitude: 100, ecef: { magnitude: 3000, azimuthDeg: 45, elevationDeg: 30 }
     });
@@ -64,8 +65,8 @@ describe("elementi riferiti al centro della sfera", function () {
         [velocities.eci, velocities.ecef, coriolis].forEach(({ position }) => {
             expect(C3.distance(position, sphereCenterEcef)).toBeLessThan(1e-6);
         });
-        ["eci", "ecef"].forEach((system) => {
-            const last = shown.trajectory(system).points.at(-1);
+        REFERENCE_SYSTEMS.forEach((system) => {
+            const last = shown.trajectory(system).points.at(-1)!;
             const lastEcef = Cesium.Matrix4.multiplyByPoint(trajectoryTransforms[system], last, new C3());
             expect(C3.distance(lastEcef, sphereCenterEcef)).toBeLessThan(1e-6);
         });

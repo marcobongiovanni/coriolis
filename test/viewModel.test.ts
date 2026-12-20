@@ -9,45 +9,64 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import * as Cesium from "cesium";
 import { Simulation } from "../src/model/simulation.ts";
-import { FileService, GeolocationService, SimulationClock } from "../src/services/interfaces.ts";
+import { FileService, GeolocationService, SimulationClock, type GeographicPosition } from "../src/services/interfaces.ts";
+import type { CameraPose } from "../src/viewmodel/cameraFraming.ts";
 import { sphereCenterAt } from "../src/viewmodel/particleSphere.ts";
 import {
     PICK_REQUIRES_RESET_MESSAGE,
     SimulationViewModel
 } from "../src/viewmodel/simulationViewModel.ts";
-import { FakeFiles, eciToEcef } from "./helpers.js";
+import { FakeFiles, eciToEcef } from "./helpers.ts";
 
 // --------------------------------------------------
 // Implementazioni finte delle interfacce
 // --------------------------------------------------
 
 class FakeClock extends SimulationClock {
-    running = false;
-    seconds = 0;
-    #listeners = [];
+    #running = false;
+    #seconds = 0;
+    #listeners: (() => void)[] = [];
 
-    onTick(listener) {
+    override get running(): boolean {
+        return this.#running;
+    }
+
+    override set running(value: boolean) {
+        this.#running = value;
+    }
+
+    override get seconds(): number {
+        return this.#seconds;
+    }
+
+    override set seconds(value: number) {
+        this.#seconds = value;
+    }
+
+    override onTick(listener: () => void): void {
         this.#listeners.push(listener);
     }
 
-    reset() {
+    override reset(): void {
         this.seconds = 0;
     }
 
     // Scatto dell'orologio all'istante "seconds".
-    tick(seconds) {
+    tick(seconds: number): void {
         this.seconds = seconds;
         this.#listeners.forEach((listener) => listener());
     }
 }
 
 class FakeGeolocation extends GeolocationService {
-    constructor(position) {
+    position: GeographicPosition | undefined;
+
+    constructor(position?: GeographicPosition) {
         super();
         this.position = position;
     }
 
-    getCurrentPosition() {
+    override getCurrentPosition(): Promise<GeographicPosition | undefined> {
         return Promise.resolve(this.position);
     }
 }
@@ -56,14 +75,14 @@ class FakeGeolocation extends GeolocationService {
 // Strumenti
 // --------------------------------------------------
 
-let clock;
-let files;
-let simulation;
-let vm;
-let events;
+let clock: FakeClock;
+let files: FakeFiles;
+let simulation: Simulation;
+let vm: SimulationViewModel;
+let events: unknown[]; // Eventi emessi: nome, oppure [nome, argomento]
 
 // ViewModel con "particles" particelle; "position" è la posizione del PC.
-function createViewModel(position, particles = 1) {
+function createViewModel(position?: GeographicPosition, particles = 1): void {
     clock = new FakeClock();
     files = new FakeFiles();
     simulation = new Simulation();
@@ -72,13 +91,13 @@ function createViewModel(position, particles = 1) {
         vm.particlesControl.add();
     }
     events = [];
-    ["change", "error", "startPositionLocated"].forEach((name) => {
-        vm.on(name, (arg) => events.push(arg === undefined ? name : [name, arg]));
+    (["change", "error", "startPositionLocated"] as const).forEach((name) => {
+        vm.on(name, (arg?: string) => events.push(arg === undefined ? name : [name, arg]));
     });
 }
 
 // Simulazione avviata e poi messa in pausa dopo qualche istante.
-function runAndPause() {
+function runAndPause(): void {
     vm.togglePlay();
     clock.tick(100);
     vm.togglePlay();
@@ -95,7 +114,10 @@ beforeEach(function () {
 describe("dipendenze", function () {
     it("accetta solo implementazioni delle interfacce", function () {
         const geolocation = new FakeGeolocation();
-        const create = (...services) => () => new SimulationViewModel(new Simulation(), ...services);
+        // Accetta servizi qualsiasi, anche quelli che il controllo dei tipi rifiuterebbe.
+        const create = (...services: object[]) => () => new SimulationViewModel(
+            new Simulation(), ...services as [SimulationClock, GeolocationService, FileService]
+        );
         expect(create({}, geolocation, files)).toThrow(TypeError);
         expect(create(new FakeClock(), {}, files)).toThrow(TypeError);
         expect(create(new FakeClock(), geolocation, {})).toThrow(TypeError);
@@ -131,7 +153,7 @@ describe("avvio e arresto", function () {
         expect(clock.isAtStart()).toBe(true);
         expect(simulation.time).toBe(0);
         expect(vm.frame.seconds).toBe(0);
-        expect(vm.selectedParticle.trajectory("eci").points).toHaveLength(1);
+        expect(vm.selectedParticle!.trajectory("eci").points).toHaveLength(1);
         expect(events).toEqual(["error", "change"]);
     });
 
@@ -206,7 +228,7 @@ describe("condizioni iniziali", function () {
         const position = simulation.particles.items[0].state.position;
         const sinLatitude = position.z / Cesium.Cartesian3.magnitude(position);
         expect(vm.frame.status.coriolisMs2).toBeCloseTo(2 * 7.292115e-5 * 1000 * sinLatitude, 9);
-        expect(vm.visibility.coriolis.ecef).toBe(true);
+        expect(vm.visibility!.coriolis.ecef).toBe(true);
     });
 
     it("la terna modificata determina l'altra", function () {
@@ -308,8 +330,8 @@ describe("maniglia della posizione iniziale", function () {
 
     it("lo stato a un istante contiene la posa della maniglia, uguale alla terna locale relativa", function () {
         const { handles, selected } = vm.frame;
-        expect(handles.position).toEqual(selected.referenceFrames.ecef);
-        expect(vm.startPositionControl.handleSize).toBe(vm.selectedParticle.radius);
+        expect(handles!.position).toEqual(selected!.referenceFrames.ecef);
+        expect(vm.startPositionControl.handleSize).toBe(vm.selectedParticle!.radius);
     });
 });
 
@@ -322,7 +344,7 @@ describe("maniglie della velocità iniziale", function () {
         expect(ecef.beginDrag()).toBe(true);
         ecef.drag(1000 * 600 / 3.6); // Lunghezza di 1000 km/h nella scena
         expect(ecef.magnitude).toBeCloseTo(2000, 9);
-        expect(eci.magnitude).not.toBeCloseTo(absolute, 0);
+        expect(eci.magnitude).not.toBeCloseTo(absolute!, 0);
 
         eci.setHandleMode("azimuth");
         eci.beginDrag();
@@ -349,7 +371,7 @@ describe("maniglie della velocità iniziale", function () {
 
     it("a t = 0 hanno la posa delle terne locali", function () {
         const { handles, selected } = vm.frame;
-        expect(handles.velocities).toEqual(selected.referenceFrames);
+        expect(handles!.velocities).toEqual(selected!.referenceFrames);
     });
 });
 
@@ -381,9 +403,9 @@ describe("particelle", function () {
         let changes = 0;
         vm.on("change", () => changes++);
         vm.setVisibility("track", "eci", false);
-        vm.selectedParticle.setVisibility("track", "ecef", false);
+        vm.selectedParticle!.setVisibility("track", "ecef", false);
         expect(changes).toBe(2);
-        expect(vm.visibility.track).toEqual({ eci: false, ecef: false });
+        expect(vm.visibility!.track).toEqual({ eci: false, ecef: false });
     });
 
     it("i controlli, la visibilità e lo stato seguono la particella selezionata", function () {
@@ -392,14 +414,14 @@ describe("particelle", function () {
         vm.particlesControl.add();
         expect(shownLongitude()).toBeGreaterThan(7.1);
         expect(vm.velocityControls.ecef.magnitude).toBe(0);
-        expect(vm.visibility.track.eci).toBe(true);
+        expect(vm.visibility!.track.eci).toBe(true);
         vm.startPositionControl.setAltitude(50);
 
         vm.particlesControl.select(1);
         expect(shownLongitude()).toBe(7.1);
         expect(vm.startPositionControl.altitude).toBe(0);
         expect(vm.velocityControls.ecef.magnitude).toBe(1000);
-        expect(vm.visibility.track.eci).toBe(false);
+        expect(vm.visibility!.track.eci).toBe(false);
         expect(vm.frame.status.speedEcefKmh).toBeCloseTo(1000, 6);
         expect(vm.frame.selected).toBe(vm.frame.particles[1]);
     });
@@ -452,7 +474,7 @@ describe("visualizzazione", function () {
         vm.setCameraMode("ecef");
         vm.setVisibility("track", "eci", false);
         expect(vm.cameraMode).toBe("ecef");
-        expect(vm.visibility.track.eci).toBe(false);
+        expect(vm.visibility!.track.eci).toBe(false);
         expect(events).toEqual(["change", "change"]);
     });
 
@@ -460,28 +482,28 @@ describe("visualizzazione", function () {
         ["cameraMode", "pickMode", "visibility", "particlesControl", "startPositionControl", "velocityControls"]
             .forEach((name) => {
                 expect(() => {
-                    vm[name] = undefined;
+                    (vm as unknown as Record<string, unknown>)[name] = undefined;
                 }, name).toThrow(TypeError);
             });
         expect(() => {
-            vm.visibility.track.eci = false;
+            vm.visibility!.track.eci = false;
         }).toThrow(TypeError);
         expect(() => {
-            vm.visibility.track = {};
+            vm.visibility!.track = { eci: false, ecef: false };
         }).toThrow(TypeError);
-        expect(vm.visibility.track.eci).toBe(true);
+        expect(vm.visibility!.track.eci).toBe(true);
     });
 
     it("lo stato di un istante è immutabile e gli eventi sono emessi solo dal ViewModel", function () {
         const { frame } = vm;
         [
             () => { frame.seconds = 1; },
-            () => { frame.particles[7] = {}; },
+            () => { frame.particles[7] = frame.selected!; },
             () => { frame.status.timeSeconds = 1; },
-            () => { frame.selected.sphereCenterEcef.x = 0; },
-            () => { frame.selected.trajectoryTransforms.eci[0] = 2; }
+            () => { frame.selected!.sphereCenterEcef.x = 0; },
+            () => { (frame.selected!.trajectoryTransforms.eci as unknown as number[])[0] = 2; }
         ].forEach((change) => expect(change).toThrow(TypeError));
-        expect(vm.emit).toBeUndefined();
+        expect("emit" in vm).toBe(false);
 
         // Il modello non è bloccato: la simulazione continua.
         clock.tick(60);
@@ -494,7 +516,7 @@ describe("telecamere", function () {
     const TAN_HALF_FOV = Math.tan(Cesium.Math.toRadians(30));
 
     // Distanza tra le posizioni delle pose di due telecamere.
-    function poseDistance(a, b) {
+    function poseDistance(a: CameraPose, b: CameraPose): number {
         return Cesium.Cartesian3.distance(a.position, b.position);
     }
 
@@ -539,7 +561,7 @@ describe("scale dei vettori", function () {
     it("ai poli la freccia di Coriolis è lunga circa il doppio di quella della velocità relativa", function () {
         vm.startPositionControl.setLatitude(90);
         vm.velocityControls.ecef.setMagnitude(1000);
-        const { velocities, coriolis } = vm.frame.selected;
+        const { velocities, coriolis } = vm.frame.selected!;
         const velocityLength = Cesium.Cartesian3.magnitude(velocities.ecef.vector) * vm.velocityScale;
         const coriolisLength = Cesium.Cartesian3.magnitude(coriolis.vector) * vm.coriolisScale;
         expect(coriolisLength / velocityLength).toBeGreaterThan(1.9);
@@ -549,7 +571,7 @@ describe("scale dei vettori", function () {
 
 describe("stato a un istante", function () {
     it("avanza a ogni scatto dell'orologio; a tempo fermo non si ricalcola", function () {
-        const instants = [];
+        const instants: number[] = [];
         vm.on("frame", ({ seconds }) => instants.push(seconds));
         clock.tick(500);
         const { frame } = vm;
@@ -571,7 +593,7 @@ describe("stato a un istante", function () {
         expect(frame.status.latitudeDeg).toBeCloseTo(45, 9);
         expect(frame.status.longitudeDeg).toBeCloseTo(7.1, 9);
         expect(frame.status.timeSeconds).toBe(0);
-        const { eci, ecef } = frame.selected.referenceFrames;
+        const { eci, ecef } = frame.selected!.referenceFrames;
         expect(Cesium.Cartesian3.distance(eci.position, ecef.position)).toBeLessThan(1e-6);
     });
 
@@ -589,7 +611,7 @@ describe("stato a un istante", function () {
     it("la terna ECI ruota rispetto a quella ECEF", function () {
         clock.tick(3600);
         const { frame } = vm;
-        const { eci, ecef } = frame.selected.referenceFrames;
+        const { eci, ecef } = frame.selected!.referenceFrames;
         expect(Cesium.Cartesian3.distance(eci.position, ecef.position)).toBeGreaterThan(1000);
         // Vista dalla Terra, la terna ECI è ruotata all'indietro
         // dell'angolo di cui la Terra ha ruotato.
@@ -598,30 +620,30 @@ describe("stato a un istante", function () {
     });
 
     it("le traiettorie crescono con il tempo e ripartono al Reset", function () {
-        const before = vm.selectedParticle.trajectory("ecef");
+        const before = vm.selectedParticle!.trajectory("ecef");
         clock.tick(600);
         clock.tick(1200);
-        expect(vm.selectedParticle.trajectory("ecef").points).toHaveLength(3);
-        expect(vm.selectedParticle.trajectory("eci").points).toHaveLength(3);
+        expect(vm.selectedParticle!.trajectory("ecef").points).toHaveLength(3);
+        expect(vm.selectedParticle!.trajectory("eci").points).toHaveLength(3);
 
         vm.stop();
-        const after = vm.selectedParticle.trajectory("ecef");
+        const after = vm.selectedParticle!.trajectory("ecef");
         expect(after.points).toHaveLength(1);
         expect(after.revision).toBeGreaterThan(before.revision);
     });
 
     it("dà solo i punti non ancora disegnati delle traiettorie, come copie", function () {
-        const { points, revision } = vm.selectedParticle.trajectory("eci");
+        const { points, revision } = vm.selectedParticle!.trajectory("eci");
         const drawn = { revision: revision, count: points.length };
         clock.tick(600);
-        const { points: added } = vm.selectedParticle.trajectory("eci", drawn);
+        const { points: added } = vm.selectedParticle!.trajectory("eci", drawn);
         const modelPoints = simulation.particles.items[0].trajectories.eci.points;
         // Disegnati nel centro della sfera, non nel baricentro.
         expect(added).toEqual([sphereCenterAt(modelPoints[1], simulation.earth.model)]);
         expect(added[0]).not.toBe(modelPoints[1]);
 
         vm.stop();
-        expect(vm.selectedParticle.trajectory("eci", drawn).points).toHaveLength(1);
+        expect(vm.selectedParticle!.trajectory("eci", drawn).points).toHaveLength(1);
     });
 
     it("espone l'asse di rotazione del modello di Terra", function () {
@@ -677,12 +699,12 @@ describe("posizione geografica del PC", function () {
 
 describe("file delle particelle", function () {
     // Contenuto del file salvato.
-    const savedContent = () => JSON.parse(files.saved.text);
+    const savedContent = () => JSON.parse(files.saved!.text);
 
     // Riapre il file salvato in una scena nuova, con una particella in più
     // da sostituire.
-    async function reopenInNewScene(position) {
-        const content = files.saved.text;
+    async function reopenInNewScene(position?: GeographicPosition): Promise<void> {
+        const content = files.saved!.text;
         createViewModel(position);
         files.content = content;
         await vm.particlesControl.open();
@@ -693,7 +715,7 @@ describe("file delle particelle", function () {
         vm.velocityControls.ecef.change({ magnitude: 500, azimuthDeg: 90, elevationDeg: 30 });
         vm.setVisibility("velocity", "eci", false);
         await vm.particlesControl.save();
-        expect(files.saved.name).toBe("particelle.json");
+        expect(files.saved!.name).toBe("particelle.json");
         expect(savedContent()).toEqual({
             version: 1,
             selected: 1,
@@ -716,8 +738,8 @@ describe("file delle particelle", function () {
         const { magnitude, azimuthDeg } = vm.velocityControls.ecef.coordinates;
         await vm.particlesControl.save();
         const { velocity } = savedContent().elements[0];
-        expect(velocity.magnitude).toBeCloseTo(magnitude, 6);
-        expect(velocity.azimuth).toBeCloseTo(azimuthDeg, 6);
+        expect(velocity.magnitude).toBeCloseTo(magnitude!, 6);
+        expect(velocity.azimuth).toBeCloseTo(azimuthDeg!, 6);
 
         await reopenInNewScene();
         expect(vm.velocityControls.eci.coordinates.magnitude).toBeCloseTo(0, 3);
@@ -737,7 +759,7 @@ describe("file delle particelle", function () {
         expect(vm.particlesControl.entries.map(({ name }) => name)).toEqual(["Particella 2", "Particella 3"]);
         expect(vm.particlesControl.selectedId).toBe(2);
         expect(vm.startPositionControl.coordinates).toEqual({ latitudeDeg: -30, longitudeDeg: 200, altitude: 50000 });
-        expect(vm.visibility.track).toEqual({ eci: true, ecef: false });
+        expect(vm.visibility!.track).toEqual({ eci: true, ecef: false });
         expect(Object.keys(vm.frame.particles)).toHaveLength(2);
         await vm.particlesControl.save();
         expect(savedContent()).toEqual(content);
@@ -753,18 +775,18 @@ describe("file delle particelle", function () {
 
     it("in pausa si salva la situazione a t = 0 ma non si apre; durante la simulazione nessuno dei due", async function () {
         await vm.particlesControl.save();
-        const atStart = files.saved.text;
+        const atStart = files.saved!.text;
         runAndPause();
         expect([vm.particlesControl.canEdit, vm.particlesControl.canSave]).toEqual([false, true]);
         await vm.particlesControl.save();
-        expect(files.saved.text).toBe(atStart);
+        expect(files.saved!.text).toBe(atStart);
         vm.togglePlay();
         expect([vm.particlesControl.canEdit, vm.particlesControl.canSave]).toEqual([false, false]);
     });
 
     it("l'apertura non cambia il modello di Terra né la telecamera attiva", async function () {
         await vm.particlesControl.save();
-        files.content = files.saved.text;
+        files.content = files.saved!.text;
         vm.setSphericalEarth(false);
         vm.setCameraMode("ecef");
         await vm.particlesControl.open();

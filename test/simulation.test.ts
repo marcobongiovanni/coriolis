@@ -7,6 +7,7 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
+import type { Particle } from "../src/model/particle.ts";
 import { OMEGA } from "../src/model/rotationAxis.ts";
 import {
     EARTH_RADIUS,
@@ -18,10 +19,10 @@ import {
     SPHERICAL_EARTH
 } from "../src/model/earth.ts";
 import { Simulation } from "../src/model/simulation.ts";
-import { createSimulation, eciToEcef } from "./helpers.js";
+import { createSimulation, eciToEcef, type SimulationOptions } from "./helpers.ts";
 
 // Latitudine geodetica [°] della particella all'istante t (s).
-function latitudeAt(simulation, t) {
+function latitudeAt(simulation: Simulation, t: number): number {
     const ecef = eciToEcef(simulation.particles.items[0].state.position, OMEGA * t);
     return Cesium.Math.toDegrees(Cesium.Cartographic.fromCartesian(ecef).latitude);
 }
@@ -58,7 +59,7 @@ describe("gravità", function () {
         const C3 = Cesium.Cartesian3;
         const h = 1; // [m] passo delle differenze finite
         [new C3(4e6, 3e6, 4.5e6), new C3(6.4e6, 0, 0), new C3(0, 0, 6.36e6)].forEach((p) => {
-            const gradient = ["x", "y", "z"].map((axis) => {
+            const gradient = (["x", "y", "z"] as const).map((axis) => {
                 const plus = C3.clone(p);
                 const minus = C3.clone(p);
                 plus[axis] += h;
@@ -146,7 +147,7 @@ describe("distanza dalla superficie", function () {
         const surface = Cesium.Cartesian3.fromDegrees(-60, 45, 0);
         [0, 500e3, 2000e3].forEach((height) => {
             const point = earth.pointAboveSurface(surface, height, new Cesium.Cartesian3());
-            expect(Cesium.Cartesian3.distance(earth.ellipsoidPoint(point), surface)).toBeLessThan(1e-3);
+            expect(Cesium.Cartesian3.distance(earth.ellipsoidPoint(point)!, surface)).toBeLessThan(1e-3);
         });
     });
 
@@ -342,18 +343,18 @@ describe("scivolamento", function () {
 
     // Simulazione con la particella sulla superficie, lanciata in
     // orizzontale.
-    function createSliding(spherical, velocity) {
+    function createSliding(spherical: boolean, velocity: SimulationOptions): Simulation {
         return createSimulation({ spherical, altitudeKm: 0, latitude: 68, ...velocity });
     }
 
     // Componente della velocità lungo la normale locale [m/s].
-    function normalSpeed({ state }) {
+    function normalSpeed({ state }: Particle): number {
         return C3.dot(state.velocity, state.normal);
     }
 
     // Avanza con fotogrammi di durata irregolare, come nell'applicazione, e
     // chiama check(particle) a ognuno.
-    function advance(simulation, seconds, check) {
+    function advance(simulation: Simulation, seconds: number, check: (particle: Particle) => void): void {
         const particle = simulation.particles.items[0];
         for (let i = 0; simulation.time < seconds; i++) {
             simulation.advanceTo(simulation.time + 9.6 + 0.4 * (i % 3));
@@ -406,7 +407,7 @@ describe("scivolamento", function () {
 
     it.each([true, false])("si stacca solo oltre la velocità orbitale (Terra sferica: %s)", function (spherical) {
         // Quota massima raggiunta in 10 minuti [m].
-        const maxAltitude = (magnitude) => {
+        const maxAltitude = (magnitude: number) => {
             let max = 0;
             advance(createSliding(spherical, { eci: { magnitude, azimuthDeg: 90, elevationDeg: 0 } }), 600, ({ state }) => {
                 max = Math.max(max, state.altitude);

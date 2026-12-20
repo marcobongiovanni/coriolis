@@ -8,7 +8,7 @@ import * as Cesium from "cesium";
 import { EnuFrame } from "../src/model/enuFrame.ts";
 import { OMEGA } from "../src/model/rotationAxis.ts";
 import { Camera } from "../src/viewmodel/camera.ts";
-import { createSystemNodes, eciToEcef } from "./helpers.js";
+import { createSystemNodes, eciToEcef } from "./helpers.ts";
 
 const C3 = Cesium.Cartesian3;
 
@@ -60,7 +60,7 @@ describe("posa", function () {
 
 describe("inquadratura iniziale", function () {
     // Inquadratura iniziale, in ECEF, per un punto a quota 125 km.
-    function framingAt(longitudeDeg, latitudeDeg, tanHalfFovWidth) {
+    function framingAt(longitudeDeg: number, latitudeDeg: number, tanHalfFovWidth: number) {
         const { eci: world, ecef: earth } = createSystemNodes();
         const camera = new Camera(world);
         const frame = earth.addChild(new EnuFrame());

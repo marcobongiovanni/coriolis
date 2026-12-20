@@ -5,7 +5,38 @@
 // dist/sandcastle.js da incollare in Sandcastle.
 // ============================================================
 
-import { test, expect } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import type { Cartesian3, PositionProperty } from "cesium";
+import type { ReferenceSystem } from "../src/geometry/referenceFrames.ts";
+import type { VectorCoordinates } from "../src/model/localVector.ts";
+
+// Punto nella pagina.
+interface PagePoint {
+    x: number;
+    y: number;
+}
+
+// Punto o versore (ECEF).
+interface Vector3 extends PagePoint {
+    z: number;
+}
+
+// Posa della telecamera (ECEF).
+interface Pose {
+    position: Vector3;
+    direction: Vector3;
+    up: Vector3;
+}
+
+// Evento touch del protocollo di debug del browser.
+type TouchEventType = "touchStart" | "touchMove" | "touchEnd";
+
+// Opzioni di drag().
+interface DragOptions {
+    button?: "left" | "right" | "middle";
+    modifier?: string;
+    pause?: number;
+}
 
 // --------------------------------------------------
 // Strumenti
@@ -17,8 +48,8 @@ import { test, expect } from "@playwright/test";
 // - errori di rendering: Cesium li intercetta, mostra "An error
 //   occurred while rendering" e li scrive in console.error.
 // Poi aggiunge "particles" particelle (all'avvio non ce ne sono).
-async function openApp(page, { particles = 1 } = {}) {
-    const errors = [];
+async function openApp(page: Page, { particles = 1 } = {}): Promise<string[]> {
+    const errors: string[] = [];
     page.on("pageerror", function (error) {
         errors.push(error.message);
     });
@@ -51,49 +82,49 @@ async function openApp(page, { particles = 1 } = {}) {
 
 // Verifica che non ci siano stati errori: eccezioni, messaggi di
 // errore di rendering e errori segnalati da scene.renderError.
-async function expectNoErrors(page, errors) {
+async function expectNoErrors(page: Page, errors: string[]): Promise<void> {
     const renderErrors = await page.evaluate(() => window.__renderErrors);
     expect([...errors, ...renderErrors]).toEqual([]);
 }
 
-const playButton = (page) => page.getByRole("button", { name: /^(Avvia|Pausa)$/ });
-const stopButton = (page) => page.getByRole("button", { name: "Stop (reset)" });
-const pickButton = (page) => page.locator("#simPanel .sim-text-button");
-const addButton = (page) => page.getByRole("button", { name: "Aggiungi" });
-const removeButton = (page) => page.getByRole("button", { name: "Rimuovi" });
-const particleList = (page) => page.getByRole("listbox", { name: "Particelle" });
+const playButton = (page: Page) => page.getByRole("button", { name: /^(Avvia|Pausa)$/ });
+const stopButton = (page: Page) => page.getByRole("button", { name: "Stop (reset)" });
+const pickButton = (page: Page) => page.locator("#simPanel .sim-text-button");
+const addButton = (page: Page) => page.getByRole("button", { name: "Aggiungi" });
+const removeButton = (page: Page) => page.getByRole("button", { name: "Rimuovi" });
+const particleList = (page: Page) => page.getByRole("listbox", { name: "Particelle" });
 
 // Valore numerico di una riga della sezione Stato (es. "Tempo").
-async function statusValue(page, label) {
+async function statusValue(page: Page, label: string): Promise<number> {
     const text = await page.locator(".sim-status").textContent();
-    const line = text.split("\n").find((l) => l.startsWith(label + ":"));
-    return parseFloat(line.slice(label.length + 1).trim());
+    const line = text!.split("\n").find((l) => l.startsWith(label + ":"));
+    return parseFloat(line!.slice(label.length + 1).trim());
 }
 
 // Scrive "value" nel campo "field" e conferma con Invio.
-async function setField(field, value) {
+async function setField(field: Locator, value: number): Promise<void> {
     await field.fill(String(value));
     await field.press("Enter");
 }
 
 // Rettangolo della vista 3D nella pagina: { x, y, width, height }.
-function viewBox(page) {
-    return page.locator("#cesiumContainer canvas").first().boundingBox();
+async function viewBox(page: Page) {
+    return (await page.locator("#cesiumContainer canvas").first().boundingBox())!;
 }
 
 // Centro della vista 3D nella pagina.
-async function viewCenter(page) {
+async function viewCenter(page: Page): Promise<PagePoint> {
     const box = await viewBox(page);
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 // Distanza tra due punti (o differenza tra due versori).
-function distance(a, b) {
+function distance(a: Vector3, b: Vector3): number {
     return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
 // Posa attuale della telecamera (in ECEF) e tempo simulato.
-function cameraPose(page) {
+function cameraPose(page: Page) {
     return page.evaluate(() => {
         const { viewer } = window.__coriolis;
         const camera = viewer.camera;
@@ -112,7 +143,9 @@ function cameraPose(page) {
 // "button", tenendo premuto l'eventuale tasto "modifier". Prima del
 // rilascio il mouse si ferma per "pause" ms: senza pausa una rotazione
 // della scena prosegue per inerzia.
-async function drag(page, from, to, { button = "left", modifier, pause = 150 } = {}) {
+async function drag(
+    page: Page, from: PagePoint, to: PagePoint, { button = "left", modifier, pause = 150 }: DragOptions = {}
+): Promise<void> {
     if (modifier) {
         await page.keyboard.down(modifier);
     }
@@ -127,7 +160,7 @@ async function drag(page, from, to, { button = "left", modifier, pause = 150 } =
 }
 
 // Avvia la simulazione, attende e la mette in pausa.
-async function runFor(page, milliseconds) {
+async function runFor(page: Page, milliseconds: number): Promise<void> {
     await playButton(page).click();
     await page.waitForTimeout(milliseconds);
     await playButton(page).click();
@@ -156,7 +189,7 @@ test("la trasparenza indipendente dall'ordine è disattivata", async ({ page }) 
 // frazione attesa della larghezza ("width") o dell'altezza ("height")
 // della vista. Se la frazione è al massimo 1, il disco deve stare
 // tutto dentro la vista lungo quel lato.
-async function expectEarthExtentFraction(page, side, fraction) {
+async function expectEarthExtentFraction(page: Page, side: "width" | "height", fraction: number): Promise<void> {
     const extent = await page.evaluate((side) => {
         const { viewer } = window.__coriolis;
         const camera = viewer.camera;
@@ -205,7 +238,7 @@ async function expectEarthExtentFraction(page, side, fraction) {
 // (sud-sud-est) ed elevazione 45° nella terna locale della posizione
 // iniziale, con il Nord in alto, la Terra centrata in orizzontale e larga
 // il 95% della vista, la particella a metà altezza.
-async function expectEarthFramedOnStartPosition(page) {
+async function expectEarthFramedOnStartPosition(page: Page): Promise<void> {
     const framing = await page.evaluate(() => {
         const { viewer, viewModel, particle } = window.__coriolis;
         const camera = viewer.camera;
@@ -213,13 +246,13 @@ async function expectEarthFramedOnStartPosition(page) {
 
         // Terna Est-Nord-Su con Su lungo la normale locale del modello
         // di Terra nella posizione iniziale.
-        const normal = particle.initial.normal;
+        const normal = particle!.initial.normal;
         const east = C3.normalize(C3.cross(C3.UNIT_Z, normal, new C3()), new C3());
         const north = C3.cross(normal, east, new C3());
 
         // Verso da cui guarda la telecamera, nella terna Est-Nord-Su.
         const from = C3.negate(camera.directionWC, new C3());
-        const toCanvas = (point) => viewer.scene.cartesianToCanvasCoordinates(point);
+        const toCanvas = (point: Cartesian3) => viewer.scene.cartesianToCanvasCoordinates(point)!;
         const { clientWidth, clientHeight } = viewer.scene.canvas;
         return {
             azimuth: Cesium.Math.toDegrees(Math.atan2(C3.dot(from, east), C3.dot(from, north))),
@@ -227,7 +260,7 @@ async function expectEarthFramedOnStartPosition(page) {
             horizontalAxisZ: camera.rightWC.z,
             upZ: camera.upWC.z,
             earthOffsetX: toCanvas(C3.ZERO).x - clientWidth / 2,
-            particleOffsetY: toCanvas(viewModel.frame.selected.sphereCenterEcef).y - clientHeight / 2
+            particleOffsetY: toCanvas(viewModel.frame.selected!.sphereCenterEcef).y - clientHeight / 2
         };
     });
     expect(framing.azimuth).toBeCloseTo(150, 3);
@@ -256,7 +289,7 @@ test.describe("con la posizione geografica consentita", () => {
     test("la particella parte dalla posizione del PC", async ({ page }) => {
         const errors = await openApp(page);
         await expect.poll(() => page.evaluate(() => {
-            const s = window.__coriolis.particle.startPosition;
+            const s = window.__coriolis.particle!.startPosition;
             return [s.latitudeDeg, s.longitudeDeg];
         })).toEqual([41.9, 12.5]);
         await expect(page.getByLabel("Latitudine [°]")).toHaveValue("41.9");
@@ -347,7 +380,7 @@ test("la longitudine è ciclica tra 0° e 359°", async ({ page }) => {
     await longitude.press("ArrowUp");
     await expect(longitude).toHaveValue("1");
 
-    const longitudeDeg = await page.evaluate(() => window.__coriolis.particle.startPosition.longitudeDeg);
+    const longitudeDeg = await page.evaluate(() => window.__coriolis.particle!.startPosition.longitudeDeg);
     expect(longitudeDeg).toBe(1);
 });
 
@@ -369,8 +402,8 @@ test("velocità relativa e assoluta restano coerenti", async ({ page }) => {
     const relativeKmh = await page.evaluate(() => {
         const { particle } = window.__coriolis;
         const OMEGA = 7.292115e-5;
-        const p = particle.state.position;
-        const v = particle.state.velocity;
+        const p = particle!.state.position;
+        const v = particle!.state.velocity;
         return Math.hypot(v.x + OMEGA * p.y, v.y - OMEGA * p.x, v.z) * 3.6;
     });
     expect(relativeKmh).toBeCloseTo(1000, 6);
@@ -381,7 +414,7 @@ test("velocità relativa e assoluta restano coerenti", async ({ page }) => {
         await page.getByLabel("Modulo [km/h] assoluta (ECI)").inputValue()
     );
     const absoluteKmh = await page.evaluate(() => {
-        const v = window.__coriolis.particle.state.velocity;
+        const v = window.__coriolis.particle!.state.velocity;
         return Math.hypot(v.x, v.y, v.z) * 3.6;
     });
     expect(absoluteField).toBeCloseTo(absoluteKmh, 2);
@@ -394,11 +427,11 @@ test("le caselle di Visualizzazione nascondono e mostrano gli oggetti", async ({
     const isShown = () => page.evaluate(() => {
         const s = window.__coriolis.sceneObjects;
         return {
-            arrowEci: s.arrows.eci.show,
-            arrowEcef: s.arrows.ecef.show,
-            frameEci: s.frames.eci.every((p) => p.show),
-            frameEcef: s.frames.ecef.every((p) => p.show),
-            coriolis: s.coriolisArrow.show
+            arrowEci: s.arrows!.eci.show,
+            arrowEcef: s.arrows!.ecef.show,
+            frameEci: s.frames!.eci.every((p) => p.show),
+            frameEcef: s.frames!.ecef.every((p) => p.show),
+            coriolis: s.coriolisArrow!.show
         };
     });
 
@@ -449,7 +482,7 @@ test("la rotella fa zoom verso il punto sotto il mouse", async ({ page }) => {
 
     expect(after.distance).toBeLessThan(before.distance - 1e6);
     // Il punto sotto il mouse non si sposta (a meno di 1 km).
-    expect(distance(after.picked, before.picked)).toBeLessThan(1000);
+    expect(distance(after.picked!, before.picked!)).toBeLessThan(1000);
 
     // Indietro: la telecamera si allontana.
     await page.mouse.wheel(0, 300);
@@ -460,7 +493,7 @@ test("la rotella fa zoom verso il punto sotto il mouse", async ({ page }) => {
 
 // Angolo [°] tra la direzione di vista e il piano equatoriale e
 // longitudine [°] verso cui guarda la telecamera.
-function viewAngles({ direction }) {
+function viewAngles({ direction }: Pick<Pose, "direction">) {
     const degrees = 180 / Math.PI;
     return {
         elevation: Math.asin(direction.z) * degrees,
@@ -470,12 +503,12 @@ function viewAngles({ direction }) {
 
 // Componente Z dell'asse orizzontale dello schermo: 0 se è perpendicolare
 // all'asse polare.
-function horizontalAxisZ({ direction, up }) {
+function horizontalAxisZ({ direction, up }: Pose): number {
     return direction.x * up.y - direction.y * up.x;
 }
 
 // Distanza dal centro della Terra.
-function earthDistance({ position }) {
+function earthDistance({ position }: Pose): number {
     return Math.hypot(position.x, position.y, position.z);
 }
 
@@ -547,7 +580,7 @@ test("inerzia: la rotazione prosegue su entrambi gli assi, rallenta e si ferma",
     const end = viewAngles(stopped);
 
     // Stesso verso del trascinamento, sempre più piano.
-    for (const angle of ["longitude", "elevation"]) {
+    for (const angle of ["longitude", "elevation"] as const) {
         expect(released[angle]).toBeLessThan(start[angle]);
         expect(later[angle]).toBeLessThan(released[angle] - 0.5);
         expect(end[angle]).toBeLessThan(later[angle]);
@@ -625,7 +658,7 @@ test("i comandi predefiniti di Cesium e il loro aiuto non ci sono", async ({ pag
         expectSamePose(await cameraPose(page), before);
     };
     await expect(page.locator(".cesium-navigation-help-button")).toHaveCount(0);
-    for (const button of ["right", "middle"]) {
+    for (const button of ["right", "middle"] as const) {
         for (const modifier of [undefined, "Shift", "Control"]) {
             await drag(page, center, to, { button, modifier });
             await unchanged();
@@ -649,7 +682,7 @@ test("touch: un dito ruota la scena, il pizzico avvicina senza ruotare", async (
     const center = await viewCenter(page);
     const touch = await page.context().newCDPSession(page);
     // Evento touch con le dita nelle posizioni date (nella pagina).
-    const send = (type, ...points) => touch.send("Input.dispatchTouchEvent", {
+    const send = (type: TouchEventType, ...points: [number, number][]) => touch.send("Input.dispatchTouchEvent", {
         type, touchPoints: points.map(([dx, dy], id) => ({ x: center.x + dx, y: center.y + dy, id }))
     });
 
@@ -676,7 +709,7 @@ test("touch: un dito ruota la scena, il pizzico avvicina senza ruotare", async (
 
 // Ruota un vettore ECEF attorno all'asse Z come fa la Terra in "dt"
 // secondi, visto da ECEF: un punto fermo in ECI, in ECEF ruota di -ω·dt.
-function rotateEcef(v, dt) {
+function rotateEcef(v: Vector3, dt: number): Vector3 {
     const angle = -7.292115e-5 * dt;
     return {
         x: Math.cos(angle) * v.x - Math.sin(angle) * v.y,
@@ -686,7 +719,7 @@ function rotateEcef(v, dt) {
 }
 
 // Stessa posa, a meno di errori numerici.
-function expectSamePose(a, b) {
+function expectSamePose(a: Pose, b: Pose): void {
     expect(distance(a.position, b.position)).toBeLessThan(1);
     expect(distance(a.direction, b.direction)).toBeLessThan(1e-9);
     expect(distance(a.up, b.up)).toBeLessThan(1e-9);
@@ -694,7 +727,7 @@ function expectSamePose(a, b) {
 
 // Pan con Ctrl + trascinamento sinistro da "from" a "to" (coordinate
 // nella pagina).
-async function panDrag(page, from, to) {
+async function panDrag(page: Page, from: PagePoint, to: PagePoint): Promise<void> {
     await drag(page, from, to, { modifier: "Control" });
 }
 
@@ -779,7 +812,7 @@ test("pan con Ctrl + trascinamento sinistro: trasla senza ruotare", async ({ pag
         const after = await page.evaluate((grabbed) => {
             const { viewer } = window.__coriolis;
             const camera = viewer.camera;
-            const p = new Cesium.Cartesian3(grabbed.x, grabbed.y, grabbed.z);
+            const p = new Cesium.Cartesian3(grabbed!.x, grabbed!.y, grabbed!.z);
             return {
                 screen: viewer.scene.cartesianToCanvasCoordinates(p),
                 position: Cesium.Cartesian3.clone(camera.positionWC),
@@ -792,8 +825,8 @@ test("pan con Ctrl + trascinamento sinistro: trasla senza ruotare", async ({ pag
         expect(distance(after.direction, before.direction)).toBeLessThan(1e-9);
 
         // Il punto afferrato ha seguito il cursore.
-        expect(Math.abs(after.screen.x - (start.x + delta.x))).toBeLessThan(2);
-        expect(Math.abs(after.screen.y - (start.y + delta.y))).toBeLessThan(2);
+        expect(Math.abs(after.screen!.x - (start.x + delta.x))).toBeLessThan(2);
+        expect(Math.abs(after.screen!.y - (start.y + delta.y))).toBeLessThan(2);
     }
     await expectNoErrors(page, errors);
 });
@@ -810,7 +843,7 @@ test("pan verticale in ECI: la Terra supera il centro della vista", async ({ pag
         const { viewer } = window.__coriolis;
         const center = viewer.scene.cartesianToCanvasCoordinates(Cesium.Cartesian3.ZERO);
         return {
-            centerY: center.y,
+            centerY: center!.y,
             direction: Cesium.Cartesian3.clone(viewer.camera.directionWC)
         };
     });
@@ -833,7 +866,7 @@ test("pan verticale in ECI: la Terra supera il centro della vista", async ({ pag
 test("stato: la Posizione della particella si aggiorna durante la simulazione", async ({ page }) => {
     const errors = await openApp(page);
     const statusLines = async () =>
-        (await page.locator(".sim-status").textContent()).split("\n");
+        (await page.locator(".sim-status").textContent())!.split("\n");
 
     // Voci dello stato, nell'ordine; nessuna voce "Angolo".
     const labels = (await statusLines()).map((line) => line.split(":")[0]);
@@ -841,13 +874,13 @@ test("stato: la Posizione della particella si aggiorna durante la simulazione", 
 
     async function position() {
         const line = (await statusLines()).find((l) => l.startsWith("Posizione:"));
-        const [lat, lon] = line.slice("Posizione:".length).split(",").map(parseFloat);
+        const [lat, lon] = line!.slice("Posizione:".length).split(",").map(parseFloat);
         return { lat, lon };
     }
 
     // A t = 0 la particella è nella posizione iniziale.
     const start = await position();
-    const startPosition = await page.evaluate(() => window.__coriolis.particle.startPosition.coordinates);
+    const startPosition = await page.evaluate(() => window.__coriolis.particle!.startPosition.coordinates);
     expect(start.lat).toBeCloseTo(startPosition.latitudeDeg, 1);
     expect(start.lon).toBeCloseTo(startPosition.longitudeDeg, 1);
 
@@ -869,13 +902,13 @@ test("a ogni frame la sfera è disegnata nell'istante dell'orologio", async ({ p
     // Cesium legge la posizione della sfera.
     await page.evaluate(() => {
         const { viewer, simulation, sceneObjects: { sphere } } = window.__coriolis;
-        const original = sphere.position;
+        const original = sphere!.position;
         window.__delays = [];
-        sphere.position = new Cesium.CallbackProperty((time, result) => {
-            const seconds = Cesium.JulianDate.secondsDifference(time, viewer.clock.startTime);
+        sphere!.position = new Cesium.CallbackProperty((time, result) => {
+            const seconds = Cesium.JulianDate.secondsDifference(time!, viewer.clock.startTime);
             window.__delays.push({ seconds: seconds, delay: seconds - simulation.time });
-            return original.getValue(time, result);
-        }, false);
+            return original!.getValue(time, result);
+        }, false) as unknown as PositionProperty;
     });
     await runFor(page, 1000);
     const delays = await page.evaluate(() => window.__delays);
@@ -913,7 +946,7 @@ test("modello di Terra: Sfera (predefinito) o Ellissoide", async ({ page }) => {
 
 // Visibilità e opacità delle figure di una maniglia, quella della posizione
 // o quella della velocità "system": { modalità: { show, alpha } }.
-const handleState = (page, system) => page.evaluate((system) => {
+const handleState = (page: Page, system?: ReferenceSystem) => page.evaluate((system) => {
     const { positionHandle, velocityHandles } = window.__coriolis.sceneObjects;
     const figures = system ? velocityHandles[system] : positionHandle;
     return Object.fromEntries(Object.entries(figures).map(([mode, { show, alpha }]) => [mode, { show, alpha }]));
@@ -921,13 +954,13 @@ const handleState = (page, system) => page.evaluate((system) => {
 
 // Telecamera puntata sul centro della maniglia da rotta e inclinazione
 // [°] date, alla distanza "range" [m]; attende qualche frame.
-async function lookAtHandle(page, headingDeg, pitchDeg, range) {
+async function lookAtHandle(page: Page, headingDeg: number, pitchDeg: number, range: number): Promise<void> {
     await page.evaluate(([headingDeg, pitchDeg, range]) => {
         const { viewer, viewModel } = window.__coriolis;
         const view = new Cesium.HeadingPitchRange(
             Cesium.Math.toRadians(headingDeg), Cesium.Math.toRadians(pitchDeg), range
         );
-        viewer.camera.lookAt(viewModel.frame.handles.position.position, view);
+        viewer.camera.lookAt(viewModel.frame.handles!.position.position, view);
         viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
     }, [headingDeg, pitchDeg, range]);
     await page.waitForTimeout(300);
@@ -935,27 +968,27 @@ async function lookAtHandle(page, headingDeg, pitchDeg, range) {
 
 // Avvicina la telecamera alla maniglia, vista da Sud-Ovest e dall'alto:
 // i tratti positivi dei tre cilindri sporgono dalla sfera.
-async function zoomOnHandle(page) {
+async function zoomOnHandle(page: Page): Promise<void> {
     await lookAtHandle(page, 45, -35, 1.5e6);
 }
 
 // Posizione nella pagina del punto "point" ({ x, y, z }, ECEF).
-async function pagePoint(page, point) {
+async function pagePoint(page: Page, point: Vector3): Promise<PagePoint> {
     const box = await viewBox(page);
     const p = await page.evaluate(({ x, y, z }) => Cesium.SceneTransforms.worldToWindowCoordinates(
         window.__coriolis.viewer.scene, new Cesium.Cartesian3(x, y, z)
     ), point);
-    return { x: box.x + p.x, y: box.y + p.y };
+    return { x: box.x + p!.x, y: box.y + p!.y };
 }
 
 // Posizione nella pagina del punto a "radii" raggi della sfera dal
 // centro della maniglia lungo il suo asse "axis" (0 = X, 1 = Y, 2 = Z).
-async function handlePoint(page, axis, radii) {
+async function handlePoint(page: Page, axis: number, radii: number): Promise<PagePoint> {
     const point = await page.evaluate(([axis, radii]) => {
         const { viewModel } = window.__coriolis;
-        const { position, axes } = viewModel.frame.handles.position;
+        const { position, axes } = viewModel.frame.handles!.position;
         const offset = Cesium.Cartesian3.multiplyByScalar(
-            axes[axis], radii * viewModel.selectedParticle.radius, new Cesium.Cartesian3()
+            axes[axis], radii * viewModel.selectedParticle!.radius, new Cesium.Cartesian3()
         );
         return Cesium.Cartesian3.add(position, offset, offset);
     }, [axis, radii]);
@@ -990,12 +1023,12 @@ test("maniglia: il trascinamento del cilindro attivo cambia solo la latitudine e
     const latitude = page.getByLabel("Latitudine [°]");
     await latitude.focus();
     await zoomOnHandle(page);
-    const before = await page.evaluate(() => window.__coriolis.particle.startPosition.coordinates);
+    const before = await page.evaluate(() => window.__coriolis.particle!.startPosition.coordinates);
     const camera = await cameraPose(page);
 
     await drag(page, await handlePoint(page, 1, 1.8), await handlePoint(page, 1, 3.5));
 
-    const after = await page.evaluate(() => window.__coriolis.particle.startPosition.coordinates);
+    const after = await page.evaluate(() => window.__coriolis.particle!.startPosition.coordinates);
     expect(after.latitudeDeg).toBeGreaterThan(before.latitudeDeg + 1);
     expect(after.longitudeDeg).toBe(before.longitudeDeg);
     expect(after.altitude).toBe(before.altitude);
@@ -1027,9 +1060,9 @@ test("maniglia: lontano dalla Terra il trascinamento in latitudine non si attenu
     // della maniglia (centro nel centro della Terra) a "deg" gradi verso
     // Nord dal centro della sfera.
     const box = await viewBox(page);
-    const meridianPoint = (deg) => page.evaluate((deg) => {
+    const meridianPoint = (deg: number) => page.evaluate((deg) => {
         const { viewer, viewModel } = window.__coriolis;
-        const { position, axes: [, north] } = viewModel.frame.handles.position;
+        const { position, axes: [, north] } = viewModel.frame.handles!.position;
         const C3 = Cesium.Cartesian3;
         const radius = C3.magnitude(position);
         const u = C3.normalize(position, new C3());
@@ -1040,7 +1073,7 @@ test("maniglia: lontano dalla Terra il trascinamento in latitudine non si attenu
             C3.multiplyByScalar(v, radius * Math.sin(angle), new C3()),
             new C3()
         );
-        const p = Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, point);
+        const p = Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, point)!;
         const onGlobe = Cesium.defined(viewer.camera.pickEllipsoid(p, Cesium.Ellipsoid.WGS84));
         return { x: p.x, y: p.y, onGlobe: onGlobe };
     }, deg);
@@ -1050,7 +1083,7 @@ test("maniglia: lontano dalla Terra il trascinamento in latitudine non si attenu
     expect(near.onGlobe).toBe(false);
     expect(far.onGlobe).toBe(false);
 
-    const latitudeDeg = () => page.evaluate(() => window.__coriolis.particle.startPosition.latitudeDeg);
+    const latitudeDeg = () => page.evaluate(() => window.__coriolis.particle!.startPosition.latitudeDeg);
     await page.mouse.move(box.x + near.x, box.y + near.y, { steps: 10 });
     const latitudeNear = await latitudeDeg();
     await page.mouse.move(box.x + far.x, box.y + far.y, { steps: 20 });
@@ -1124,31 +1157,33 @@ test("ai poli la longitudine non si modifica", async ({ page }) => {
 // Maniglie della velocità iniziale
 // --------------------------------------------------
 
-const velocityField = (page, name, column) => page.getByLabel(`${name} ${column}`);
+const velocityField = (page: Page, name: string, column: string) => page.getByLabel(`${name} ${column}`);
 const RELATIVE = "relativa (ECEF)";
 const ABSOLUTE = "assoluta (ECI)";
 
 // Posizione nella pagina dell'estremità che avrebbe la velocità relativa
 // con le coordinate correnti modificate da "changes".
-async function velocityTip(page, changes = {}) {
+async function velocityTip(page: Page, changes: Partial<VectorCoordinates> = {}): Promise<PagePoint> {
     const point = await page.evaluate((changes) => {
         const { viewModel, particle } = window.__coriolis;
-        const { magnitude, azimuthDeg, elevationDeg } = { ...particle.velocity.ecef.coordinates, ...changes };
+        const { magnitude, azimuthDeg, elevationDeg } = { ...particle!.velocity.ecef.coordinates, ...changes };
         const az = Cesium.Math.toRadians(azimuthDeg);
         const el = Cesium.Math.toRadians(elevationDeg);
         const length = magnitude / 3.6 * 600; // Spazio percorso in 600 s
         const local = new Cesium.Cartesian3(
             length * Math.cos(el) * Math.sin(az), length * Math.cos(el) * Math.cos(az), length * Math.sin(el)
         );
-        const offset = particle.startFrames.ecef.toCartesian(local);
-        return Cesium.Cartesian3.add(viewModel.frame.handles.velocities.ecef.position, offset, offset);
+        const offset = particle!.startFrames.ecef.toCartesian(local);
+        return Cesium.Cartesian3.add(viewModel.frame.handles!.velocities.ecef.position, offset, offset);
     }, changes);
     return pagePoint(page, point);
 }
 
 // Assegna la velocità relativa e avvicina la telecamera alla maniglia,
 // con il focus sul campo "name" della stessa colonna.
-async function showVelocityHandle(page, [magnitude, azimuth, elevation], name) {
+async function showVelocityHandle(
+    page: Page, [magnitude, azimuth, elevation]: [number, number, number], name: string
+): Promise<void> {
     await velocityField(page, "Modulo [km/h]", RELATIVE).fill(String(magnitude));
     await velocityField(page, "Azimuth [°]", RELATIVE).fill(String(azimuth));
     await velocityField(page, "Elevazione [°]", RELATIVE).fill(String(elevation));
@@ -1157,7 +1192,7 @@ async function showVelocityHandle(page, [magnitude, azimuth, elevation], name) {
 }
 
 // Coordinate correnti della velocità relativa.
-const relativeVelocity = (page) => page.evaluate(() => window.__coriolis.particle.velocity.ecef.coordinates);
+const relativeVelocity = (page: Page) => page.evaluate(() => window.__coriolis.particle!.velocity.ecef.coordinates);
 
 test("maniglie della velocità: compare solo quella della colonna che ha il focus", async ({ page }) => {
     const errors = await openApp(page);
@@ -1253,7 +1288,7 @@ test("maniglie della velocità: con vettore verticale il trascinamento dell'azim
 // --------------------------------------------------
 
 // Posizione nella pagina del centro della sfera della particella "id".
-async function spherePoint(page, id) {
+async function spherePoint(page: Page, id: number): Promise<PagePoint> {
     const point = await page.evaluate((id) => {
         const { x, y, z } = window.__coriolis.viewModel.frame.particles[id].sphereCenterEcef;
         return { x, y, z };
@@ -1262,12 +1297,12 @@ async function spherePoint(page, id) {
 }
 
 // Clic al centro della sfera della particella "id".
-async function clickSphere(page, id) {
+async function clickSphere(page: Page, id: number): Promise<void> {
     const { x, y } = await spherePoint(page, id);
     await page.mouse.click(x, y);
 }
 
-const selectedName = (page) => particleList(page).evaluate((list) => list.selectedOptions[0]?.textContent);
+const selectedName = (page: Page) => particleList(page).evaluate((list: HTMLSelectElement) => list.selectedOptions[0]?.textContent);
 
 test("all'avvio non ci sono particelle e i comandi che le riguardano non sono attivi", async ({ page }) => {
     const errors = await openApp(page, { particles: 0 });
@@ -1282,7 +1317,7 @@ test("all'avvio non ci sono particelle e i comandi che le riguardano non sono at
     }
     await expect(page.getByLabel("Latitudine [°]")).toHaveValue("");
     const status = await page.locator(".sim-status").textContent();
-    expect(status.split("\n").map((line) => line.split(/:\s+/)[1])).toEqual(["-", "0.0 s", "-", "-", "-", "-"]);
+    expect(status!.split("\n").map((line) => line.split(/:\s+/)[1])).toEqual(["-", "0.0 s", "-", "-", "-", "-"]);
     await page.getByLabel("Ellissoide").check();
 
     // L'inquadratura iniziale è già quella della prima particella.
@@ -1310,7 +1345,7 @@ test("aggiunta e rimozione delle particelle dall'elenco e dalla scena", async ({
     );
     expect(await selectedName(page)).toBe("Particella 7");
     // L'elenco mostra cinque righe e scorre fino alla selezionata.
-    const { scrollTop, rows } = await particleList(page).evaluate((list) => ({
+    const { scrollTop, rows } = await particleList(page).evaluate((list: HTMLSelectElement) => ({
         scrollTop: list.scrollTop, rows: list.clientHeight / list.options[0].offsetHeight
     }));
     expect(scrollTop).toBeGreaterThan(0);
@@ -1334,7 +1369,7 @@ test("aggiunta e rimozione delle particelle dall'elenco e dalla scena", async ({
 test("la selezione dall'elenco cambia i valori del pannello e l'aspetto delle sfere", async ({ page }) => {
     const errors = await openApp(page, { particles: 2 });
     const alpha = () => page.evaluate(() =>
-        window.__coriolis.sceneObjects.sphere.ellipsoid.material.getValue().color.alpha);
+        window.__coriolis.sceneObjects.sphere!.ellipsoid!.material.getValue().color.alpha);
     await setField(page.getByLabel("Quota [km]"), 300);
     await page.getByTitle("Terne ECEF").uncheck();
     expect(await alpha()).toBeCloseTo(0.85, 6);
@@ -1348,7 +1383,7 @@ test("la selezione dall'elenco cambia i valori del pannello e l'aspetto delle sf
     await expect(page.getByTitle("Terne ECEF")).toBeChecked();
     expect(await statusValue(page, "Quota")).toBe(0);
     expect(await alpha()).toBeCloseTo(0.85, 6);
-    expect(await second.evaluate((sphere) => sphere.ellipsoid.material.getValue().color.alpha)).toBeCloseTo(0.4, 6);
+    expect(await second.evaluate((sphere) => sphere!.ellipsoid!.material.getValue().color.alpha)).toBeCloseTo(0.4, 6);
     await expectNoErrors(page, errors);
 });
 
@@ -1458,11 +1493,11 @@ test("durante la simulazione si seleziona con l'elenco e con il clic, ma non si 
 // Apertura e salvataggio delle particelle
 // --------------------------------------------------
 
-const openFileButton = (page) => page.getByRole("button", { name: "Apri..." });
-const saveFileButton = (page) => page.getByRole("button", { name: "Salva..." });
+const openFileButton = (page: Page) => page.getByRole("button", { name: "Apri..." });
+const saveFileButton = (page: Page) => page.getByRole("button", { name: "Salva..." });
 
 // Apre un file con il contenuto "text" dalla finestra di scelta del file.
-async function openFile(page, text) {
+async function openFile(page: Page, text: string): Promise<void> {
     const chooser = page.waitForEvent("filechooser");
     await openFileButton(page).click();
     await (await chooser).setFiles({
@@ -1473,21 +1508,22 @@ async function openFile(page, text) {
 // Finestra "Salva con nome" del sistema operativo: assente (outcome
 // "missing"), non permessa ("denied"), annullata ("cancelled") o conclusa
 // ("saved", con il testo in window.__saved).
-async function stubSavePicker(page, outcome) {
+async function stubSavePicker(page: Page, outcome: "missing" | "denied" | "cancelled" | "saved"): Promise<void> {
     await page.evaluate((outcome) => {
         window.__saved = undefined;
         window.showSaveFilePicker = outcome === "missing" ? undefined : async ({ suggestedName }) => {
             if (outcome !== "saved") {
                 throw new DOMException("", outcome === "denied" ? "SecurityError" : "AbortError");
             }
+            // Solo ciò che l'applicazione usa del file scelto.
             return {
                 createWritable: async () => ({
-                    write: async (blob) => {
-                        window.__saved = { name: suggestedName, text: await blob.text() };
+                    write: async (blob: Blob) => {
+                        window.__saved = { name: suggestedName!, text: await blob.text() };
                     },
                     close: async () => {}
                 })
-            };
+            } as unknown as FileSystemFileHandle;
         };
     }, outcome);
 }
@@ -1510,7 +1546,7 @@ test("Salva con la finestra del sistema operativo e Apri ritrovano le particelle
     await stubSavePicker(page, "saved");
     await saveFileButton(page).click();
     await page.waitForFunction(() => window.__saved);
-    const { name, text } = await page.evaluate(() => window.__saved);
+    const { name, text } = await page.evaluate(() => window.__saved!);
     expect(name).toBe("particelle.json");
 
     // I numeri sono gli stessi delle particelle sostituite: la scena deve
@@ -1540,7 +1576,7 @@ test("Salva senza la finestra del sistema operativo: il nome è chiesto dalla pa
     const errors = await openApp(page);
     const dialog = page.locator("dialog");
     const nameField = page.getByLabel("Nome del file");
-    for (const outcome of ["missing", "denied"]) {
+    for (const outcome of ["missing", "denied"] as const) {
         await stubSavePicker(page, outcome);
 
         // Annullando non viene scaricato nulla.

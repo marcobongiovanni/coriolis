@@ -214,14 +214,10 @@ export default [
         rules: { ...allowImports("services", []), ...allowCesium([...CESIUM_MATH, ...CESIUM_CLOCK]) }
     },
 
-    // Test, script e configurazioni (Node; i test e2e eseguono anche
-    // codice nella pagina).
+    // Configurazioni in JavaScript (Node). I nomi globali dei test e degli
+    // script, in TypeScript, sono verificati dal controllo dei tipi.
     {
-        files: ["test/**/*.{js,ts}", "scripts/**/*.mjs", "*.config.js"],
+        files: ["*.config.js"],
         languageOptions: { globals: globals.node }
-    },
-    {
-        files: ["e2e/**/*.{js,ts}"],
-        languageOptions: { globals: { ...globals.node, ...globals.browser, Cesium: "readonly" } }
     }
 ];

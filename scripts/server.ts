@@ -1,18 +1,18 @@
 // ============================================================
-// server.mjs — Piccolo server statico per la pagina locale.
+// server.ts — Piccolo server statico per la pagina locale.
 //
 // Serve la cartella del progetto e, all'indirizzo /Cesium/, la build
 // di Cesium installata da npm (node_modules/cesium/Build/CesiumUnminified).
 //
 // Uso:
-//   node scripts/server.mjs           solo server
-//   node scripts/server.mjs --watch   server + build automatica (npm run dev)
+//   node scripts/server.ts           solo server
+//   node scripts/server.ts --watch   server + build automatica (npm run dev)
 // ============================================================
 
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, build } from "./build.mjs";
+import { ROOT, build } from "./build.ts";
 import { spawn } from "node:child_process";
 
 // Build NON minificata, come in Sandcastle: mantiene i controlli
@@ -21,7 +21,8 @@ import { spawn } from "node:child_process";
 const CESIUM_DIR = path.join(ROOT, "node_modules", "cesium", "Build", "CesiumUnminified");
 const PORT = Number(process.env.PORT) || 5173;
 
-const MIME = {
+// Tipo MIME dei file serviti, secondo l'estensione.
+const MIME: Record<string, string> = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".mjs": "text/javascript; charset=utf-8",
@@ -39,7 +40,7 @@ const MIME = {
 
 // Percorso del file da servire per "urlPath": i percorsi /Cesium/ dalla
 // build di Cesium in node_modules, gli altri dalla cartella del progetto.
-function resolveFile(urlPath) {
+function resolveFile(urlPath: string): string | undefined {
     const clean = decodeURIComponent(urlPath.split("?")[0]);
     const base = clean.startsWith("/Cesium/") ? CESIUM_DIR : ROOT;
     const relative = clean.startsWith("/Cesium/")
@@ -51,7 +52,7 @@ function resolveFile(urlPath) {
 }
 
 const server = http.createServer(function (request, response) {
-    const file = resolveFile(request.url);
+    const file = resolveFile(request.url ?? "/");
     if (!file) {
         response.writeHead(403).end();
         return;
@@ -69,7 +70,7 @@ const server = http.createServer(function (request, response) {
     });
 });
 
-server.on("error", function (error) {
+server.on("error", function (error: NodeJS.ErrnoException) {
     if (error.code === "EADDRINUSE") {
         console.error(
             `La porta ${PORT} è già in uso: probabilmente il server è già ` +
@@ -88,7 +89,7 @@ server.listen(PORT, function () {
         // Build iniziale + ricompilazione automatica in un processo
         // separato, avviati solo se il server è partito.
         build();
-        spawn(process.execPath, [...process.execArgv, path.join(ROOT, "scripts", "build.mjs"), "--watch"], {
+        spawn(process.execPath, [...process.execArgv, path.join(ROOT, "scripts", "build.ts"), "--watch"], {
             stdio: "inherit"
         });
     }

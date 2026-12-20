@@ -9,16 +9,16 @@ import { EnuFrame } from "../src/model/enuFrame.ts";
 import { CartesianControl } from "../src/viewmodel/cartesianControl.ts";
 import { CartesianHandle } from "../src/viewmodel/cartesianHandle.ts";
 import { HandleSlot } from "../src/viewmodel/handleSlot.ts";
-import { createControlContext } from "./helpers.js";
+import { createControlContext, type ControlContext } from "./helpers.ts";
 
 const ALTITUDE_UNIT = { name: "km", meters: 1000 };
 
-let context;
-let point;
-let control;
+let context: ControlContext;
+let point: GeographicPoint;
+let control: CartesianControl;
 
 // Istanza del controllo sul punto "target".
-function createControl(target) {
+function createControl(target: GeographicPoint): CartesianControl {
     return new CartesianControl(new HandleSlot(new CartesianHandle(target, new EnuFrame(), 500)), {
         altitudeUnit: ALTITUDE_UNIT, altitudeStep: 5, ...context.options
     });
@@ -76,6 +76,7 @@ describe("controllo cartesiano generico", function () {
     });
 
     it("una modalità inesistente è ignorata", function () {
+        // @ts-expect-error La modalità è rifiutata anche dal controllo dei tipi.
         expect(control.setHandleMode("azimuth")).toBe(false);
         expect(control.handleMode).toBeNull();
     });

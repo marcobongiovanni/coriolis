@@ -7,13 +7,13 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { javascriptLines } from "../scripts/build.mjs";
+import { javascriptLines } from "../scripts/build.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODEL_DIR = join(ROOT, "src", "model");
 
 // Diagramma delle classi: primo blocco "classDiagram" di MODEL.md.
-function classDiagram() {
+function classDiagram(): string {
     const text = readFileSync(join(ROOT, "MODEL.md"), "utf8");
     const match = text.match(/```mermaid\s*\n\s*classDiagram\n([\s\S]*?)```/);
     if (!match) {
@@ -23,8 +23,8 @@ function classDiagram() {
 }
 
 // Classi esportate da src/model/: { nome: classe base o null }.
-function exportedClasses() {
-    const classes = {};
+function exportedClasses(): Record<string, string | null> {
+    const classes: Record<string, string | null> = {};
     readdirSync(MODEL_DIR).filter((file) => file.endsWith(".ts")).forEach((file) => {
         // Senza i tipi (es. "<T>") la dichiarazione è più semplice da leggere.
         const code = readFileSync(join(MODEL_DIR, file), "utf8");
@@ -38,7 +38,7 @@ function exportedClasses() {
 
 // Classi dichiarate nel diagramma, esclusi gli stereotipi (es.
 // <<strategy>>), che non corrispondono a classi del codice.
-function diagramClasses(diagram) {
+function diagramClasses(diagram: string): Set<string> {
     const names = [...diagram.matchAll(/^\s*class (\w+)\s*\{([^}]*)\}/gm)]
         .filter(([, , body]) => !/<<\w+>>/.test(body))
         .map(([, name]) => name);

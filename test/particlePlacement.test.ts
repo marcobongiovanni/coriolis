@@ -7,12 +7,14 @@ import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
 import { freePositionNear } from "../src/viewmodel/particlePlacement.ts";
 import { SPHERE_RADIUS, sphereCenterAt } from "../src/viewmodel/particleSphere.ts";
-import { createSimulation } from "./helpers.js";
+import type { Particle } from "../src/model/particle.ts";
+import type { Simulation } from "../src/model/simulation.ts";
+import { createSimulation } from "./helpers.ts";
 
 // Aggiunge "count" particelle, la prima accanto a "neighbor" (per difetto
 // l'ultima) e ognuna delle altre accanto alla precedente, e porta la
 // simulazione a t = 0.
-function addParticles(simulation, count, neighbor = simulation.particles.items.at(-1)) {
+function addParticles(simulation: Simulation, count: number, neighbor = simulation.particles.items.at(-1)!): void {
     for (let i = 0; i < count; i++) {
         neighbor = simulation.createParticle(
             freePositionNear(neighbor, simulation.particles.items, simulation.earth.model)
@@ -24,13 +26,13 @@ function addParticles(simulation, count, neighbor = simulation.particles.items.a
 
 // Distanza tra i centri delle sfere di due particelle della simulazione, in
 // raggi.
-function spacing({ earth }, a, b) {
+function spacing({ earth }: Simulation, a: Particle, b: Particle): number {
     const [centerA, centerB] = [a, b].map(({ state }) => sphereCenterAt(state.position, earth.model));
     return Cesium.Cartesian3.distance(centerA, centerB) / SPHERE_RADIUS;
 }
 
 // Distanza minima tra i centri delle sfere, in raggi.
-function minSpacing(simulation) {
+function minSpacing(simulation: Simulation): number {
     const { items } = simulation.particles;
     return Math.min(...items.flatMap((a, i) => items.slice(i + 1).map((b) => spacing(simulation, a, b))));
 }
