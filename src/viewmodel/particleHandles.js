@@ -1,11 +1,13 @@
 // ============================================================
 // particleHandles.js — Maniglie di una particella: quella della posizione
 // iniziale e quelle della velocità iniziale (vedi "Controlli con maniglia"
-// in USER_PANEL.md), con la scala delle velocità nella scena.
+// in USER_PANEL.md), con la scala delle velocità nella scena. Sono
+// disegnate nel centro della sfera della particella.
 // ============================================================
 
 import { KMH_PER_MS, bySystem } from "../geometry/referenceFrames.js";
 import { CartesianHandle } from "./cartesianHandle.js";
+import { SPHERE_RADIUS, placedAtSphereCenter } from "./particleSphere.js";
 import { SphericalHandle } from "./sphericalHandle.js";
 
 // Scala con cui le velocità sono rappresentate nella scena (frecce e
@@ -22,22 +24,24 @@ export class ParticleHandles {
     velocities;
 
     // "particle": particella di cui le maniglie modificano le condizioni
-    // iniziali (Particle). La loro dimensione è il raggio della sua sfera.
+    // iniziali (Particle). La loro dimensione è il raggio della sfera.
     constructor(particle) {
-        const { radius, startFrames, startPosition, velocity } = particle;
-        this.position = new CartesianHandle(startPosition, startFrames.ecef, radius);
+        const { startFrames, startPosition, velocity } = particle;
+        this.position = new CartesianHandle(startPosition, startFrames.ecef, SPHERE_RADIUS);
         this.velocities = bySystem((system) => new SphericalHandle(
-            velocity[system], startFrames[system], radius, VELOCITY_METERS_PER_MS / KMH_PER_MS
+            velocity[system], startFrames[system], SPHERE_RADIUS, VELOCITY_METERS_PER_MS / KMH_PER_MS
         ));
     }
 
     // Pose { position, velocities: { eci, ecef } } delle maniglie nelle
-    // coordinate del nodo "node" all'istante "seconds" (vedi
-    // ControlHandle.poseIn).
-    posesIn(node, seconds) {
+    // coordinate della Terra "earth" all'istante "seconds": quelle delle
+    // terne (vedi ControlHandle.poseIn), con l'origine nel centro della
+    // sfera.
+    posesIn(earth, seconds) {
+        const poseOf = (handle) => placedAtSphereCenter(handle.poseIn(earth, seconds), earth.model);
         return {
-            position: this.position.poseIn(node, seconds),
-            velocities: bySystem((system) => this.velocities[system].poseIn(node, seconds))
+            position: poseOf(this.position),
+            velocities: bySystem((system) => poseOf(this.velocities[system]))
         };
     }
 }

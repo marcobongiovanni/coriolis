@@ -60,15 +60,14 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/sceneNode.js` | Model | `SceneNode`: nodo della gerarchia della scena (padre-figlio), da cui discendono tutti gli elementi del modello che corrispondono a oggetti della scena; posa di ogni nodo (origine e assi nel sistema del padre) e trasformazioni tra i sistemi dei nodi. |
 | `src/model/earth.js` | Model | `Earth`: nodo "Terra" (sistema ECEF) con il modello di Terra attivo; modelli di Terra (sfera, ellissoide WGS84 con J2 e J4): gravità, potenziale, superficie. |
 | `src/model/rotationAxis.js` | Model | `RotationAxis`: asse di rotazione terrestre e velocità angolare (unica definizione della rotazione terrestre), velocità di trascinamento e relativa, accelerazione di Coriolis. |
-| `src/model/particle.js` | Model | `Particle`: punto materiale (baricentro nel punto di contatto) disegnato come sfera; condizioni iniziali (le regole di validità sono in `ControlledPoint` e `ControlledVector`), stato iniziale e corrente, frecce della velocità, terne, traiettorie. |
-| `src/model/arrow.js` | Model | `Arrow`: grandezza vettoriale della particella, disegnata nel centro della sua sfera (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
-| `src/model/enuFrame.js` | Model | `EnuFrame`: terna Est-Nord-Su con origine in un punto (per le terne locali il centro della sfera a t = 0), ferma nel sistema del padre (World o Terra); conversioni dei vettori tra componenti ENU e coordinate cartesiane. |
+| `src/model/particle.js` | Model | `Particle`: punto materiale (baricentro nel punto di contatto); condizioni iniziali (le regole di validità sono in `ControlledPoint` e `ControlledVector`), stato iniziale e corrente, frecce della velocità, terne, traiettorie. |
+| `src/model/arrow.js` | Model | `Arrow`: grandezza vettoriale della particella, applicata nel suo baricentro (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
+| `src/model/enuFrame.js` | Model | `EnuFrame`: terna Est-Nord-Su con origine in un punto (per le terne locali il baricentro della particella a t = 0), ferma nel sistema del padre (World o Terra); conversioni dei vettori tra componenti ENU e coordinate cartesiane. |
 | `src/model/controlledQuantity.js` | Model | `ControlledQuantity`: parte comune alle grandezze modificate da un controllo con maniglia: coordinate sempre valide e loro modifica. |
 | `src/model/controlledPoint.js` | Model | `ControlledPoint`: punto controllato da un controllo cartesiano (latitudine, longitudine, quota) e regole di validità delle coordinate. |
 | `src/model/controlledVector.js` | Model | `ControlledVector`: vettore controllato da un controllo sferico (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
-| `src/model/trajectory.js` | Model | `Trajectory`: posizioni del centro della sfera della particella, nel sistema del padre (World o Terra). |
+| `src/model/trajectory.js` | Model | `Trajectory`: posizioni del baricentro della particella, nel sistema del padre (World o Terra). |
 | `src/model/numberedList.js` | Model | `NumberedList`: insieme ordinato di elementi con nome progressivo. |
-| `src/model/particlePlacement.js` | Model | Posizione iniziale di una nuova particella accanto a una già presente, nel primo posto libero. |
 | `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione, urti e scivolamento. |
 | `src/services/interfaces.js` | servizi | Interfacce `SimulationClock`, `GeolocationService` e `FileService`. |
 | `src/services/cesiumClock.js`, `browserGeolocation.js`, `browserFiles.js` | servizi | Implementazioni con l'orologio di Cesium, la Geolocation API e le finestre di apertura e salvataggio del browser. |
@@ -86,6 +85,8 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/sphericalHandle.js` | ViewModel | `SphericalHandle`: maniglia sferica, che modifica modulo, azimuth o elevazione di un vettore controllato; scala del vettore nella scena. |
 | `src/viewmodel/camera.js`, `cameraFraming.js` | ViewModel | `Camera`: telecamera ferma nel sistema di un nodo della scena (World o Terra), con la sua posa e l'inquadratura iniziale. |
 | `src/viewmodel/particleHandles.js` | ViewModel | `ParticleHandles`: maniglie della posizione e della velocità iniziale di una particella; scala delle velocità nella scena. |
+| `src/viewmodel/particleSphere.js` | ViewModel | Sfera con cui è disegnata una particella: raggio, centro e spostamento nel centro di ciò che nel modello è riferito al baricentro (frecce, terne, traiettorie, maniglie). |
+| `src/viewmodel/particlePlacement.js` | ViewModel | Posizione iniziale di una nuova particella accanto a una già presente, nel primo posto libero per la sua sfera. |
 | `src/view/panel/` | View | Pannello dei controlli (DOM), suo stile e finestra che chiede il nome del file. |
 | `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
 | `src/view/palette.js` | View | Colori comuni a scena e legenda. |
@@ -113,9 +114,13 @@ che discende da `SceneNode`:
 | Terne locali assoluta e relativa | `EnuFrame` (`particle.startFrames`) |
 | Asse di rotazione | `RotationAxis` (`simulation.rotationAxis`) |
 
+Nel modello questi elementi sono riferiti al baricentro della particella;
+il ViewModel li sposta nel centro della sfera (`particleSphere.js`), che
+esiste solo nel disegno.
+
 Fanno eccezione le maniglie e le telecamere, che sono stato
 dell'interfaccia e appartengono al ViewModel: le maniglie
-(`ParticleHandles`) hanno la posa delle terne locali, le telecamere
+(`ParticleHandles`) hanno gli assi delle terne locali, le telecamere
 (`Camera`) sono ferme in World o nella Terra.
 
 Gli elementi formano una gerarchia padre-figlio con radice World (il
@@ -263,9 +268,6 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
   iniziali, stato iniziale, coerenza tra velocità relativa e assoluta
   (`v_ECI = v_ECEF + ω × r`), frecce della velocità, terne
   nella posizione iniziale, traiettorie;
-- `test/particlePlacement.test.js`: posizione di una nuova particella
-  accanto a una già presente, anche vicino ai poli e con il parallelo
-  pieno;
 - `test/numberedList.test.js`: insieme ordinato di elementi numerati;
 - `test/sceneNode.test.js`: relazioni padre-figlio, trasformazioni tra
   i sistemi dei nodi, gerarchia della scena della simulazione;
@@ -295,6 +297,11 @@ particelle (aggiunta, rimozione, selezione, salvataggio e apertura),
 selezione del punto,
 posizione del PC, stato di ogni istante, traiettorie, telecamere
 indipendenti.
+
+`test/particleSphere.test.js` prova il centro della sfera e che frecce,
+terne, maniglie e traiettorie siano disegnate rispetto a quel punto;
+`test/particlePlacement.test.js` la posizione di una nuova particella
+accanto a una già presente, anche vicino ai poli e con il parallelo pieno.
 
 `test/cartesianControl.test.js` e `test/sphericalControl.test.js` provano
 i controlli generici cartesiano e sferico su un punto e un vettore

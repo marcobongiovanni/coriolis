@@ -36,7 +36,6 @@ import { ControlledPoint } from "./controlledPoint.js";
 import { Earth } from "./earth.js";
 import { NumberedList } from "./numberedList.js";
 import { Particle } from "./particle.js";
-import { freePositionNear } from "./particlePlacement.js";
 import { RotationAxis } from "./rotationAxis.js";
 import { SceneNode } from "./sceneNode.js";
 
@@ -116,16 +115,9 @@ export class Simulation {
         return new Particle(this.rotationAxis, position);
     }
 
-    // Posizione iniziale libera per una nuova particella, accanto a
-    // "particle" (vedi particlePlacement.js).
-    freePositionNear(particle) {
-        return freePositionNear(particle, this.particles.items, this.earth.model);
-    }
-
-    // Terna locale, con origine nel centro della sfera, di una particella
-    // nella posizione predefinita a t = 0 (in quell'istante le sue
-    // coordinate ECI ed ECEF coincidono). Non dipende dalle particelle
-    // presenti.
+    // Terna locale, con origine nel baricentro, di una particella nella
+    // posizione predefinita a t = 0 (in quell'istante le sue coordinate ECI
+    // ed ECEF coincidono). Non dipende dalle particelle presenti.
     defaultStartFrame() {
         const particle = new Particle(this.rotationAxis, this.defaultPosition.coordinates);
         particle.reset(this.earth.model);

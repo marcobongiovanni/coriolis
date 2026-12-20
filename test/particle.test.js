@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
 import { enuRotation } from "../src/geometry/referenceFrames.js";
 import { EARTH_RADIUS, SPHERICAL_EARTH } from "../src/model/earth.js";
-import { DEFAULT_PARTICLE_RADIUS, Particle } from "../src/model/particle.js";
+import { Particle } from "../src/model/particle.js";
 import { OMEGA, RotationAxis } from "../src/model/rotationAxis.js";
 import { TRAJECTORY_MIN_DISTANCE, Trajectory } from "../src/model/trajectory.js";
 import { createParticle, createSimulation, eciToEcef } from "./helpers.js";
@@ -19,7 +19,6 @@ function dragVelocity(r) {
 describe("condizioni iniziali", function () {
     it("predefinite: posizione indicata, velocità relativa nulla", function () {
         const particle = new Particle(new RotationAxis(), { latitudeDeg: 45, longitudeDeg: 7.1 });
-        expect(particle.radius).toBe(DEFAULT_PARTICLE_RADIUS);
         expect(particle.startPosition.latitudeDeg).toBe(45);
         expect(particle.startPosition.longitudeDeg).toBe(7.1);
         expect(particle.startPosition.altitude).toBe(0);
@@ -71,12 +70,11 @@ describe("condizioni iniziali", function () {
         expect(particle.velocityMaster).toBe("eci");
     });
 
-    it("il raggio è solo quello della sfera disegnata: il baricentro sta sulla superficie", function () {
-        const particle = new Particle(new RotationAxis(), {}, 1000);
+    it("con quota nulla il baricentro sta sulla superficie", function () {
+        const particle = new Particle(new RotationAxis(), {});
         particle.startPosition.change({ altitude: 0 });
         particle.reset(SPHERICAL_EARTH);
         expect(Cesium.Cartesian3.magnitude(particle.initial.position)).toBeCloseTo(EARTH_RADIUS, 6);
-        expect(Cesium.Cartesian3.magnitude(particle.initial.sphereCenter)).toBeCloseTo(EARTH_RADIUS + 1000, 6);
         expect(particle.state.altitude).toBeCloseTo(0, 6);
     });
 });
@@ -87,23 +85,19 @@ describe("stato iniziale", function () {
         expect(particle.state.altitude).toBeCloseTo(300000, 3);
     });
 
-    it("con Terra sferica baricentro e centro della sfera sono sulla verticale radiale del punto", function () {
+    it("con Terra sferica il baricentro è sulla verticale radiale del punto", function () {
         const particle = createParticle({ latitude: 30, longitude: 100 });
         const surface = Cesium.Cartesian3.fromDegrees(100, 30, 0);
-        const { position, sphereCenter } = particle.initial;
+        const { position } = particle.initial;
         expect(Cesium.Cartesian3.angleBetween(position, surface)).toBeLessThan(1e-12);
-        expect(Cesium.Cartesian3.angleBetween(sphereCenter, surface)).toBeLessThan(1e-12);
         expect(Cesium.Cartesian3.magnitude(position)).toBeCloseTo(EARTH_RADIUS + 225000, 3);
-        expect(Cesium.Cartesian3.magnitude(sphereCenter)).toBeCloseTo(EARTH_RADIUS + 225000 + DEFAULT_PARTICLE_RADIUS, 3);
     });
 
-    it("con Terra ellissoidale baricentro e centro della sfera sono sulla normale geodetica", function () {
+    it("con Terra ellissoidale il baricentro è sulla normale geodetica", function () {
         const particle = createParticle({ spherical: false, latitude: 30, longitude: 100 });
-        const { position, sphereCenter } = particle.initial;
+        const { position } = particle.initial;
         const expectedPosition = Cesium.Cartesian3.fromDegrees(100, 30, 225000);
-        const expectedCenter = Cesium.Cartesian3.fromDegrees(100, 30, 225000 + DEFAULT_PARTICLE_RADIUS);
         expect(Cesium.Cartesian3.distance(position, expectedPosition)).toBeLessThan(1e-3);
-        expect(Cesium.Cartesian3.distance(sphereCenter, expectedCenter)).toBeLessThan(1e-3);
     });
 
     it("reset riporta lo stato corrente a quello iniziale", function () {
@@ -177,22 +171,22 @@ describe("frecce della velocità", function () {
         expect(Cesium.Cartesian3.distance(particle.velocityArrows.ecef.value(0), expectedRelative)).toBeLessThan(1e-9);
     });
 
-    it("in ECEF: applicate nel centro della sfera e ruotate con la Terra", function () {
+    it("in ECEF: applicate nel baricentro e ruotate con la Terra", function () {
         const { particles: { items: [particle] }, earth } = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
         const t = 1800;
         const { position: origin, vector } = particle.velocityArrows.eci.expressedIn(earth, t);
-        expect(Cesium.Cartesian3.distance(origin, eciToEcef(particle.state.sphereCenter, OMEGA * t))).toBeLessThan(1e-6);
+        expect(Cesium.Cartesian3.distance(origin, eciToEcef(particle.state.position, OMEGA * t))).toBeLessThan(1e-6);
         expect(Cesium.Cartesian3.distance(vector, eciToEcef(particle.state.velocity, OMEGA * t))).toBeLessThan(1e-9);
     });
 });
 
 describe("terne nella posizione iniziale", function () {
-    it("hanno origine nel centro iniziale della sfera e assi Est, Nord, Su", function () {
+    it("hanno origine nel baricentro iniziale e assi Est, Nord, Su", function () {
         const { particles: { items: [particle] }, earth } = createSimulation({ latitude: 30, longitude: 100 });
         const enu = enuRotation(particle.initial.normal);
         Object.values(particle.startFrames).forEach((frame) => {
             const { position: origin, axes } = frame.poseIn(earth, 0);
-            expect(Cesium.Cartesian3.distance(origin, particle.initial.sphereCenter)).toBeLessThan(1e-6);
+            expect(Cesium.Cartesian3.distance(origin, particle.initial.position)).toBeLessThan(1e-6);
             axes.forEach((axis, i) => {
                 const expected = Cesium.Matrix3.getColumn(enu, i, new Cesium.Cartesian3());
                 expect(Cesium.Cartesian3.distance(axis, expected)).toBeLessThan(1e-12);
@@ -229,8 +223,8 @@ describe("terne nella posizione iniziale", function () {
         const t = 3600;
         const ecef = particle.startFrames.ecef.poseIn(earth, t);
         const eci = particle.startFrames.eci.poseIn(earth, t);
-        expect(Cesium.Cartesian3.distance(ecef.position, particle.initial.sphereCenter)).toBeLessThan(1e-6);
-        const rotated = eciToEcef(particle.initial.sphereCenter, OMEGA * t);
+        expect(Cesium.Cartesian3.distance(ecef.position, particle.initial.position)).toBeLessThan(1e-6);
+        const rotated = eciToEcef(particle.initial.position, OMEGA * t);
         expect(Cesium.Cartesian3.distance(eci.position, rotated)).toBeLessThan(1e-6);
     });
 
@@ -239,7 +233,7 @@ describe("terne nella posizione iniziale", function () {
         particle.startPosition.change({ latitudeDeg: -20, longitudeDeg: 200 });
         particle.reset(SPHERICAL_EARTH);
         const { position: origin } = particle.startFrames.ecef.poseIn(earth, 0);
-        expect(Cesium.Cartesian3.distance(origin, particle.initial.sphereCenter)).toBeLessThan(1e-6);
+        expect(Cesium.Cartesian3.distance(origin, particle.initial.position)).toBeLessThan(1e-6);
     });
 });
 
@@ -263,17 +257,17 @@ describe("traiettorie", function () {
         expect(trajectory.revision).toBe(1);
     });
 
-    it("dopo il reset contengono solo il centro iniziale della sfera", function () {
+    it("dopo il reset contengono solo la posizione iniziale", function () {
         const particle = createParticle();
         Object.values(particle.trajectories).forEach((trajectory) => {
             expect(trajectory.points).toHaveLength(1);
-            expect(Cesium.Cartesian3.distance(trajectory.points[0], particle.initial.sphereCenter)).toBeLessThan(1e-6);
+            expect(Cesium.Cartesian3.distance(trajectory.points[0], particle.initial.position)).toBeLessThan(1e-6);
         });
     });
 
     it("la traiettoria ECEF è quella ECI vista dalla Terra in rotazione", function () {
         const particle = createParticle();
-        particle.state.sphereCenter.x += 1e5;
+        particle.state.position.x += 1e5;
         particle.recordTrajectory(1800);
         const eci = particle.trajectories.eci.points[1];
         const ecef = particle.trajectories.ecef.points[1];

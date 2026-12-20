@@ -59,10 +59,10 @@ export class Camera {
     }
 
     // Inquadratura iniziale (vedi cameraFraming.js): la Terra vista da una
-    // direzione fissa nella terna locale "frame" (origine nel centro della
-    // sfera di una particella nella posizione predefinita), espressa nelle
-    // coordinate del nodo "node", a t = 0.
-    frameStartPosition(node, frame, tanHalfFovWidth) {
-        this.setFrom(node, startPositionFraming(frame, tanHalfFovWidth), 0);
+    // direzione fissa nella terna locale "frame", con il punto "target" a
+    // metà altezza, a t = 0. Terna e punto sono nelle coordinate del nodo
+    // "node".
+    frameStartPosition(node, frame, target, tanHalfFovWidth) {
+        this.setFrom(node, startPositionFraming(frame, target, tanHalfFovWidth), 0);
     }
 }

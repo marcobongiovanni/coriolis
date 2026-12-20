@@ -43,7 +43,7 @@ corrispondente nel codice.
 - **Velocità iniziale**: velocità della **Particella** a t = 0. Si può
   assegnare come **Velocità assoluta** o come **Velocità relativa**,
   entrambe con modulo [km/h], **Azimuth** [°] ed **Elevazione** [°]
-  riferiti alla **Terna locale** al **Centro della sfera**. Quando
+  riferiti alla **Terna locale** nella **Posizione iniziale**. Quando
   cambiano le altre **Condizioni iniziali**, la velocità modificata per
   ultima resta invariata e l'altra viene ricalcolata. Se nessuna delle due è
   stata modificata, resta invariata la **Velocità relativa**.

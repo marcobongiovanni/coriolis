@@ -5,6 +5,8 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
+import { freePositionNear } from "../src/viewmodel/particlePlacement.js";
+import { SPHERE_RADIUS, sphereCenterAt } from "../src/viewmodel/particleSphere.js";
 import { createSimulation } from "./helpers.js";
 
 // Aggiunge "count" particelle, la prima accanto a "neighbor" (per difetto
@@ -12,20 +14,25 @@ import { createSimulation } from "./helpers.js";
 // simulazione a t = 0.
 function addParticles(simulation, count, neighbor = simulation.particles.items.at(-1)) {
     for (let i = 0; i < count; i++) {
-        neighbor = simulation.createParticle(simulation.freePositionNear(neighbor));
+        neighbor = simulation.createParticle(
+            freePositionNear(neighbor, simulation.particles.items, simulation.earth.model)
+        );
         simulation.particles.add(neighbor);
     }
     simulation.reset();
 }
 
-// Distanza tra i centri delle sfere di due particelle, in raggi.
-function spacing(a, b) {
-    return Cesium.Cartesian3.distance(a.state.sphereCenter, b.state.sphereCenter) / a.radius;
+// Distanza tra i centri delle sfere di due particelle della simulazione, in
+// raggi.
+function spacing({ earth }, a, b) {
+    const [centerA, centerB] = [a, b].map(({ state }) => sphereCenterAt(state.position, earth.model));
+    return Cesium.Cartesian3.distance(centerA, centerB) / SPHERE_RADIUS;
 }
 
 // Distanza minima tra i centri delle sfere, in raggi.
-function minSpacing(particles) {
-    return Math.min(...particles.flatMap((a, i) => particles.slice(i + 1).map((b) => spacing(a, b))));
+function minSpacing(simulation) {
+    const { items } = simulation.particles;
+    return Math.min(...items.flatMap((a, i) => items.slice(i + 1).map((b) => spacing(simulation, a, b))));
 }
 
 describe("posizione di una nuova particella", function () {
@@ -38,7 +45,7 @@ describe("posizione di una nuova particella", function () {
         const east = (second.startPosition.longitudeDeg - 350 + 360) % 360;
         expect(east).toBeGreaterThan(0);
         expect(east).toBeLessThan(10);
-        expect(spacing(first, second)).toBeCloseTo(3, 6);
+        expect(spacing(simulation, first, second)).toBeCloseTo(3, 6);
         expect(second.velocity.ecef.magnitude).toBe(0);
     });
 
@@ -56,7 +63,7 @@ describe("posizione di una nuova particella", function () {
         const [first, second] = simulation.particles.items;
         expect(Math.abs(second.startPosition.latitudeDeg)).toBeLessThan(Math.abs(latitude));
         expect(second.startPosition.latitudeDeg * latitude).toBeGreaterThan(0);
-        expect(spacing(first, second)).toBeCloseTo(3, 1);
+        expect(spacing(simulation, first, second)).toBeCloseTo(3, 1);
     });
 
     it.each([85, 0])("con il parallelo pieno (latitudine %d°) passa a un altro, senza sovrapposizioni", function (latitude) {
@@ -64,6 +71,6 @@ describe("posizione di una nuova particella", function () {
         addParticles(simulation, latitude === 0 ? 120 : 20);
         const { items } = simulation.particles;
         expect(new Set(items.map((particle) => particle.startPosition.latitudeDeg)).size).toBeGreaterThan(1);
-        expect(minSpacing(items)).toBeGreaterThanOrEqual(2);
+        expect(minSpacing(simulation)).toBeGreaterThanOrEqual(2);
     });
 });

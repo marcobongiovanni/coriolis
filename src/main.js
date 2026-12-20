@@ -66,13 +66,11 @@ viewModel.locateStartPosition();
 window.__coriolis = {
     viewer: viewer,
     simulation: simulation,
+    viewModel: viewModel,
     // Letti al momento, perché cambiano durante l'uso.
     get particle() {
         const { selectedId } = viewModel.particlesControl;
         return simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
-    },
-    get cameraMode() {
-        return viewModel.cameraMode;
     },
     get sceneObjects() {
         return sceneView.testObjects;

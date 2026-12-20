@@ -39,11 +39,11 @@ function distanceForEarthWidth(tanHalfFovWidth) {
 }
 
 // Posa { position, direction, up } dell'inquadratura iniziale per la
-// terna locale "frame" (EnuFrame con origine nel centro della sfera della
-// particella e asse Su lungo la normale locale), nel sistema del padre
-// della terna (World o Terra: origine nel centro della Terra e asse Z
-// lungo l'asse polare).
-export function startPositionFraming(frame, tanHalfFovWidth) {
+// terna locale "frame" (EnuFrame con asse Su lungo la normale locale) e il
+// punto "target" da portare a metà altezza (centro della sfera della
+// particella), nel sistema del padre della terna (World o Terra: origine
+// nel centro della Terra e asse Z lungo l'asse polare).
+export function startPositionFraming(frame, target, tanHalfFovWidth) {
     const C3 = Cesium.Cartesian3;
 
     // Direzione di vista: opposta al versore dalla particella verso la
@@ -56,10 +56,10 @@ export function startPositionFraming(frame, tanHalfFovWidth) {
     C3.normalize(up, up);
 
     // Dal centro della Terra: indietro lungo la direzione di vista e, lungo
-    // Up, fino all'altezza della particella.
+    // Up, fino all'altezza di "target".
     const behindEarth = C3.multiplyByScalar(direction, -distanceForEarthWidth(tanHalfFovWidth), new C3());
     return {
-        position: pointAlong(behindEarth, up, C3.dot(frame.position, up)),
+        position: pointAlong(behindEarth, up, C3.dot(target, up)),
         direction: direction,
         up: up
     };

@@ -1,13 +1,13 @@
 // ============================================================
 // arrow.js — Freccia: grandezza vettoriale di una particella (per
-// esempio la velocità), disegnata nel centro della sua sfera.
+// esempio la velocità), applicata nel suo baricentro.
 //
 // È un nodo della scena: il padre stabilisce rispetto a quale sistema
 // è misurata la grandezza (World: spazio inerziale, Terra: ECEF).
-// L'origine del nodo segue il centro della sfera della particella; gli
-// assi sono quelli del padre. La grandezza è calcolata dallo stato
-// corrente della particella con la funzione "quantity(state, result)",
-// che restituisce le componenti nelle coordinate della particella (ECI).
+// L'origine del nodo segue il baricentro della particella; gli assi sono
+// quelli del padre. La grandezza è calcolata dallo stato corrente
+// della particella con la funzione "quantity(state, result)", che
+// restituisce le componenti nelle coordinate della particella (ECI).
 // ============================================================
 
 import * as Cesium from "cesium";
@@ -25,11 +25,11 @@ export class Arrow extends SceneNode {
         this.#quantity = quantity;
     }
 
-    // Origine nel sistema del padre: centro della sfera della particella
-    // nello stato corrente.
+    // Origine nel sistema del padre: baricentro della particella nello
+    // stato corrente.
     localPosition(seconds, result = new Cesium.Cartesian3()) {
         const particle = this.#particle;
-        return particle.pointTo(this.parent, seconds, particle.state.sphereCenter, result);
+        return particle.pointTo(this.parent, seconds, particle.state.position, result);
     }
 
     // Componenti nelle coordinate della freccia, all'istante "seconds"

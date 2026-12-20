@@ -1,5 +1,5 @@
 // ============================================================
-// trajectory.js — Traiettoria del centro della sfera di una particella.
+// trajectory.js — Traiettoria del baricentro di una particella.
 //
 // È un nodo della scena: sequenza delle posizioni registrate a ogni
 // istante raggiunto dalla simulazione, nelle coordinate del nodo, che

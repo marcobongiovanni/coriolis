@@ -10,6 +10,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import * as Cesium from "cesium";
 import { Simulation } from "../src/model/simulation.js";
 import { FileService, GeolocationService, SimulationClock } from "../src/services/interfaces.js";
+import { sphereCenterAt } from "../src/viewmodel/particleSphere.js";
 import {
     PICK_REQUIRES_RESET_MESSAGE,
     SimulationViewModel
@@ -591,7 +592,8 @@ describe("stato a un istante", function () {
         clock.tick(600);
         const { points: added } = vm.selectedParticle.trajectory("eci", drawn);
         const modelPoints = simulation.particles.items[0].trajectories.eci.points;
-        expect(added).toEqual([modelPoints[1]]);
+        // Disegnati nel centro della sfera, non nel baricentro.
+        expect(added).toEqual([sphereCenterAt(modelPoints[1], simulation.earth.model)]);
         expect(added[0]).not.toBe(modelPoints[1]);
 
         vm.stop();

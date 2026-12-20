@@ -61,14 +61,16 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   l'oggetto fisico. Ha raggio fisso, che non entra nella dinamica, ed è
   appoggiata sulla **Particella** lungo la **Normale locale**. È arancione,
   con opacità 0.85 per la **Particella selezionata** e 0.4 per le altre.
-  Nel codice: `particle.radius` (appartiene al **Nodo Particella**).
+  Nel codice: `SPHERE_RADIUS`, `ParticleViewModel.radius` (la **Sfera**
+  appartiene al ViewModel, non al **Nodo Particella**).
 
 - **Centro della sfera**: punto che rappresenta il centro della **Sfera**.
   Si trova ad un raggio di distanza dalla **Particella** lungo la
-  **Normale locale**. Si riferiscono a questo punto ogni **Freccia**, ogni
-  **Traiettoria**, la **Terna locale assoluta**, la
-  **Terna locale relativa** e l'**Inquadratura iniziale**.
-  Nel codice: `particle.state.sphereCenter`.
+  **Normale locale**. Sono disegnate rispetto a questo punto ogni
+  **Freccia**, ogni **Traiettoria**, la **Terna locale assoluta** e la
+  **Terna locale relativa**, i cui **Nodi di scena** sono riferiti alla
+  **Particella**. Vi si riferisce anche l'**Inquadratura iniziale**.
+  Nel codice: `sphereCenterAt`, `placedAtSphereCenter`.
 
 ## Elementi della scena
 
@@ -101,20 +103,21 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   del **Nodo Terra**.
   Nel codice: `particle.coriolisArrow`, `tangentialComponent`.
 
-- **Terna locale assoluta**: **Terna locale** definita al **Centro della sfera**
-  a t = 0. Resta fissa nel tempo rispetto al sistema **ECI**. Gli assi sono
-  disegnati in rosso (X - Est), verde (Y - Nord) e blu (Z - Su).
-  Figlia di **World**.
+- **Terna locale assoluta**: **Terna locale** definita nella **Particella** a
+  t = 0 e disegnata nel **Centro della sfera** di quell'istante. Resta
+  fissa nel tempo rispetto al sistema **ECI**. Gli assi sono disegnati in
+  rosso (X - Est), verde (Y - Nord) e blu (Z - Su). Figlia di **World**.
   Nel codice: `particle.startFrames.eci`.
 
-- **Terna locale relativa**: **Terna locale** definita al **Centro della sfera**
-  a t = 0. Resta fissa nel tempo rispetto al sistema **ECEF**. Gli assi sono
-  disegnati in rosso (X - Est), verde (Y - Nord) e blu (Z - Su).
-  Figlia del **Nodo Terra**.
+- **Terna locale relativa**: **Terna locale** definita nella **Particella** a
+  t = 0 e disegnata nel **Centro della sfera** di quell'istante. Resta
+  fissa nel tempo rispetto al sistema **ECEF**. Gli assi sono disegnati in
+  rosso (X - Est), verde (Y - Nord) e blu (Z - Su). Figlia del **Nodo Terra**.
   Nel codice: `particle.startFrames.ecef`.
 
-- **Traiettoria**: rappresentazione della sequenza delle posizioni
-  del **Centro della sfera** dall'ultimo **Reset**.
+- **Traiettoria**: rappresentazione della sequenza delle posizioni della
+  **Particella** dall'ultimo **Reset**. Ogni posizione è disegnata nel
+  **Centro della sfera** corrispondente.
   Nel codice: `Trajectory`, `particle.trajectories`.
 
 - **Traiettoria assoluta**: **Traiettoria**, raffigurata in rosso, riferita al

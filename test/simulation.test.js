@@ -102,10 +102,10 @@ describe("gravità", function () {
         const { position, vector } = particle.coriolisArrow.expressedIn(earth, t);
         expect(C3.distance(vector, expected)).toBeLessThan(1e-12);
         // Orizzontale (perpendicolare alla normale), non nulla, applicata
-        // nel centro della sfera.
+        // nel baricentro.
         expect(C3.dot(vector, normal)).toBeCloseTo(0, 12);
         expect(C3.magnitude(vector)).toBeGreaterThan(1e-3);
-        expect(C3.distance(position, particle.pointTo(earth, t, particle.state.sphereCenter))).toBeLessThan(1e-6);
+        expect(C3.distance(position, particle.pointTo(earth, t, particle.state.position))).toBeLessThan(1e-6);
     });
 
     it("la Terra usa il modello scelto", function () {
@@ -177,7 +177,7 @@ describe("simulazione", function () {
         simulation.reset();
         expect(particle.state.altitude).toBeCloseTo(0, 6);
         const { position } = simulation.defaultStartFrame();
-        expect(Cesium.Cartesian3.distance(position, particle.state.sphereCenter)).toBeLessThan(1e-6);
+        expect(Cesium.Cartesian3.distance(position, particle.state.position)).toBeLessThan(1e-6);
     });
 
     it("le particelle non interagiscono: ognuna si muove come se fosse sola", function () {
@@ -227,7 +227,7 @@ describe("dinamica", function () {
         simulation.advanceTo(100);
         simulation.advanceTo(200);
         expect(trajectory.points).toHaveLength(3);
-        expect(Cesium.Cartesian3.equals(trajectory.points[2], simulation.particles.items[0].state.sphereCenter)).toBe(true);
+        expect(Cesium.Cartesian3.equals(trajectory.points[2], simulation.particles.items[0].state.position)).toBe(true);
     });
 
     it("tornare indietro nel tempo riparte dallo stato iniziale (Reset)", function () {

@@ -50,7 +50,6 @@ classDiagram
         particles
         time
         createParticle(position)
-        freePositionNear(particle)
         defaultStartFrame()
         reset()
         advanceTo(target)
@@ -91,7 +90,6 @@ classDiagram
     }
 
     class Particle {
-        radius
         startPosition
         velocityMaster
         velocity eci/ecef

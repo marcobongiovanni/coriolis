@@ -70,7 +70,8 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   Se il parallelo è tutto occupato, o troppo corto perché vicino a un polo
   (oltre circa 88°), la **Latitudine** si sposta di 3 raggi verso l'equatore
   e la ricerca ricomincia.
-  Nel codice: `simulation.createParticle`, `simulation.freePositionNear`.
+  Nel codice: `simulation.createParticle`, `freePositionNear`
+  (`src/viewmodel/particlePlacement.js`).
 
 - **Dati della particella**: dati di ogni **Particella** salvati nel file.
   Descrivono la situazione a t = 0, anche se si salva in pausa:
@@ -138,7 +139,8 @@ non si vede.
   I suoi parametri sono:
   - il **Punto controllato** è la **Posizione iniziale** della
     **Particella selezionata**;
-  - la **Terna di riferimento** è la **Terna locale relativa**;
+  - la **Terna di riferimento** è la **Terna locale relativa**,
+    con l'origine nel **Centro della sfera**;
   - la **Unità della quota** è km e il **Passo della quota** è 10 km;
   - la **Dimensione della maniglia** è il raggio della **Sfera**;
   - la **Sezione del pannello** è "Posizione iniziale";
@@ -161,7 +163,8 @@ non si vede.
   come **Velocità relativa**. I suoi parametri sono:
   - il **Vettore controllato** è la **Velocità relativa** della
     **Particella selezionata** a t = 0;
-  - la **Terna di riferimento** è la **Terna locale relativa**;
+  - la **Terna di riferimento** è la **Terna locale relativa**,
+    con l'origine nel **Centro della sfera**;
   - la **Unità del modulo** è km/h e il **Passo del modulo** è 100 km/h;
   - la **Scala del vettore** è la distanza percorsa in 600 s a 1 km/h,
     come per la **Freccia della velocità relativa**;
@@ -185,7 +188,8 @@ non si vede.
   **Controllo della velocità relativa**, tranne questi:
   - il **Vettore controllato** è la **Velocità assoluta** della
     **Particella selezionata** a t = 0;
-  - la **Terna di riferimento** è la **Terna locale assoluta**;
+  - la **Terna di riferimento** è la **Terna locale assoluta**,
+    con l'origine nel **Centro della sfera**;
   - la **Sezione del pannello** è "Velocità iniziale", colonna "Assoluta
     (ECI)";
   - le **Etichette dei campi** non sono mostrate: valgono quelle del

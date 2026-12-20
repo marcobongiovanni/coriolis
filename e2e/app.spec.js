@@ -207,7 +207,7 @@ async function expectEarthExtentFraction(page, side, fraction) {
 // il 95% della vista, la particella a metà altezza.
 async function expectEarthFramedOnStartPosition(page) {
     const framing = await page.evaluate(() => {
-        const { viewer, particle } = window.__coriolis;
+        const { viewer, viewModel, particle } = window.__coriolis;
         const camera = viewer.camera;
         const C3 = Cesium.Cartesian3;
 
@@ -227,7 +227,7 @@ async function expectEarthFramedOnStartPosition(page) {
             horizontalAxisZ: camera.rightWC.z,
             upZ: camera.upWC.z,
             earthOffsetX: toCanvas(C3.ZERO).x - clientWidth / 2,
-            particleOffsetY: toCanvas(particle.state.sphereCenter).y - clientHeight / 2
+            particleOffsetY: toCanvas(viewModel.frame.selected.sphereCenterEcef).y - clientHeight / 2
         };
     });
     expect(framing.azimuth).toBeCloseTo(150, 3);
@@ -702,7 +702,7 @@ test("telecamere ECI ed ECEF indipendenti", async ({ page }) => {
     const errors = await openApp(page);
     const eciRadio = page.getByLabel("Telecamera ECI");
     const ecefRadio = page.getByLabel("Telecamera ECEF");
-    const cameraMode = () => page.evaluate(() => window.__coriolis.cameraMode);
+    const cameraMode = () => page.evaluate(() => window.__coriolis.viewModel.cameraMode);
 
     // Predefinita: telecamera ECI, con l'inquadratura iniziale.
     await expect(eciRadio).toBeChecked();
@@ -923,11 +923,11 @@ const handleState = (page, system) => page.evaluate((system) => {
 // [°] date, alla distanza "range" [m]; attende qualche frame.
 async function lookAtHandle(page, headingDeg, pitchDeg, range) {
     await page.evaluate(([headingDeg, pitchDeg, range]) => {
-        const { viewer, particle } = window.__coriolis;
+        const { viewer, viewModel } = window.__coriolis;
         const view = new Cesium.HeadingPitchRange(
             Cesium.Math.toRadians(headingDeg), Cesium.Math.toRadians(pitchDeg), range
         );
-        viewer.camera.lookAt(particle.startFrames.ecef.position, view);
+        viewer.camera.lookAt(viewModel.frame.handles.position.position, view);
         viewer.camera.lookAtTransform(Cesium.Matrix4.IDENTITY);
     }, [headingDeg, pitchDeg, range]);
     await page.waitForTimeout(300);
@@ -952,11 +952,12 @@ async function pagePoint(page, point) {
 // centro della maniglia lungo il suo asse "axis" (0 = X, 1 = Y, 2 = Z).
 async function handlePoint(page, axis, radii) {
     const point = await page.evaluate(([axis, radii]) => {
-        const { particle } = window.__coriolis;
-        const handle = particle.startFrames.ecef;
-        const direction = Cesium.Matrix3.getColumn(handle.orientation, axis, new Cesium.Cartesian3());
-        const offset = Cesium.Cartesian3.multiplyByScalar(direction, radii * particle.radius, direction);
-        return Cesium.Cartesian3.add(handle.position, offset, offset);
+        const { viewModel } = window.__coriolis;
+        const { position, axes } = viewModel.frame.handles.position;
+        const offset = Cesium.Cartesian3.multiplyByScalar(
+            axes[axis], radii * viewModel.selectedParticle.radius, new Cesium.Cartesian3()
+        );
+        return Cesium.Cartesian3.add(position, offset, offset);
     }, [axis, radii]);
     return pagePoint(page, point);
 }
@@ -1027,12 +1028,11 @@ test("maniglia: lontano dalla Terra il trascinamento in latitudine non si attenu
     // Nord dal centro della sfera.
     const box = await viewBox(page);
     const meridianPoint = (deg) => page.evaluate((deg) => {
-        const { viewer, particle } = window.__coriolis;
-        const handle = particle.startFrames.ecef;
+        const { viewer, viewModel } = window.__coriolis;
+        const { position, axes: [, north] } = viewModel.frame.handles.position;
         const C3 = Cesium.Cartesian3;
-        const radius = C3.magnitude(handle.position);
-        const u = C3.normalize(handle.position, new C3());
-        const north = Cesium.Matrix3.getColumn(handle.orientation, 1, new C3());
+        const radius = C3.magnitude(position);
+        const u = C3.normalize(position, new C3());
         const v = C3.normalize(C3.subtract(north, C3.multiplyByScalar(u, C3.dot(north, u), new C3()), new C3()), new C3());
         const angle = Cesium.Math.toRadians(deg);
         const point = C3.add(
@@ -1132,8 +1132,7 @@ const ABSOLUTE = "assoluta (ECI)";
 // con le coordinate correnti modificate da "changes".
 async function velocityTip(page, changes = {}) {
     const point = await page.evaluate((changes) => {
-        const { particle } = window.__coriolis;
-        const frame = particle.startFrames.ecef;
+        const { viewModel, particle } = window.__coriolis;
         const { magnitude, azimuthDeg, elevationDeg } = { ...particle.velocity.ecef.coordinates, ...changes };
         const az = Cesium.Math.toRadians(azimuthDeg);
         const el = Cesium.Math.toRadians(elevationDeg);
@@ -1141,8 +1140,8 @@ async function velocityTip(page, changes = {}) {
         const local = new Cesium.Cartesian3(
             length * Math.cos(el) * Math.sin(az), length * Math.cos(el) * Math.cos(az), length * Math.sin(el)
         );
-        const offset = frame.toCartesian(local);
-        return Cesium.Cartesian3.add(frame.position, offset, offset);
+        const offset = particle.startFrames.ecef.toCartesian(local);
+        return Cesium.Cartesian3.add(viewModel.frame.handles.velocities.ecef.position, offset, offset);
     }, changes);
     return pagePoint(page, point);
 }
@@ -1256,10 +1255,8 @@ test("maniglie della velocità: con vettore verticale il trascinamento dell'azim
 // Posizione nella pagina del centro della sfera della particella "id".
 async function spherePoint(page, id) {
     const point = await page.evaluate((id) => {
-        const { simulation, viewer } = window.__coriolis;
-        const { item } = simulation.particles.entries.find((entry) => entry.id === id);
-        const seconds = Cesium.JulianDate.secondsDifference(viewer.clock.currentTime, viewer.clock.startTime);
-        return item.pointTo(simulation.earth, seconds, item.state.sphereCenter);
+        const { x, y, z } = window.__coriolis.viewModel.frame.particles[id].sphereCenterEcef;
+        return { x, y, z };
     }, id);
     return pagePoint(page, point);
 }

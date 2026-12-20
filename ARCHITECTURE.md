@@ -54,7 +54,8 @@ The project follows the MVVM paradigm.
 - The state exposed to the Views is immutable: frozen objects or copies,
   never Model objects.
 - The presentation state belongs to the ViewModel: selection, visibility,
-  cameras, handles (mode and dragging) and drawing scales.
+  cameras, handles (mode and dragging), drawing scales and the shape with
+  which an element is drawn (e.g. the sphere of a particle).
 - Presentation elements with a pose (cameras, handles) may derive from
   SceneNode or take the pose of a node, but belong to the ViewModel.
 - Each ViewModel has one responsibility. The main one composes the others.
@@ -94,9 +95,3 @@ The project follows the MVVM paradigm.
 - test: unit tests of every layer except the views, without a browser. The
   services are tested with fake browser objects.
 - e2e: tests of the views in the browser.
-
-## Rules not yet applied
-The code does not yet follow these rules. Remove each item from the list
-when the code complies with it.
-- The presentation state belongs to the ViewModel. The radius of the drawn
-  sphere (Particle.radius) is still in the Model.

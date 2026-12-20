@@ -15,7 +15,8 @@
 //   terne nella posizione iniziale                      -> EnuFrame
 //   asse di rotazione                                   -> RotationAxis
 // Le maniglie della posizione e della velocità iniziale e le telecamere
-// sono invece stato dell'interfaccia (vedi ParticleHandles e Camera).
+// sono invece stato dell'interfaccia (vedi ParticleHandles e Camera), come
+// la sfera con cui è disegnata una particella (vedi particleSphere.js).
 // Cesium disegna nel sistema ECEF: il ViewModel esprime ogni elemento
 // nelle coordinate della Terra.
 //
@@ -40,6 +41,8 @@ import { deepFreeze } from "./immutable.js";
 import { ListControl } from "./listControl.js";
 import { Observable } from "./observable.js";
 import { ParticleHandles, VELOCITY_METERS_PER_MS } from "./particleHandles.js";
+import { freePositionNear } from "./particlePlacement.js";
+import { sphereCenterAt } from "./particleSphere.js";
 import { ParticleViewModel, allVisible } from "./particleViewModel.js";
 import { SphericalControl } from "./sphericalControl.js";
 
@@ -187,7 +190,7 @@ export class SimulationViewModel {
     get particles() {
         return this.#simulation.particles.entries.map(({ id, item }) => {
             if (!this.#particleViewModels.has(item)) {
-                this.#particleViewModels.set(item, new ParticleViewModel(id, item));
+                this.#particleViewModels.set(item, new ParticleViewModel(id, item, this.#simulation.earth));
             }
             return this.#particleViewModels.get(item);
         });
@@ -311,9 +314,10 @@ export class SimulationViewModel {
     frameStartPosition(tanHalfFovWidth) {
         const { earth } = this.#simulation;
         const startFrame = this.#simulation.defaultStartFrame();
+        const target = sphereCenterAt(startFrame.position, earth.model);
         Object.values(this.#cameras)
             .filter((camera) => !camera.movedByUser)
-            .forEach((camera) => camera.frameStartPosition(earth, startFrame, tanHalfFovWidth));
+            .forEach((camera) => camera.frameStartPosition(earth, startFrame, target, tanHalfFovWidth));
     }
 
     // Mostra o nasconde un elemento della particella selezionata.
@@ -377,7 +381,7 @@ export class SimulationViewModel {
         this.#simulation.advanceTo(seconds);
 
         const particles = Object.fromEntries(this.particles.map((particle) => [
-            particle.id, particle.stateAt(earth, seconds)
+            particle.id, particle.stateAt(seconds)
         ]));
         const selected = particles[this.particlesControl.selectedId];
         this.#frame = deepFreeze({
@@ -430,8 +434,9 @@ export class SimulationViewModel {
     // Nuova particella accanto a quella selezionata o, se non ce ne sono,
     // nella posizione predefinita.
     #createParticle() {
+        const { earth, particles } = this.#simulation;
         const neighbor = this.#selectedModel;
-        return this.#simulation.createParticle(neighbor && this.#simulation.freePositionNear(neighbor));
+        return this.#simulation.createParticle(neighbor && freePositionNear(neighbor, particles.items, earth.model));
     }
 
     // Crea la particella con numero "id" dai suoi dati nel file (FileData).
@@ -439,9 +444,10 @@ export class SimulationViewModel {
         const { position, velocity, visibility } = readParticleData(data, {
             visibleItems: allVisible(), positionLimits: POINT_LIMITS, velocityLimits: VECTOR_LIMITS
         });
+        const { earth } = this.#simulation;
         const particle = this.#simulation.createParticle(position);
         particle.velocity.ecef.change(velocity);
-        this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, visibility));
+        this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, earth, visibility));
         this.#particlesFromFile.add(particle);
         return particle;
     }

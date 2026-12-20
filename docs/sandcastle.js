@@ -457,7 +457,7 @@ class Arrow extends SceneNode {
 
     localPosition(seconds, result = new Cesium.Cartesian3()) {
         const particle = this.#particle;
-        return particle.pointTo(this.parent, seconds, particle.state.sphereCenter, result);
+        return particle.pointTo(this.parent, seconds, particle.state.position, result);
     }
 
     value(seconds, result = new Cesium.Cartesian3()) {
@@ -568,11 +568,7 @@ class Trajectory extends SceneNode {
     }
 }
 
-const DEFAULT_PARTICLE_RADIUS = 125000;
-
 class Particle extends SceneNode {
-    radius;
-
     startPosition;
 
     velocityMaster = "ecef";
@@ -584,7 +580,6 @@ class Particle extends SceneNode {
     initial = {
         position: new Cesium.Cartesian3(),
         velocity: bySystem(() => new Cesium.Cartesian3()),
-        sphereCenter: new Cesium.Cartesian3(),
         normal: new Cesium.Cartesian3()
     };
 
@@ -592,8 +587,7 @@ class Particle extends SceneNode {
         position: new Cesium.Cartesian3(),
         velocity: new Cesium.Cartesian3(),
         altitude: 0,
-        normal: new Cesium.Cartesian3(),
-        sphereCenter: new Cesium.Cartesian3()
+        normal: new Cesium.Cartesian3()
     };
 
     velocityArrows;
@@ -607,11 +601,10 @@ class Particle extends SceneNode {
     #rotationAxis;
     #scratchPoint = new Cesium.Cartesian3();
 
-    constructor(rotationAxis, startPosition, radius = DEFAULT_PARTICLE_RADIUS) {
+    constructor(rotationAxis, startPosition) {
         super();
         this.#rotationAxis = rotationAxis;
         this.startPosition = new ControlledPoint(startPosition);
-        this.radius = radius;
         const quantities = {
             eci: (state, result) => Cesium.Cartesian3.clone(state.velocity, result),
             ecef: (state, result) => rotationAxis.relativeVelocity(state.position, state.velocity, result)
@@ -645,11 +638,10 @@ class Particle extends SceneNode {
         earthModel.pointAboveSurface(start.surfacePointECEF, start.altitude, initial.position);
         C3.clone(initial.position, this.state.position);
         this.updateDerivedState(earthModel);
-        C3.clone(this.state.sphereCenter, initial.sphereCenter);
 
         C3.clone(this.state.normal, initial.normal);
         Object.values(this.startFrames).forEach((frame) => {
-            frame.placeAt(initial.sphereCenter, initial.normal, this, 0, start.longitudeDeg);
+            frame.placeAt(initial.position, initial.normal, this, 0, start.longitudeDeg);
         });
         this.#computeInitialVelocity();
         C3.clone(initial.velocity.eci, this.state.velocity);
@@ -660,7 +652,7 @@ class Particle extends SceneNode {
 
     recordTrajectory(seconds) {
         Object.values(this.trajectories).forEach((trajectory) => {
-            trajectory.addPoint(this.pointTo(trajectory, seconds, this.state.sphereCenter, this.#scratchPoint));
+            trajectory.addPoint(this.pointTo(trajectory, seconds, this.state.position, this.#scratchPoint));
         });
     }
 
@@ -675,10 +667,7 @@ class Particle extends SceneNode {
         state.altitude = Cesium.defined(h) ? h : 0;
         if (!Cesium.defined(h)) {
             Cesium.Cartesian3.clone(Cesium.Cartesian3.ZERO, normal);
-            Cesium.Cartesian3.clone(state.position, state.sphereCenter);
-            return;
         }
-        pointAlong(state.position, normal, this.radius, state.sphereCenter);
     }
 
     mechanicalEnergy(earthModel) {
@@ -704,50 +693,6 @@ class Particle extends SceneNode {
         const otherLocal = frame.toLocal(velocity[other]);
         this.velocity[other].setComponents(C3.multiplyByScalar(otherLocal, KMH_PER_MS, otherLocal));
     }
-}
-
-const PLACEMENT_SPACING = 3;
-
-function startSphereCenter({ latitudeDeg, longitudeDeg, altitude }, radius, earthModel) {
-    const surfacePoint = Cesium.Cartesian3.fromDegrees(longitudeDeg, latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
-    return earthModel.pointAboveSurface(surfacePoint, altitude + radius, new Cesium.Cartesian3());
-}
-
-function chordAngleDeg(chord, circleRadius) {
-    const sine = chord / (2 * circleRadius);
-    return sine <= 1 ? Cesium.Math.toDegrees(2 * Math.asin(sine)) : undefined;
-}
-
-function freePositionNear(neighbor, particles, earthModel) {
-    const { radius } = neighbor;
-    const start = neighbor.startPosition.coordinates;
-    const spacing = PLACEMENT_SPACING * radius;
-    const occupied = particles.map((particle) => ({
-        center: startSphereCenter(particle.startPosition.coordinates, particle.radius, earthModel),
-        radius: particle.radius
-    }));
-    const isFree = (center) => occupied.every((sphere) =>
-        Cesium.Cartesian3.distance(center, sphere.center) >= radius + sphere.radius);
-
-    const towardsEquator = start.latitudeDeg > 0 ? -1 : 1;
-    const latitudeStep = chordAngleDeg(
-        spacing, Cesium.Cartesian3.magnitude(startSphereCenter(start, radius, earthModel))
-    );
-    for (
-        let latitudeDeg = start.latitudeDeg;
-        Math.abs(latitudeDeg) <= 90;
-        latitudeDeg += towardsEquator * latitudeStep
-    ) {
-        const { x, y } = startSphereCenter({ ...start, latitudeDeg }, radius, earthModel);
-        const longitudeStep = chordAngleDeg(spacing, Math.hypot(x, y));
-        for (let offset = 0; longitudeStep && offset < 360; offset += longitudeStep) {
-            const candidate = { ...start, latitudeDeg, longitudeDeg: start.longitudeDeg + offset };
-            if (isFree(startSphereCenter(candidate, radius, earthModel))) {
-                return candidate;
-            }
-        }
-    }
-    return start;
 }
 
 const OMEGA = 7.292115e-5;
@@ -835,10 +780,6 @@ class Simulation {
 
     createParticle(position = this.defaultPosition.coordinates) {
         return new Particle(this.rotationAxis, position);
-    }
-
-    freePositionNear(particle) {
-        return freePositionNear(particle, this.particles.items, this.earth.model);
     }
 
     defaultStartFrame() {
@@ -3124,7 +3065,7 @@ function distanceForEarthWidth(tanHalfFovWidth) {
     return Cesium.Ellipsoid.WGS84.maximumRadius / Math.sin(b);
 }
 
-function startPositionFraming(frame, tanHalfFovWidth) {
+function startPositionFraming(frame, target, tanHalfFovWidth) {
     const C3 = Cesium.Cartesian3;
 
     const direction = frame.toCartesian(directionEnu(CAMERA_AZIMUTH_DEG, CAMERA_ELEVATION_DEG));
@@ -3135,7 +3076,7 @@ function startPositionFraming(frame, tanHalfFovWidth) {
 
     const behindEarth = C3.multiplyByScalar(direction, -distanceForEarthWidth(tanHalfFovWidth), new C3());
     return {
-        position: pointAlong(behindEarth, up, C3.dot(frame.position, up)),
+        position: pointAlong(behindEarth, up, C3.dot(target, up)),
         direction: direction,
         up: up
     };
@@ -3175,8 +3116,8 @@ class Camera {
         this.#pose = convertPose({ position: pose.position, direction, up }, node, this.#node, seconds);
     }
 
-    frameStartPosition(node, frame, tanHalfFovWidth) {
-        this.setFrom(node, startPositionFraming(frame, tanHalfFovWidth), 0);
+    frameStartPosition(node, frame, target, tanHalfFovWidth) {
+        this.setFrom(node, startPositionFraming(frame, target, tanHalfFovWidth), 0);
     }
 }
 
@@ -3674,6 +3615,19 @@ class Observable {
     }
 }
 
+const SPHERE_RADIUS = 125000;
+
+function sphereCenterAt(point, earthModel) {
+    const normal = new Cesium.Cartesian3();
+    return Cesium.defined(earthModel.heightAboveSurface(point, normal))
+        ? pointAlong(point, normal, SPHERE_RADIUS)
+        : Cesium.Cartesian3.clone(point);
+}
+
+function placedAtSphereCenter(placed, earthModel) {
+    return { ...placed, position: sphereCenterAt(placed.position, earthModel) };
+}
+
 const SPHERICAL_HANDLE_COORDINATES = {
     magnitude: "magnitude",
     azimuth: "azimuthDeg",
@@ -3709,19 +3663,61 @@ class ParticleHandles {
     velocities;
 
     constructor(particle) {
-        const { radius, startFrames, startPosition, velocity } = particle;
-        this.position = new CartesianHandle(startPosition, startFrames.ecef, radius);
+        const { startFrames, startPosition, velocity } = particle;
+        this.position = new CartesianHandle(startPosition, startFrames.ecef, SPHERE_RADIUS);
         this.velocities = bySystem((system) => new SphericalHandle(
-            velocity[system], startFrames[system], radius, VELOCITY_METERS_PER_MS / KMH_PER_MS
+            velocity[system], startFrames[system], SPHERE_RADIUS, VELOCITY_METERS_PER_MS / KMH_PER_MS
         ));
     }
 
-    posesIn(node, seconds) {
+    posesIn(earth, seconds) {
+        const poseOf = (handle) => placedAtSphereCenter(handle.poseIn(earth, seconds), earth.model);
         return {
-            position: this.position.poseIn(node, seconds),
-            velocities: bySystem((system) => this.velocities[system].poseIn(node, seconds))
+            position: poseOf(this.position),
+            velocities: bySystem((system) => poseOf(this.velocities[system]))
         };
     }
+}
+
+const PLACEMENT_SPACING = 3 * SPHERE_RADIUS;
+
+function startSphereCenter({ latitudeDeg, longitudeDeg, altitude }, earthModel) {
+    const surfacePoint = Cesium.Cartesian3.fromDegrees(longitudeDeg, latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
+    const position = earthModel.pointAboveSurface(surfacePoint, altitude, new Cesium.Cartesian3());
+    return sphereCenterAt(position, earthModel);
+}
+
+function chordAngleDeg(chord, circleRadius) {
+    const sine = chord / (2 * circleRadius);
+    return sine <= 1 ? Cesium.Math.toDegrees(2 * Math.asin(sine)) : undefined;
+}
+
+function freePositionNear(neighbor, particles, earthModel) {
+    const start = neighbor.startPosition.coordinates;
+    const occupied = particles.map((particle) =>
+        startSphereCenter(particle.startPosition.coordinates, earthModel));
+    const isFree = (center) => occupied.every((other) =>
+        Cesium.Cartesian3.distance(center, other) >= 2 * SPHERE_RADIUS);
+
+    const towardsEquator = start.latitudeDeg > 0 ? -1 : 1;
+    const latitudeStep = chordAngleDeg(
+        PLACEMENT_SPACING, Cesium.Cartesian3.magnitude(startSphereCenter(start, earthModel))
+    );
+    for (
+        let latitudeDeg = start.latitudeDeg;
+        Math.abs(latitudeDeg) <= 90;
+        latitudeDeg += towardsEquator * latitudeStep
+    ) {
+        const { x, y } = startSphereCenter({ ...start, latitudeDeg }, earthModel);
+        const longitudeStep = chordAngleDeg(PLACEMENT_SPACING, Math.hypot(x, y));
+        for (let offset = 0; longitudeStep && offset < 360; offset += longitudeStep) {
+            const candidate = { ...start, latitudeDeg, longitudeDeg: start.longitudeDeg + offset };
+            if (isFree(startSphereCenter(candidate, earthModel))) {
+                return candidate;
+            }
+        }
+    }
+    return start;
 }
 
 function allVisible() {
@@ -3742,11 +3738,13 @@ function readOnlyVisibility(visibility) {
 class ParticleViewModel {
     #id;
     #particle;
+    #earth;
     #visibility;
 
-    constructor(id, particle, visibility = allVisible()) {
+    constructor(id, particle, earth, visibility = allVisible()) {
         this.#id = id;
         this.#particle = particle;
+        this.#earth = earth;
         this.#visibility = readOnlyVisibility(visibility);
     }
 
@@ -3764,31 +3762,33 @@ class ParticleViewModel {
     }
 
     get radius() {
-        return this.#particle.radius;
+        return SPHERE_RADIUS;
     }
 
     trajectory(system, drawn) {
         const { points, revision } = this.#particle.trajectories[system];
         const start = drawn?.revision === revision ? drawn.count : 0;
         return {
-            points: points.slice(start).map((point) => Cesium.Cartesian3.clone(point)),
+            points: points.slice(start).map((point) => sphereCenterAt(point, this.#earth.model)),
             revision: revision
         };
     }
 
-    stateAt(earth, seconds) {
+    stateAt(seconds) {
+        const earth = this.#earth;
         const particle = this.#particle;
         const state = particle.state;
         const positionEcef = particle.pointTo(earth, seconds, state.position);
-        const velocities = bySystem((system) => particle.velocityArrows[system].expressedIn(earth, seconds));
+        const atSphere = (placed) => placedAtSphereCenter(placed, earth.model);
+        const velocities = bySystem((system) => atSphere(particle.velocityArrows[system].expressedIn(earth, seconds)));
         const speedKmh = (system) => Cesium.Cartesian3.magnitude(velocities[system].vector) * KMH_PER_MS;
-        const coriolis = particle.coriolisArrow.expressedIn(earth, seconds);
+        const coriolis = atSphere(particle.coriolisArrow.expressedIn(earth, seconds));
 
         return {
-            sphereCenterEcef: particle.pointTo(earth, seconds, state.sphereCenter),
+            sphereCenterEcef: sphereCenterAt(positionEcef, earth.model),
             velocities: velocities,
             coriolis: coriolis,
-            referenceFrames: bySystem((system) => particle.startFrames[system].poseIn(earth, seconds)),
+            referenceFrames: bySystem((system) => atSphere(particle.startFrames[system].poseIn(earth, seconds))),
             trajectoryTransforms: bySystem((system) => particle.trajectories[system].transformTo(earth, seconds)),
             status: {
                 ...geographicPosition(earth.model, positionEcef),
@@ -3988,7 +3988,7 @@ class SimulationViewModel {
     get particles() {
         return this.#simulation.particles.entries.map(({ id, item }) => {
             if (!this.#particleViewModels.has(item)) {
-                this.#particleViewModels.set(item, new ParticleViewModel(id, item));
+                this.#particleViewModels.set(item, new ParticleViewModel(id, item, this.#simulation.earth));
             }
             return this.#particleViewModels.get(item);
         });
@@ -4078,9 +4078,10 @@ class SimulationViewModel {
     frameStartPosition(tanHalfFovWidth) {
         const { earth } = this.#simulation;
         const startFrame = this.#simulation.defaultStartFrame();
+        const target = sphereCenterAt(startFrame.position, earth.model);
         Object.values(this.#cameras)
             .filter((camera) => !camera.movedByUser)
-            .forEach((camera) => camera.frameStartPosition(earth, startFrame, tanHalfFovWidth));
+            .forEach((camera) => camera.frameStartPosition(earth, startFrame, target, tanHalfFovWidth));
     }
 
     setVisibility(item, frame, show) {
@@ -4120,7 +4121,7 @@ class SimulationViewModel {
         this.#simulation.advanceTo(seconds);
 
         const particles = Object.fromEntries(this.particles.map((particle) => [
-            particle.id, particle.stateAt(earth, seconds)
+            particle.id, particle.stateAt(seconds)
         ]));
         const selected = particles[this.particlesControl.selectedId];
         this.#frame = deepFreeze({
@@ -4159,17 +4160,19 @@ class SimulationViewModel {
     }
 
     #createParticle() {
+        const { earth, particles } = this.#simulation;
         const neighbor = this.#selectedModel;
-        return this.#simulation.createParticle(neighbor && this.#simulation.freePositionNear(neighbor));
+        return this.#simulation.createParticle(neighbor && freePositionNear(neighbor, particles.items, earth.model));
     }
 
     #readParticle(data, id) {
         const { position, velocity, visibility } = readParticleData(data, {
             visibleItems: allVisible(), positionLimits: POINT_LIMITS, velocityLimits: VECTOR_LIMITS
         });
+        const { earth } = this.#simulation;
         const particle = this.#simulation.createParticle(position);
         particle.velocity.ecef.change(velocity);
-        this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, visibility));
+        this.#particleViewModels.set(particle, new ParticleViewModel(id, particle, earth, visibility));
         this.#particlesFromFile.add(particle);
         return particle;
     }
@@ -4233,12 +4236,10 @@ viewModel.locateStartPosition();
 window.__coriolis = {
     viewer: viewer,
     simulation: simulation,
+    viewModel: viewModel,
     get particle() {
         const { selectedId } = viewModel.particlesControl;
         return simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
-    },
-    get cameraMode() {
-        return viewModel.cameraMode;
     },
     get sceneObjects() {
         return sceneView.testObjects;

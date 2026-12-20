@@ -4,33 +4,29 @@
 //
 // Il baricentro della particella è il suo punto di contatto con la
 // superficie: la dinamica (posizione, velocità, quota, urti) riguarda
-// solo quel punto. La particella è disegnata come una sfera di raggio
-// "radius" appoggiata sul punto, con il centro lungo la verticale
-// locale del modello di Terra; frecce, terne e traiettorie sono
-// riferite al centro della sfera.
+// solo quel punto, e a quel punto sono riferite frecce, terne e
+// traiettorie. Il modello non sa come la particella è disegnata: la sua
+// sfera appartiene al ViewModel.
 //
-// Perché il punto di contatto e non il centro della sfera: una
-// particella ferma rispetto alla Terra resta ferma solo se il suo
-// baricentro si muove su una superficie equipotenziale della gravità
-// efficace. La superficie del modello di Terra lo è; la superficie
-// parallela a 125 km di quota, su cui starebbe il centro della sfera,
-// no (la verticale si incurva con la quota) e la particella
-// scivolerebbe verso l'equatore.
+// Perché il punto di contatto: una particella ferma rispetto alla Terra
+// resta ferma solo se il suo baricentro si muove su una superficie
+// equipotenziale della gravità efficace. La superficie del modello di
+// Terra lo è; una superficie parallela più in alto no (la verticale si
+// incurva con la quota) e la particella scivolerebbe verso l'equatore.
 //
 // È un nodo della scena, figlio di World (vedi Simulation): le sue
 // coordinate sono ECI.
 //
 // Contiene ciò che appartiene alla singola particella:
-//   - raggio della sfera disegnata;
 //   - condizioni iniziali (posizione iniziale, velocità) con le loro
 //     regole di validità (ControlledPoint, ControlledVector);
 //   - stato iniziale e stato corrente, in ECI;
-//   - grandezze derivate (quota, centro della sfera, energia);
+//   - grandezze derivate (quota, normale locale, energia);
 //   - frecce della velocità assoluta e relativa;
 //   - freccia della componente orizzontale dell'accelerazione di
 //     Coriolis;
 //   - terne locali assoluta e relativa nella posizione iniziale;
-//   - traiettorie assoluta e relativa del centro della sfera.
+//   - traiettorie assoluta e relativa.
 // Frecce, terne e traiettorie sono nodi della scena che Simulation
 // appende a World (assoluti, chiave "eci") o alla Terra (relativi, chiave
 // "ecef", e la freccia di Coriolis), non alla particella: la particella li
@@ -46,7 +42,7 @@
 
 import * as Cesium from "cesium";
 import { KMH_PER_MS, bySystem } from "../geometry/referenceFrames.js";
-import { pointAlong, tangentialComponent } from "../geometry/vectors.js";
+import { tangentialComponent } from "../geometry/vectors.js";
 import { Arrow } from "./arrow.js";
 import { ControlledPoint } from "./controlledPoint.js";
 import { ControlledVector } from "./controlledVector.js";
@@ -54,13 +50,7 @@ import { EnuFrame } from "./enuFrame.js";
 import { SceneNode } from "./sceneNode.js";
 import { Trajectory } from "./trajectory.js";
 
-export const DEFAULT_PARTICLE_RADIUS = 125000; // [m] raggio della sfera disegnata
-
 export class Particle extends SceneNode {
-    // Raggio della sfera con cui la particella è disegnata [m]: non
-    // entra nella dinamica.
-    radius;
-
     // Posizione iniziale del baricentro (condizione iniziale): punto
     // controllato dal controllo cartesiano della sezione "Posizione iniziale".
     startPosition;
@@ -78,52 +68,47 @@ export class Particle extends SceneNode {
         this.velocityMaster = system;
     }));
 
-    // Stato iniziale del baricentro e centro iniziale della sfera
-    // (a t = 0 ECI ed ECEF coincidono).
+    // Stato iniziale del baricentro (a t = 0 ECI ed ECEF coincidono).
     initial = {
         position: new Cesium.Cartesian3(),
         velocity: bySystem(() => new Cesium.Cartesian3()), // Assoluta (eci) e relativa (ecef), in ECI
-        sphereCenter: new Cesium.Cartesian3(),
         normal: new Cesium.Cartesian3() // Normale locale nella posizione iniziale
     };
 
     // Stato corrente, in ECI.
     state = {
-        position: new Cesium.Cartesian3(),     // Baricentro
-        velocity: new Cesium.Cartesian3(),     // Velocità del baricentro
-        altitude: 0,                           // Quota del baricentro [m]
-        normal: new Cesium.Cartesian3(),       // Normale locale nel baricentro (nulla se non definita)
-        sphereCenter: new Cesium.Cartesian3()  // Centro della sfera disegnata
+        position: new Cesium.Cartesian3(), // Baricentro
+        velocity: new Cesium.Cartesian3(), // Velocità del baricentro
+        altitude: 0,                       // Quota del baricentro [m]
+        normal: new Cesium.Cartesian3()    // Normale locale nel baricentro (nulla se non definita)
     };
 
-    // Velocità corrente: assoluta (eci) e relativa (ecef), disegnate
-    // nel centro della sfera.
+    // Velocità corrente: assoluta (eci) e relativa (ecef), applicate nel
+    // baricentro.
     velocityArrows;
 
     // Componente orizzontale (perpendicolare alla normale locale)
-    // dell'accelerazione di Coriolis corrente -2 ω × v_rel, disegnata nel
-    // centro della sfera (figlia della Terra).
+    // dell'accelerazione di Coriolis corrente -2 ω × v_rel, applicata nel
+    // baricentro (figlia della Terra).
     coriolisArrow;
 
     // Terne locali assoluta (eci) e relativa (ecef), con origine nel
-    // centro della sfera a t = 0.
+    // baricentro a t = 0.
     startFrames;
 
-    // Traiettorie assoluta (eci) e relativa (ecef): posizioni del centro
-    // della sfera dall'inizio della simulazione.
+    // Traiettorie assoluta (eci) e relativa (ecef): posizioni del
+    // baricentro dall'inizio della simulazione.
     trajectories;
 
     #rotationAxis; // Asse di rotazione terrestre (velocità di trascinamento)
     #scratchPoint = new Cesium.Cartesian3();
 
     // "rotationAxis": asse di rotazione terrestre (RotationAxis);
-    // "startPosition": coordinate della posizione iniziale;
-    // "radius": raggio della sfera disegnata [m].
-    constructor(rotationAxis, startPosition, radius = DEFAULT_PARTICLE_RADIUS) {
+    // "startPosition": coordinate della posizione iniziale.
+    constructor(rotationAxis, startPosition) {
         super();
         this.#rotationAxis = rotationAxis;
         this.startPosition = new ControlledPoint(startPosition);
-        this.radius = radius;
         // Grandezze delle frecce, in coordinate ECI: velocità assoluta v
         // e relativa alla Terra v - ω × r.
         const quantities = {
@@ -171,14 +156,13 @@ export class Particle extends SceneNode {
         earthModel.pointAboveSurface(start.surfacePointECEF, start.altitude, initial.position);
         C3.clone(initial.position, this.state.position);
         this.updateDerivedState(earthModel);
-        C3.clone(this.state.sphereCenter, initial.sphereCenter);
 
-        // Terne con origine nel centro della sfera e asse Su
-        // lungo la normale locale del modello di Terra; ai poli Est è
-        // quello del meridiano della longitudine iniziale.
+        // Terne con origine nel baricentro e asse Su lungo la normale
+        // locale del modello di Terra; ai poli Est è quello del meridiano
+        // della longitudine iniziale.
         C3.clone(this.state.normal, initial.normal);
         Object.values(this.startFrames).forEach((frame) => {
-            frame.placeAt(initial.sphereCenter, initial.normal, this, 0, start.longitudeDeg);
+            frame.placeAt(initial.position, initial.normal, this, 0, start.longitudeDeg);
         });
         this.#computeInitialVelocity();
         C3.clone(initial.velocity.eci, this.state.velocity);
@@ -187,11 +171,11 @@ export class Particle extends SceneNode {
         this.recordTrajectory(0);
     }
 
-    // Aggiunge il centro corrente della sfera (istante "seconds") alle
-    // traiettorie, nelle coordinate di ciascuna.
+    // Aggiunge la posizione corrente (istante "seconds") alle traiettorie,
+    // nelle coordinate di ciascuna.
     recordTrajectory(seconds) {
         Object.values(this.trajectories).forEach((trajectory) => {
-            trajectory.addPoint(this.pointTo(trajectory, seconds, this.state.sphereCenter, this.#scratchPoint));
+            trajectory.addPoint(this.pointTo(trajectory, seconds, this.state.position, this.#scratchPoint));
         });
     }
 
@@ -202,9 +186,7 @@ export class Particle extends SceneNode {
     }
 
     // Aggiorna le grandezze derivate dalla posizione del baricentro:
-    // quota (0 se non definita), normale locale (nulla se non definita) e
-    // centro della sfera, a un raggio dal baricentro lungo la verticale
-    // locale.
+    // quota (0 se non definita) e normale locale (nulla se non definita).
     updateDerivedState(earthModel) {
         const state = this.state;
         const normal = state.normal;
@@ -212,10 +194,7 @@ export class Particle extends SceneNode {
         state.altitude = Cesium.defined(h) ? h : 0;
         if (!Cesium.defined(h)) {
             Cesium.Cartesian3.clone(Cesium.Cartesian3.ZERO, normal);
-            Cesium.Cartesian3.clone(state.position, state.sphereCenter);
-            return;
         }
-        pointAlong(state.position, normal, this.radius, state.sphereCenter);
     }
 
     // Energia meccanica specifica nel sistema ECI [J/kg]: si conserva

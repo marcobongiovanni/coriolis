@@ -67,7 +67,7 @@ describe("inquadratura iniziale", function () {
         const surface = C3.fromDegrees(longitudeDeg, latitudeDeg, 0);
         const target = C3.fromDegrees(longitudeDeg, latitudeDeg, 125000);
         frame.placeAt(target, Cesium.Ellipsoid.WGS84.geodeticSurfaceNormal(surface));
-        camera.frameStartPosition(earth, frame, tanHalfFovWidth);
+        camera.frameStartPosition(earth, frame, target, tanHalfFovWidth);
         const pose = camera.expressedIn(earth, 0);
         return { ...pose, right: C3.cross(pose.direction, pose.up, new C3()), target, frame };
     }
