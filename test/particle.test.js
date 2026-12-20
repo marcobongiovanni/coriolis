@@ -5,11 +5,11 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { enuRotation } from "../src/geometry/referenceFrames.js";
-import { EARTH_RADIUS, SPHERICAL_EARTH } from "../src/model/earth.js";
-import { Particle } from "../src/model/particle.js";
-import { OMEGA, RotationAxis } from "../src/model/rotationAxis.js";
-import { TRAJECTORY_MIN_DISTANCE, Trajectory } from "../src/model/trajectory.js";
+import { enuRotation } from "../src/geometry/referenceFrames.ts";
+import { EARTH_RADIUS, SPHERICAL_EARTH } from "../src/model/earth.ts";
+import { Particle } from "../src/model/particle.ts";
+import { OMEGA, RotationAxis } from "../src/model/rotationAxis.ts";
+import { TRAJECTORY_MIN_DISTANCE, Trajectory } from "../src/model/trajectory.ts";
 import { createParticle, createSimulation, eciToEcef } from "./helpers.js";
 
 function dragVelocity(r) {

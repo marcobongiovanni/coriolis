@@ -1,11 +1,12 @@
 {
-    // Suggerimenti e controlli di VS Code per il codice JavaScript,
-    // compresi i tipi di Cesium (inclusi nel pacchetto npm).
+    // Suggerimenti di VS Code per il codice JavaScript, compresi i tipi di
+    // Cesium (inclusi nel pacchetto npm). Il controllo dei tipi di src/ è
+    // attivato da src/tsconfig.json.
     "compilerOptions": {
         "module": "ESNext",
         "moduleResolution": "Bundler",
         "target": "ES2022",
         "checkJs": false
     },
-    "include": ["src", "test", "e2e", "scripts"]
+    "include": ["test", "e2e", "scripts"]
 }

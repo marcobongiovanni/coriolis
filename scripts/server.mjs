@@ -88,7 +88,7 @@ server.listen(PORT, function () {
         // Build iniziale + ricompilazione automatica in un processo
         // separato, avviati solo se il server è partito.
         build();
-        spawn(process.execPath, [path.join(ROOT, "scripts", "build.mjs"), "--watch"], {
+        spawn(process.execPath, [...process.execArgv, path.join(ROOT, "scripts", "build.mjs"), "--watch"], {
             stdio: "inherit"
         });
     }

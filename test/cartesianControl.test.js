@@ -4,11 +4,11 @@
 // ============================================================
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { GeographicPoint } from "../src/model/geographicPoint.js";
-import { EnuFrame } from "../src/model/enuFrame.js";
-import { CartesianControl } from "../src/viewmodel/cartesianControl.js";
-import { CartesianHandle } from "../src/viewmodel/cartesianHandle.js";
-import { HandleSlot } from "../src/viewmodel/handleSlot.js";
+import { GeographicPoint } from "../src/model/geographicPoint.ts";
+import { EnuFrame } from "../src/model/enuFrame.ts";
+import { CartesianControl } from "../src/viewmodel/cartesianControl.ts";
+import { CartesianHandle } from "../src/viewmodel/cartesianHandle.ts";
+import { HandleSlot } from "../src/viewmodel/handleSlot.ts";
 import { createControlContext } from "./helpers.js";
 
 const ALTITUDE_UNIT = { name: "km", meters: 1000 };

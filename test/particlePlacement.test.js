@@ -5,8 +5,8 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { freePositionNear } from "../src/viewmodel/particlePlacement.js";
-import { SPHERE_RADIUS, sphereCenterAt } from "../src/viewmodel/particleSphere.js";
+import { freePositionNear } from "../src/viewmodel/particlePlacement.ts";
+import { SPHERE_RADIUS, sphereCenterAt } from "../src/viewmodel/particleSphere.ts";
 import { createSimulation } from "./helpers.js";
 
 // Aggiunge "count" particelle, la prima accanto a "neighbor" (per difetto

@@ -7,6 +7,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { javascriptLines } from "../scripts/build.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODEL_DIR = join(ROOT, "src", "model");
@@ -24,8 +25,10 @@ function classDiagram() {
 // Classi esportate da src/model/: { nome: classe base o null }.
 function exportedClasses() {
     const classes = {};
-    readdirSync(MODEL_DIR).filter((file) => file.endsWith(".js")).forEach((file) => {
-        const source = readFileSync(join(MODEL_DIR, file), "utf8");
+    readdirSync(MODEL_DIR).filter((file) => file.endsWith(".ts")).forEach((file) => {
+        // Senza i tipi (es. "<T>") la dichiarazione è più semplice da leggere.
+        const code = readFileSync(join(MODEL_DIR, file), "utf8");
+        const source = javascriptLines(code).map((line) => line.text).join("\n");
         for (const [, name, base] of source.matchAll(/^export class (\w+)(?: extends (\w+))?/gm)) {
             classes[name] = base ?? null;
         }

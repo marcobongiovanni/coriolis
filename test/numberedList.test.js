@@ -4,7 +4,7 @@
 // ============================================================
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { NumberedList } from "../src/model/numberedList.js";
+import { NumberedList } from "../src/model/numberedList.ts";
 
 let calls;
 let list;

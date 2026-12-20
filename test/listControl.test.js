@@ -4,9 +4,9 @@
 // ============================================================
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { NumberedList } from "../src/model/numberedList.js";
-import { FileAccessError } from "../src/services/interfaces.js";
-import { ListControl } from "../src/viewmodel/listControl.js";
+import { NumberedList } from "../src/model/numberedList.ts";
+import { FileAccessError } from "../src/services/interfaces.ts";
+import { ListControl } from "../src/viewmodel/listControl.ts";
 import { FakeFiles, createControlContext } from "./helpers.js";
 
 // Testo di un file valido con un elemento, modificato da "changes".

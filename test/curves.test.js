@@ -4,7 +4,7 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { CircleCurve, LineCurve } from "../src/geometry/curves.js";
+import { CircleCurve, LineCurve } from "../src/geometry/curves.ts";
 
 const C3 = Cesium.Cartesian3;
 

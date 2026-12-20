@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { EnuFrame } from "../src/model/enuFrame.js";
+import { EnuFrame } from "../src/model/enuFrame.ts";
 
 describe("componenti ENU <-> coordinate cartesiane", function () {
     it("toLocal annulla toCartesian e gli assi sono Est, Nord, Su", function () {

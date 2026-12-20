@@ -22,7 +22,9 @@ The project follows the MVVM paradigm.
 - A layer may import its own files. Any other import not listed is
   forbidden.
 - view/panel and view/scene must not import each other.
-- main.js creates and connects the objects of all the layers. It is the
+- The views may import types from viewmodel, only with "import type": it
+  disappears from the executed code and creates no dependency.
+- main.ts creates and connects the objects of all the layers. It is the
   only place that knows all the concrete classes.
 
 ## Data flow
@@ -84,15 +86,17 @@ The project follows the MVVM paradigm.
 - The mathematical classes (e.g. Cartesian3, Matrix3) are allowed in every
   layer.
 - The classes that draw or handle input (e.g. Viewer, Scene, Entity) are
-  allowed only in view/scene and main.js.
+  allowed only in view/scene and main.ts.
 - The class Color is also allowed in the whole view.
-- The Cesium clock is allowed only in services and main.js.
+- The Cesium clock is allowed only in services and main.ts.
 
 ## Verification
 - ESLint checks the imports between layers and the use of Cesium. Dynamic
   imports are forbidden, because they would escape this check.
 - ESLint forbids every global name of the browser outside the views, the
-  services and main.js.
+  services and main.ts.
+- TypeScript checks the types of src (npm run typecheck). The build
+  removes the types without checking them.
 - test: unit tests of every layer except the views, without a browser. The
   services are tested with fake browser objects.
 - e2e: tests of the views in the browser.

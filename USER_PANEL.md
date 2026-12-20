@@ -71,7 +71,7 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   (oltre circa 88°), la **Latitudine** si sposta di 3 raggi verso l'equatore
   e la ricerca ricomincia.
   Nel codice: `simulation.createParticle`, `freePositionNear`
-  (`src/viewmodel/particlePlacement.js`).
+  (`src/viewmodel/particlePlacement.ts`).
 
 - **Dati della particella**: dati di ogni **Particella** salvati nel file.
   Descrivono la situazione a t = 0, anche se si salva in pausa:

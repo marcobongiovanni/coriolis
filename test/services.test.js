@@ -5,10 +5,10 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as Cesium from "cesium";
-import { BrowserFileService } from "../src/services/browserFiles.js";
-import { BrowserGeolocationService } from "../src/services/browserGeolocation.js";
-import { CesiumSimulationClock } from "../src/services/cesiumClock.js";
-import { FileAccessError } from "../src/services/interfaces.js";
+import { BrowserFileService } from "../src/services/browserFiles.ts";
+import { BrowserGeolocationService } from "../src/services/browserGeolocation.ts";
+import { CesiumSimulationClock } from "../src/services/cesiumClock.ts";
+import { FileAccessError } from "../src/services/interfaces.ts";
 
 afterEach(function () {
     vi.unstubAllGlobals();

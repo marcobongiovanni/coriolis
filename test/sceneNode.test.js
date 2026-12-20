@@ -5,9 +5,9 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { OMEGA } from "../src/model/rotationAxis.js";
-import { SceneNode } from "../src/model/sceneNode.js";
-import { Simulation } from "../src/model/simulation.js";
+import { OMEGA } from "../src/model/rotationAxis.ts";
+import { SceneNode } from "../src/model/sceneNode.ts";
+import { Simulation } from "../src/model/simulation.ts";
 import { createSystemNodes, ecefToEci } from "./helpers.js";
 
 const C3 = Cesium.Cartesian3;

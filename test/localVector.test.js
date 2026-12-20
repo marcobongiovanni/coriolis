@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { LocalVector } from "../src/model/localVector.js";
+import { LocalVector } from "../src/model/localVector.ts";
 
 // Vettore con le coordinate indicate.
 function createVector(magnitude, azimuthDeg, elevationDeg) {

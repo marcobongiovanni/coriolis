@@ -4,11 +4,11 @@
 // ============================================================
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { LocalVector } from "../src/model/localVector.js";
-import { EnuFrame } from "../src/model/enuFrame.js";
-import { HandleSlot } from "../src/viewmodel/handleSlot.js";
-import { SphericalControl } from "../src/viewmodel/sphericalControl.js";
-import { SphericalHandle } from "../src/viewmodel/sphericalHandle.js";
+import { LocalVector } from "../src/model/localVector.ts";
+import { EnuFrame } from "../src/model/enuFrame.ts";
+import { HandleSlot } from "../src/viewmodel/handleSlot.ts";
+import { SphericalControl } from "../src/viewmodel/sphericalControl.ts";
+import { SphericalHandle } from "../src/viewmodel/sphericalHandle.ts";
 import { createControlContext } from "./helpers.js";
 
 const MAGNITUDE_UNIT = { name: "N" };

@@ -5,10 +5,10 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { EARTH_RADIUS, ELLIPSOIDAL_EARTH, SPHERICAL_EARTH } from "../src/model/earth.js";
-import { ParticleHandles } from "../src/viewmodel/particleHandles.js";
-import { SPHERE_RADIUS, sphereCenterAt } from "../src/viewmodel/particleSphere.js";
-import { ParticleViewModel } from "../src/viewmodel/particleViewModel.js";
+import { EARTH_RADIUS, ELLIPSOIDAL_EARTH, SPHERICAL_EARTH } from "../src/model/earth.ts";
+import { ParticleHandles } from "../src/viewmodel/particleHandles.ts";
+import { SPHERE_RADIUS, sphereCenterAt } from "../src/viewmodel/particleSphere.ts";
+import { ParticleViewModel } from "../src/viewmodel/particleViewModel.ts";
 import { createSimulation } from "./helpers.js";
 
 const C3 = Cesium.Cartesian3;

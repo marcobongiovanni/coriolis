@@ -2,13 +2,15 @@
 // build.mjs — Unisce i file di src/ in un unico script per
 // Sandcastle: dist/sandcastle.js.
 //
-// Non usa un bundler: rimuove i commenti, le istruzioni "import ..." e la
-// parola "export" e concatena i file. Così il risultato resta leggibile,
-// uguale al codice sorgente, e in Sandcastle "Cesium" resta la variabile
-// globale fornita dalla pagina.
+// Non usa un bundler: rimuove i tipi di TypeScript, i commenti, le
+// istruzioni "import ..." e la parola "export" e concatena i file. Così il
+// risultato resta leggibile, uguale al codice sorgente, e in Sandcastle
+// "Cesium" resta la variabile globale fornita dalla pagina.
+//
+// La build toglie i tipi ma non li controlla: lo fa "npm run typecheck".
 //
 // L'ordine dei file si ricava dagli import relativi, a partire da
-// src/main.js: ogni file viene dopo quelli che importa. Dopo la
+// src/main.ts: ogni file viene dopo quelli che importa. Dopo la
 // concatenazione tutti i file condividono lo stesso ambito, quindi i
 // nomi dichiarati al primo livello devono essere diversi in ogni file
 // (la build lo verifica).
@@ -28,12 +30,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { stripTypeScriptTypes } from "node:module";
 import { fileURLToPath } from "node:url";
 import { parse } from "acorn";
 
 // Cartella radice del progetto (usata anche da pages.mjs e server.mjs).
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ENTRY = "src/main.js";
+const ENTRY = "src/main.ts";
 const OUTPUT = path.join(ROOT, "dist", "sandcastle.js");
 const MAP_NAME = "sandcastle.js.map";
 const MAP_COMMENT = `//# sourceMappingURL=${MAP_NAME}`;
@@ -44,7 +47,8 @@ const MAP_COMMENT = `//# sourceMappingURL=${MAP_NAME}`;
 //
 // Restituisce i percorsi relativi a ROOT (con "/"), dall'ingresso
 // seguendo gli import relativi ("./" o "../"); gli altri (es. "cesium")
-// sono forniti dalla pagina.
+// sono forniti dalla pagina. Gli "import type" non contano: spariscono con
+// i tipi.
 
 function orderedSources(entry) {
     const ordered = [];
@@ -60,7 +64,7 @@ function orderedSources(entry) {
         }
         visiting.add(file);
         const code = fs.readFileSync(path.join(ROOT, file), "utf8");
-        for (const match of code.matchAll(/^import\s[^;]*?from\s+["'](\.{1,2}\/[^"']+)["']/gm)) {
+        for (const match of code.matchAll(/^import\s(?!type\b)[^;]*?from\s+["'](\.{1,2}\/[^"']+)["']/gm)) {
             visit(path.posix.join(path.posix.dirname(file), match[1]));
         }
         visiting.delete(file);
@@ -79,27 +83,104 @@ function topLevelNames(lines) {
         .map((match) => match[1]);
 }
 
+// --------------------------------------------------
+// Righe di un file sorgente
+// --------------------------------------------------
+
 // Righe di "code", ciascuna con il proprio numero di riga originale (per
 // la mappa sorgente): { text, sourceLine }.
 function sourceLines(code) {
     return code.split(/\r?\n/).map((text, index) => ({ text: text, sourceLine: index }));
 }
 
+// Come sourceLines(), in JavaScript: senza i tipi e senza i commenti, a
+// meno che "comments" sia vero. Le righe che contenevano solo tipi o
+// commenti spariscono.
+export function javascriptLines(code, { comments = false } = {}) {
+    const lines = sourceLines(code);
+    removeTypes(lines);
+    if (!comments) {
+        removeComments(lines);
+    }
+    return withoutRemovedLines(lines);
+}
+
+// Righe di "lines" non segnate come "removed", senza le righe vuote che
+// diventerebbero doppie.
+function withoutRemovedLines(lines) {
+    const kept = [];
+    let lineSkipped = false; // Righe tolte dopo l'ultima conservata
+    lines.forEach(function ({ text, sourceLine, removed }) {
+        const doubledBlank = lineSkipped && text === "" && (kept.length === 0 || kept.at(-1).text === "");
+        if (removed) {
+            lineSkipped = true;
+        } else if (!doubledBlank) {
+            kept.push({ text, sourceLine });
+            lineSkipped = false;
+        }
+    });
+    return kept;
+}
+
+// --------------------------------------------------
+// Rimozione dei tipi
+// --------------------------------------------------
+
+// Toglie i tipi di TypeScript da "lines" (modificate). Node li sostituisce
+// con spazi, quindi ogni riga resta al suo posto. La sintassi che non si
+// può solo togliere (es. enum) è un errore.
+function removeTypes(lines) {
+    const blanked = stripTypeScriptTypes(lines.map((line) => line.text).join("\n")).split("\n");
+    lines.forEach(function (line, index) {
+        const text = withoutBlankedText(line.text, blanked[index]);
+        line.removed = text === "" && line.text !== "";
+        line.text = text;
+    });
+}
+
+// Riga "blanked" senza gli spazi che hanno preso il posto dei tipi della
+// riga "original", che ha la stessa lunghezza.
+function withoutBlankedText(original, blanked) {
+    const isBlanked = (index) => /\s/.test(blanked[index]) && /\S/.test(original[index]);
+    let text = "";
+    let index = 0;
+    while (index < blanked.length) {
+        if (!isBlanked(index)) {
+            text += blanked[index++];
+            continue;
+        }
+        // Salta il tipo, compresi gli spazi al suo interno e alla fine.
+        let end = index;
+        while (end < blanked.length && /\s/.test(blanked[end])) {
+            end++;
+        }
+        const spaceAfter = /\s/.test(original[end - 1]);
+        // Conserva un solo spazio tra ciò che precede e ciò che segue,
+        // nessuno prima della punteggiatura o a fine riga.
+        if (end === blanked.length || (text.trim() !== "" && /[;,)\]]/.test(blanked[end]))) {
+            text = text.trimEnd();
+        } else if (spaceAfter && /\S$/.test(text)) {
+            text += " ";
+        }
+        index = end;
+    }
+    return text;
+}
+
 // --------------------------------------------------
 // Rimozione dei commenti
 // --------------------------------------------------
 //
-// Come sourceLines(), senza i commenti. Le loro posizioni sono date da un
-// parser: ciò che sembra un commento dentro una stringa (es. "https://")
-// non viene toccato. Le righe che contenevano solo commenti spariscono,
-// insieme alle righe vuote che diventerebbero doppie.
+// Toglie i commenti da "lines" (modificate), già in JavaScript. Le loro
+// posizioni sono date da un parser: ciò che sembra un commento dentro una
+// stringa (es. "https://") non viene toccato.
 
-export function linesWithoutComments(code) {
+function removeComments(lines) {
     const comments = [];
+    const code = lines.map((line) => line.text).join("\n");
     parse(code, { ecmaVersion: "latest", sourceType: "module", locations: true, onComment: comments });
 
     // Dall'ultimo al primo: le posizioni dei precedenti restano valide.
-    const lines = sourceLines(code);
     comments.reverse().forEach(function ({ loc: { start, end } }) {
         const first = lines[start.line - 1];
         const last = lines[end.line - 1];
@@ -109,26 +190,13 @@ export function linesWithoutComments(code) {
             lines[line].removed = line > start.line - 1 || first.text === "";
         }
     });
-
-    const kept = [];
-    let commentSkipped = false; // Righe tolte dopo l'ultima conservata
-    lines.forEach(function ({ text, sourceLine, removed }) {
-        const doubledBlank = commentSkipped && text === "" && (kept.length === 0 || kept.at(-1).text === "");
-        if (removed) {
-            commentSkipped = true;
-        } else if (!doubledBlank) {
-            kept.push({ text, sourceLine });
-            commentSkipped = false;
-        }
-    });
-    return kept;
 }
 
 // --------------------------------------------------
 // Rimozione della sintassi dei moduli, riga per riga
 // --------------------------------------------------
 //
-// Riceve le righe di un file (vedi sourceLines) e restituisce quelle da
+// Riceve le righe di un file (vedi javascriptLines) e restituisce quelle da
 // tenere.
 
 function stripModuleSyntax(lines, file) {
@@ -218,6 +286,16 @@ function createSourceMap(outputLines, sources, sourcesContent) {
 // Build
 // --------------------------------------------------
 
+// Righe in JavaScript del file "file", con il contenuto "code" (vedi
+// javascriptLines). Gli errori di sintassi indicano il file.
+function fileLines(file, code, comments) {
+    try {
+        return javascriptLines(code, { comments: comments });
+    } catch (error) {
+        throw new Error(`${file}: ${error.message}`, { cause: error });
+    }
+}
+
 // Genera dist/sandcastle.js e la sua mappa sorgente. "comments": vero per
 // conservare i commenti del codice sorgente. Restituisce il percorso del
 // file generato.
@@ -239,7 +317,7 @@ export function build({ comments = false } = {}) {
     sources.forEach(function (file, sourceIndex) {
         const code = fs.readFileSync(path.join(ROOT, file), "utf8");
         sourcesContent.push(code);
-        const lines = stripModuleSyntax(comments ? sourceLines(code) : linesWithoutComments(code), file);
+        const lines = stripModuleSyntax(fileLines(file, code, comments), file);
 
         topLevelNames(lines).forEach(function (name) {
             if (declaredIn.has(name)) {

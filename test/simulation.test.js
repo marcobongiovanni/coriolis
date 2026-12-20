@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { OMEGA } from "../src/model/rotationAxis.js";
+import { OMEGA } from "../src/model/rotationAxis.ts";
 import {
     EARTH_RADIUS,
     ELLIPSOIDAL_EARTH,
@@ -16,8 +16,8 @@ import {
     J2,
     J4,
     SPHERICAL_EARTH
-} from "../src/model/earth.js";
-import { Simulation } from "../src/model/simulation.js";
+} from "../src/model/earth.ts";
+import { Simulation } from "../src/model/simulation.ts";
 import { createSimulation, eciToEcef } from "./helpers.js";
 
 // Latitudine geodetica [°] della particella all'istante t (s).

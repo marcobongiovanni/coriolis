@@ -8,13 +8,13 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import * as Cesium from "cesium";
-import { Simulation } from "../src/model/simulation.js";
-import { FileService, GeolocationService, SimulationClock } from "../src/services/interfaces.js";
-import { sphereCenterAt } from "../src/viewmodel/particleSphere.js";
+import { Simulation } from "../src/model/simulation.ts";
+import { FileService, GeolocationService, SimulationClock } from "../src/services/interfaces.ts";
+import { sphereCenterAt } from "../src/viewmodel/particleSphere.ts";
 import {
     PICK_REQUIRES_RESET_MESSAGE,
     SimulationViewModel
-} from "../src/viewmodel/simulationViewModel.js";
+} from "../src/viewmodel/simulationViewModel.ts";
 import { FakeFiles, eciToEcef } from "./helpers.js";
 
 // --------------------------------------------------

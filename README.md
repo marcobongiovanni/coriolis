@@ -54,45 +54,46 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 
 | Percorso | Livello | Contenuto |
 |---|---|---|
-| `src/geometry/referenceFrames.js` | condiviso | Funzioni pure: rotazione e direzioni della terna Est-Nord-Su, velocità in un sistema rotante, angoli. |
-| `src/geometry/vectors.js` | condiviso | Operazioni sui vettori: punto lungo una direzione, componente tangenziale, assi di una rotazione. |
-| `src/geometry/curves.js` | condiviso | Retta e cerchio lungo cui si muovono le maniglie: punti, sezioni e punto più vicino al raggio del mouse. |
-| `src/model/sceneNode.js` | Model | `SceneNode`: nodo della gerarchia della scena (padre-figlio), da cui discendono tutti gli elementi del modello che corrispondono a oggetti della scena; posa di ogni nodo (origine e assi nel sistema del padre) e trasformazioni tra i sistemi dei nodi. |
-| `src/model/earth.js` | Model | `Earth`: nodo "Terra" (sistema ECEF) con il modello di Terra attivo; modelli di Terra (sfera, ellissoide WGS84 con J2 e J4): gravità, potenziale, superficie. |
-| `src/model/rotationAxis.js` | Model | `RotationAxis`: asse di rotazione terrestre e velocità angolare (unica definizione della rotazione terrestre), velocità di trascinamento e relativa, accelerazione di Coriolis. |
-| `src/model/particle.js` | Model | `Particle`: punto materiale (baricentro nel punto di contatto); condizioni iniziali (le regole di validità sono in `GeographicPoint` e `LocalVector`), stato iniziale e corrente, frecce della velocità, terne, traiettorie. |
-| `src/model/vectorQuantity.js` | Model | `VectorQuantity`: grandezza vettoriale della particella, applicata nel suo baricentro e raffigurata da una freccia (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
-| `src/model/enuFrame.js` | Model | `EnuFrame`: terna Est-Nord-Su con origine in un punto (per le terne locali il baricentro della particella a t = 0), ferma nel sistema del padre (World o Terra); conversioni dei vettori tra componenti ENU e coordinate cartesiane. |
-| `src/model/validatedQuantity.js` | Model | `ValidatedQuantity`: parte comune a `GeographicPoint` e `LocalVector`: coordinate sempre valide e loro modifica. |
-| `src/model/geographicPoint.js` | Model | `GeographicPoint`: punto geografico (latitudine, longitudine, quota) e regole di validità delle coordinate. |
-| `src/model/localVector.js` | Model | `LocalVector`: vettore in una terna Est-Nord-Su (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
-| `src/model/trajectory.js` | Model | `Trajectory`: posizioni del baricentro della particella, nel sistema del padre (World o Terra). |
-| `src/model/numberedList.js` | Model | `NumberedList`: insieme ordinato di elementi con numero progressivo. |
-| `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione, urti e scivolamento. |
-| `src/services/interfaces.js` | servizi | Interfacce `SimulationClock`, `GeolocationService` e `FileService`. |
-| `src/services/cesiumClock.js`, `browserGeolocation.js`, `browserFiles.js` | servizi | Implementazioni con l'orologio di Cesium, la Geolocation API e le finestre di apertura e salvataggio del browser. |
-| `src/viewmodel/simulationViewModel.js` | ViewModel | Stato mostrato, comandi, regole dell'interfaccia (es. controlli bloccati durante la simulazione), collegamento dei controlli alla particella selezionata. |
-| `src/viewmodel/particleViewModel.js` | ViewModel | `ParticleViewModel`: visibilità degli elementi di una particella e suo stato a ogni istante in coordinate ECEF. |
-| `src/viewmodel/observable.js` | ViewModel | `Observable`: notifica di eventi con nome, usata da `SimulationViewModel`. |
-| `src/viewmodel/immutable.js` | ViewModel | `deepFreeze`: rende in sola lettura lo stato dato alle viste. |
-| `src/viewmodel/listControl.js` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (la selezione è suo stato), li salva in un file e li riapre (vedi `LIST_CONTROL.md`). |
-| `src/persistence/listFile.js`, `fileData.js`, `particleData.js` | Persistence | File JSON di un controllo a elenco: formato comune, lettura controllata dei dati (`FileData`, `InvalidFileError`) e dati di una particella. |
-| `src/viewmodel/handleControl.js` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `HANDLE_CONTROL.md`). |
-| `src/viewmodel/handleSlot.js` | ViewModel | `HandleSlot`: maniglia a cui è collegato un controllo; solo chi crea il controllo può cambiarla. |
-| `src/viewmodel/cartesianControl.js` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
-| `src/viewmodel/sphericalControl.js` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `SPHERICAL_CONTROL.md`). |
-| `src/viewmodel/controlHandle.js` | ViewModel | `ControlHandle`: parte comune alle maniglie: posa della terna di riferimento, modalità, dimensione e trascinamento. |
-| `src/viewmodel/cartesianHandle.js` | ViewModel | `CartesianHandle`: maniglia cartesiana, che modifica latitudine, longitudine o quota di un punto controllato. |
-| `src/viewmodel/sphericalHandle.js` | ViewModel | `SphericalHandle`: maniglia sferica, che modifica modulo, azimuth o elevazione di un vettore controllato; scala del vettore nella scena. |
-| `src/viewmodel/camera.js`, `cameraFraming.js` | ViewModel | `Camera`: telecamera ferma nel sistema di un nodo della scena (World o Terra), con la sua posa e l'inquadratura iniziale. |
-| `src/viewmodel/particleHandles.js` | ViewModel | `ParticleHandles`: maniglie della posizione e della velocità iniziale di una particella. |
-| `src/viewmodel/vectorScales.js` | ViewModel | Scale con cui velocità e accelerazione di Coriolis sono rappresentate nella scena. |
-| `src/viewmodel/particleSphere.js` | ViewModel | Sfera con cui è disegnata una particella: raggio, centro e spostamento nel centro di ciò che nel modello è riferito al baricentro (frecce, terne, traiettorie, maniglie). |
-| `src/viewmodel/particlePlacement.js` | ViewModel | Posizione iniziale di una nuova particella accanto a una già presente, nel primo posto libero per la sua sfera. |
+| `src/geometry/referenceFrames.ts` | condiviso | Funzioni pure: rotazione e direzioni della terna Est-Nord-Su, velocità in un sistema rotante, angoli. |
+| `src/geometry/vectors.ts` | condiviso | Operazioni sui vettori: punto lungo una direzione, componente tangenziale, assi di una rotazione. |
+| `src/geometry/curves.ts` | condiviso | Retta e cerchio lungo cui si muovono le maniglie: punti, sezioni e punto più vicino al raggio del mouse. |
+| `src/model/sceneNode.ts` | Model | `SceneNode`: nodo della gerarchia della scena (padre-figlio), da cui discendono tutti gli elementi del modello che corrispondono a oggetti della scena; posa di ogni nodo (origine e assi nel sistema del padre) e trasformazioni tra i sistemi dei nodi. |
+| `src/model/earth.ts` | Model | `Earth`: nodo "Terra" (sistema ECEF) con il modello di Terra attivo; modelli di Terra (sfera, ellissoide WGS84 con J2 e J4): gravità, potenziale, superficie. |
+| `src/model/rotationAxis.ts` | Model | `RotationAxis`: asse di rotazione terrestre e velocità angolare (unica definizione della rotazione terrestre), velocità di trascinamento e relativa, accelerazione di Coriolis. |
+| `src/model/particle.ts` | Model | `Particle`: punto materiale (baricentro nel punto di contatto); condizioni iniziali (le regole di validità sono in `GeographicPoint` e `LocalVector`), stato iniziale e corrente, frecce della velocità, terne, traiettorie. |
+| `src/model/vectorQuantity.ts` | Model | `VectorQuantity`: grandezza vettoriale della particella, applicata nel suo baricentro e raffigurata da una freccia (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
+| `src/model/enuFrame.ts` | Model | `EnuFrame`: terna Est-Nord-Su con origine in un punto (per le terne locali il baricentro della particella a t = 0), ferma nel sistema del padre (World o Terra); conversioni dei vettori tra componenti ENU e coordinate cartesiane. |
+| `src/model/validatedQuantity.ts` | Model | `ValidatedQuantity`: parte comune a `GeographicPoint` e `LocalVector`: coordinate sempre valide e loro modifica. |
+| `src/model/geographicPoint.ts` | Model | `GeographicPoint`: punto geografico (latitudine, longitudine, quota) e regole di validità delle coordinate. |
+| `src/model/localVector.ts` | Model | `LocalVector`: vettore in una terna Est-Nord-Su (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
+| `src/model/trajectory.ts` | Model | `Trajectory`: posizioni del baricentro della particella, nel sistema del padre (World o Terra). |
+| `src/model/numberedList.ts` | Model | `NumberedList`: insieme ordinato di elementi con numero progressivo. |
+| `src/model/simulation.ts` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione, urti e scivolamento. |
+| `src/services/interfaces.ts` | servizi | Interfacce `SimulationClock`, `GeolocationService` e `FileService`. |
+| `src/services/cesiumClock.ts`, `browserGeolocation.ts`, `browserFiles.ts` | servizi | Implementazioni con l'orologio di Cesium, la Geolocation API e le finestre di apertura e salvataggio del browser. |
+| `src/viewmodel/simulationViewModel.ts` | ViewModel | Stato mostrato, comandi, regole dell'interfaccia (es. controlli bloccati durante la simulazione), collegamento dei controlli alla particella selezionata. |
+| `src/viewmodel/particleViewModel.ts` | ViewModel | `ParticleViewModel`: visibilità degli elementi di una particella e suo stato a ogni istante in coordinate ECEF. |
+| `src/viewmodel/observable.ts` | ViewModel | `Observable`: notifica di eventi con nome, usata da `SimulationViewModel`. |
+| `src/viewmodel/immutable.ts` | ViewModel | `deepFreeze`: rende in sola lettura lo stato dato alle viste. |
+| `src/viewmodel/listControl.ts` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (la selezione è suo stato), li salva in un file e li riapre (vedi `LIST_CONTROL.md`). |
+| `src/persistence/listFile.ts`, `fileData.ts`, `particleData.ts` | Persistence | File JSON di un controllo a elenco: formato comune, lettura controllata dei dati (`FileData`, `InvalidFileError`) e dati di una particella. |
+| `src/viewmodel/handleControl.ts` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `HANDLE_CONTROL.md`). |
+| `src/viewmodel/handleSlot.ts` | ViewModel | `HandleSlot`: maniglia a cui è collegato un controllo; solo chi crea il controllo può cambiarla. |
+| `src/viewmodel/cartesianControl.ts` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
+| `src/viewmodel/sphericalControl.ts` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `SPHERICAL_CONTROL.md`). |
+| `src/viewmodel/controlHandle.ts` | ViewModel | `ControlHandle`: parte comune alle maniglie: posa della terna di riferimento, modalità, dimensione e trascinamento. |
+| `src/viewmodel/cartesianHandle.ts` | ViewModel | `CartesianHandle`: maniglia cartesiana, che modifica latitudine, longitudine o quota di un punto controllato. |
+| `src/viewmodel/sphericalHandle.ts` | ViewModel | `SphericalHandle`: maniglia sferica, che modifica modulo, azimuth o elevazione di un vettore controllato; scala del vettore nella scena. |
+| `src/viewmodel/camera.ts`, `cameraFraming.ts` | ViewModel | `Camera`: telecamera ferma nel sistema di un nodo della scena (World o Terra), con la sua posa e l'inquadratura iniziale. |
+| `src/viewmodel/particleHandles.ts` | ViewModel | `ParticleHandles`: maniglie della posizione e della velocità iniziale di una particella. |
+| `src/viewmodel/vectorScales.ts` | ViewModel | Scale con cui velocità e accelerazione di Coriolis sono rappresentate nella scena. |
+| `src/viewmodel/particleSphere.ts` | ViewModel | Sfera con cui è disegnata una particella: raggio, centro e spostamento nel centro di ciò che nel modello è riferito al baricentro (frecce, terne, traiettorie, maniglie). |
+| `src/viewmodel/particlePlacement.ts` | ViewModel | Posizione iniziale di una nuova particella accanto a una già presente, nel primo posto libero per la sua sfera. |
 | `src/view/panel/` | View | Pannello dei controlli (DOM), suo stile e finestra che chiede il nome del file. |
-| `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.js`: forme, `TubeFigure`: cilindri e tori). |
-| `src/view/palette.js` | View | Colori comuni a scena e legenda. |
-| `src/main.js` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
+| `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.ts`: forme, `TubeFigure`: cilindri e tori). |
+| `src/view/palette.ts` | View | Colori comuni a scena e legenda. |
+| `src/tsconfig.json`, `src/browser.d.ts` | controllo dei tipi | Impostazioni del controllo e tipi del browser che TypeScript non conosce; non entrano nel codice generato. |
+| `src/main.ts` | avvio | Crea e collega modello, servizi, ViewModel e viste. |
 | `test/` | | Test unitari di tutti i livelli tranne le viste (Vitest, in Node). |
 | `e2e/` | | Test dell'interfaccia nel browser (Playwright). |
 | `scripts/build.mjs` | | Unisce i file sorgente in `dist/sandcastle.js`. |
@@ -117,7 +118,7 @@ che discende da `SceneNode`:
 | Asse di rotazione | `RotationAxis` (`simulation.rotationAxis`) |
 
 Nel modello questi elementi sono riferiti al baricentro della particella;
-il ViewModel li sposta nel centro della sfera (`particleSphere.js`), che
+il ViewModel li sposta nel centro della sfera (`particleSphere.ts`), che
 esiste solo nel disegno.
 
 Fanno eccezione le maniglie e le telecamere, che sono stato
@@ -148,7 +149,7 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 
 ## Prima installazione (una volta sola)
 
-1. Serve **Node.js 18.18 o successivo** (`node --version` per controllare).
+1. Serve **Node.js 22.13 o successivo** (`node --version` per controllare).
    Se puoi, usa la versione LTS più recente da <https://nodejs.org>.
 2. Apri la cartella del progetto in **VS Code** e accetta le estensioni
    consigliate (*Vitest* e *Playwright Test for VS Code*).
@@ -174,9 +175,10 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 | `npm run e2e:ui` | Come sopra, con l'interfaccia grafica di Playwright. |
 | `npm run test:all` | Tutti i test. |
 | `npm run lint` | Controlla il codice con ESLint, comprese le dipendenze consentite tra i livelli MVVM. |
+| `npm run typecheck` | Controlla i tipi del codice di `src/` con TypeScript, senza generare file. La build toglie i tipi senza controllarli; `sandcastle` e `pages` eseguono prima questo controllo. |
 | `npm run build` | Genera `dist/sandcastle.js`, senza i commenti del codice. Con `npm run build -- --comments` li conserva. |
-| `npm run sandcastle` | Genera `dist/sandcastle.js` e lo **copia negli appunti**. |
-| `npm run pages` | Genera la cartella `docs/` da pubblicare su GitHub Pages. |
+| `npm run sandcastle` | Genera `dist/sandcastle.js` e lo **copia negli appunti**, se il controllo dei tipi non trova errori. |
+| `npm run pages` | Genera la cartella `docs/` da pubblicare su GitHub Pages, se il controllo dei tipi non trova errori. |
 
 ## Portare il codice in Sandcastle
 
@@ -185,7 +187,7 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 3. *Run*.
 
 Il file incollato è uguale al codice di `src/`: la build toglie solo i
-commenti, le righe `import` e la parola `export`. Per conservare i
+tipi di TypeScript, i commenti, le righe `import` e la parola `export`. Per conservare i
 commenti usa `npm run sandcastle -- --comments`.
 
 Se modifichi qualcosa direttamente in Sandcastle, riporta la modifica in
@@ -234,7 +236,7 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 | Livello | Può importare |
 |---|---|
 | View | `geometry/`, `view/` — mai `model/` né `services/`: riceve il ViewModel dal costruttore |
-| ViewModel | `model/`, `persistence/`, `services/interfaces.js`, `geometry/` — mai DOM, `viewer` o implementazioni concrete dei servizi |
+| ViewModel | `model/`, `persistence/`, `services/interfaces.ts`, `geometry/` — mai DOM, `viewer` o implementazioni concrete dei servizi |
 | Persistence | `geometry/` — legge e scrive il formato dei file, senza conoscere modello né ViewModel |
 | Model | `geometry/` e Cesium solo come libreria matematica — mai `viewer`, `document` né l'orologio di Cesium (il tempo è in secondi simulati dall'inizio) |
 
@@ -245,12 +247,13 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 - **Regole di business** nel modello (validità delle condizioni
   iniziali) o nel ViewModel (regole dell'interfaccia).
 - **Sorgenti esterne** (tempo, posizione geografica) solo tramite le
-  interfacce di `src/services/interfaces.js`. Una nuova sorgente:
-  interfaccia in `interfaces.js`, implementazione in un file a parte,
-  collegamento in `main.js`.
+  interfacce di `src/services/interfaces.ts`. Una nuova sorgente:
+  interfaccia in `interfaces.ts`, implementazione in un file a parte,
+  collegamento in `main.ts`.
+- La vista può importare dal ViewModel solo tipi, con `import type`.
 - Sintassi dei moduli: `export const/let/function/class` e
   `import { ... } from "..."`. La build ricava l'ordine dei file dagli
-  import a partire da `src/main.js`.
+  import a partire da `src/main.ts`.
 - Nomi di primo livello diversi in ogni file: dopo la build i file
   condividono lo stesso ambito (la build segnala i duplicati).
 

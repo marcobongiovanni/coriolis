@@ -3,11 +3,11 @@
 // ============================================================
 
 import * as Cesium from "cesium";
-import { Earth } from "../src/model/earth.js";
-import { RotationAxis } from "../src/model/rotationAxis.js";
-import { SceneNode } from "../src/model/sceneNode.js";
-import { Simulation } from "../src/model/simulation.js";
-import { FileService } from "../src/services/interfaces.js";
+import { Earth } from "../src/model/earth.ts";
+import { RotationAxis } from "../src/model/rotationAxis.ts";
+import { SceneNode } from "../src/model/sceneNode.ts";
+import { Simulation } from "../src/model/simulation.ts";
+import { FileService } from "../src/services/interfaces.ts";
 
 // Riferimento indipendente dal modello per le trasformazioni tra ECI ed
 // ECEF: rotazione attorno all'asse Z di -angle (ECI -> ECEF) o di

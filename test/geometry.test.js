@@ -13,9 +13,9 @@ import {
     enuRotation,
     normalizeDegrees,
     relativeVelocity
-} from "../src/geometry/referenceFrames.js";
-import { matrixAxes, pointAlong, tangentialComponent } from "../src/geometry/vectors.js";
-import { OMEGA } from "../src/model/rotationAxis.js";
+} from "../src/geometry/referenceFrames.ts";
+import { matrixAxes, pointAlong, tangentialComponent } from "../src/geometry/vectors.ts";
+import { OMEGA } from "../src/model/rotationAxis.ts";
 
 // Velocità angolare terrestre di prova (asse Z).
 const OMEGA_Z = new Cesium.Cartesian3(0, 0, OMEGA);
