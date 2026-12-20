@@ -8,7 +8,7 @@
 //   unità e passo del modulo   -> magnitudeUnit, magnitudeStep
 // ============================================================
 
-import { VECTOR_LIMITS } from "../model/controlledVector.js";
+import { VECTOR_LIMITS } from "../model/localVector.js";
 import { SPHERICAL_HANDLE_COORDINATES } from "./sphericalHandle.js";
 import { HandleControl } from "./handleControl.js";
 

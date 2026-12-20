@@ -78,19 +78,19 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   vettoriale della **Particella**. E' disegnata lungo la direzione
   del vettore da rappresentare a partire da un raggio di distanza
   dal **Centro della sfera** (cioè dal bordo della **Sfera**).
-  Nel codice: `Arrow`, `particle.velocityArrows`, `particle.coriolisArrow`.
+  Nel codice: `VectorQuantity`, `particle.velocityQuantities`, `particle.coriolisQuantity`.
 
 - **Freccia della velocità assoluta**: **Freccia** che rappresenta
   la **Velocità assoluta** (rossa). La sua lunghezza è pari alla
   distanza percorsa in 600 s a velocità costante. E' nascosta per
   valori di velocità inferiori ad 1 m/s. Figlia di **World**.
-  Nel codice: `particle.velocityArrows.eci`.
+  Nel codice: `particle.velocityQuantities.eci`.
 
 - **Freccia della velocità relativa**: **Freccia** che rappresenta
   la **Velocità relativa** (verde). La sua lunghezza è pari alla
   distanza percorsa in 600 s a velocità costante. E' nascosta per
   valori di velocità inferiori ad 1 m/s. Figlia del **Nodo Terra**.
-  Nel codice: `particle.velocityArrows.ecef`.
+  Nel codice: `particle.velocityQuantities.ecef`.
 
 - **Freccia dell'accelerazione di Coriolis**: **Freccia** che rappresenta la
   componente orizzontale dell'**Accelerazione di Coriolis** (gialla), cioè la
@@ -101,7 +101,7 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   lunga circa il doppio della **Freccia della velocità relativa**,
   all'equatore è nulla. E' nascosta per valori inferiori a 10⁻⁴ m/s². Figlia
   del **Nodo Terra**.
-  Nel codice: `particle.coriolisArrow`, `tangentialComponent`.
+  Nel codice: `particle.coriolisQuantity`, `tangentialComponent`.
 
 - **Terna locale assoluta**: **Terna locale** definita nella **Particella** a
   t = 0 e disegnata nel **Centro della sfera** di quell'istante. Resta

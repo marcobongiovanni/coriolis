@@ -12,7 +12,7 @@
 // ============================================================
 
 export class ControlHandle {
-    target; // Grandezza controllata (ControlledQuantity)
+    target; // Grandezza controllata (ValidatedQuantity)
     modes;  // Modalità, nell'ordine delle figure rossa, verde e blu
     size;   // Dimensione della maniglia [m]
 

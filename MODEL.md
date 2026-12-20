@@ -95,8 +95,8 @@ classDiagram
         velocity eci/ecef
         initial
         state
-        velocityArrows eci/ecef
-        coriolisArrow
+        velocityQuantities eci/ecef
+        coriolisQuantity
         startFrames eci/ecef
         trajectories eci/ecef
         sceneNodes eci/ecef
@@ -107,7 +107,7 @@ classDiagram
         mechanicalEnergy(earthModel)
     }
 
-    class Arrow {
+    class VectorQuantity {
         localPosition(seconds)
         value(seconds)
         expressedIn(node, seconds)
@@ -119,13 +119,13 @@ classDiagram
         toLocal(vector)
     }
 
-    class ControlledQuantity {
+    class ValidatedQuantity {
         coordinates
         change(changes)
         assign(changes)
     }
 
-    class ControlledPoint {
+    class GeographicPoint {
         latitudeDeg
         longitudeDeg
         altitude
@@ -134,7 +134,7 @@ classDiagram
         validated(coordinates)
     }
 
-    class ControlledVector {
+    class LocalVector {
         magnitude
         azimuthDeg
         elevationDeg
@@ -153,16 +153,16 @@ classDiagram
     SceneNode <|-- Earth
     SceneNode <|-- RotationAxis
     SceneNode <|-- Particle
-    SceneNode <|-- Arrow
+    SceneNode <|-- VectorQuantity
     SceneNode <|-- EnuFrame
-    ControlledQuantity <|-- ControlledPoint
-    ControlledQuantity <|-- ControlledVector
+    ValidatedQuantity <|-- GeographicPoint
+    ValidatedQuantity <|-- LocalVector
     SceneNode <|-- Trajectory
 
     Simulation *-- "1" SceneNode : world
     Simulation *-- "1" RotationAxis
     Simulation *-- "1" Earth
-    Simulation *-- "1" ControlledPoint : posizione predefinita
+    Simulation *-- "1" GeographicPoint : posizione predefinita
     Simulation *-- "1" NumberedList : particelle
     NumberedList *-- "0..*" Particle : elementi
 
@@ -170,12 +170,12 @@ classDiagram
     Earth --> "1" EarthModel : modello attivo
 
     Particle --> RotationAxis : velocità di trascinamento
-    Particle *-- "3" Arrow : velocità e Coriolis
+    Particle *-- "3" VectorQuantity : velocità e Coriolis
     Particle *-- "2" EnuFrame : terne locali
-    Particle *-- "1" ControlledPoint : posizione iniziale
-    Particle *-- "2" ControlledVector : velocità iniziali
+    Particle *-- "1" GeographicPoint : posizione iniziale
+    Particle *-- "2" LocalVector : velocità iniziali
     Particle *-- "2" Trajectory
-    Arrow --> Particle : grandezza e origine
+    VectorQuantity --> Particle : grandezza e origine
 ```
 
 ## Gerarchia della scena
@@ -194,9 +194,9 @@ flowchart TB
     world --> particle[["Particella (Particle)"]]
     world --> frameAbs[["Terna locale assoluta (EnuFrame)"]]
     world --> trajAbs[["Traiettoria assoluta (Trajectory)"]]
-    world --> arrowAbs[["Freccia della velocità assoluta (Arrow)"]]
+    world --> arrowAbs[["Freccia della velocità assoluta (VectorQuantity)"]]
     earth --> frameRel[["Terna locale relativa (EnuFrame)"]]
     earth --> trajRel[["Traiettoria relativa (Trajectory)"]]
-    earth --> arrowRel[["Freccia della velocità relativa (Arrow)"]]
-    earth --> arrowCor[["Freccia dell'accelerazione di Coriolis (Arrow)"]]
+    earth --> arrowRel[["Freccia della velocità relativa (VectorQuantity)"]]
+    earth --> arrowCor[["Freccia dell'accelerazione di Coriolis (VectorQuantity)"]]
 ```

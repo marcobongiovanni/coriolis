@@ -1,6 +1,7 @@
 // ============================================================
-// arrow.js — Freccia: grandezza vettoriale di una particella (per
-// esempio la velocità), applicata nel suo baricentro.
+// vectorQuantity.js — Grandezza vettoriale di una particella (per esempio
+// la velocità), applicata nel suo baricentro. Nella scena è raffigurata da
+// una freccia.
 //
 // È un nodo della scena: il padre stabilisce rispetto a quale sistema
 // è misurata la grandezza (World: spazio inerziale, Terra: ECEF).
@@ -13,8 +14,8 @@
 import * as Cesium from "cesium";
 import { SceneNode } from "./sceneNode.js";
 
-export class Arrow extends SceneNode {
-    #particle; // Particella di cui la freccia rappresenta la grandezza
+export class VectorQuantity extends SceneNode {
+    #particle; // Particella a cui appartiene la grandezza
     #quantity; // (state, result) => componenti nelle coordinate della particella
 
     // "particle": particella, letta a ogni richiesta; "quantity":
@@ -32,7 +33,7 @@ export class Arrow extends SceneNode {
         return particle.pointTo(this.parent, seconds, particle.state.position, result);
     }
 
-    // Componenti nelle coordinate della freccia, all'istante "seconds"
+    // Componenti nelle coordinate del nodo, all'istante "seconds"
     // dello stato corrente della particella.
     value(seconds, result = new Cesium.Cartesian3()) {
         const particle = this.#particle;

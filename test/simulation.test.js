@@ -83,7 +83,7 @@ describe("gravità", function () {
         const { position, velocity } = particle.state;
         const drag = new Cesium.Cartesian3(-2 * OMEGA * position.y, 2 * OMEGA * position.x, 0);
         const expected = Cesium.Cartesian3.subtract(velocity, drag, new Cesium.Cartesian3());
-        expect(Cesium.Cartesian3.distance(particle.velocityArrows.ecef.value(0), expected)).toBeLessThan(1e-9);
+        expect(Cesium.Cartesian3.distance(particle.velocityQuantities.ecef.value(0), expected)).toBeLessThan(1e-9);
     });
 
     it("la freccia di Coriolis rappresenta la componente orizzontale di -2 ω × v_rel", function () {
@@ -93,13 +93,13 @@ describe("gravità", function () {
         const { particles: { items: [particle] }, earth } = simulation;
         const t = 1800;
         // Velocità relativa e normale locale nel sistema della Terra.
-        const relative = particle.velocityArrows.ecef.expressedIn(earth, t).vector;
+        const relative = particle.velocityQuantities.ecef.expressedIn(earth, t).vector;
         const normal = particle.vectorTo(earth, t, particle.state.normal);
         const omega = new C3(0, 0, OMEGA);
         const full = C3.multiplyByScalar(C3.cross(omega, relative, new C3()), -2, new C3());
         const expected = C3.subtract(full, C3.multiplyByScalar(normal, C3.dot(full, normal), new C3()), new C3());
 
-        const { position, vector } = particle.coriolisArrow.expressedIn(earth, t);
+        const { position, vector } = particle.coriolisQuantity.expressedIn(earth, t);
         expect(C3.distance(vector, expected)).toBeLessThan(1e-12);
         // Orizzontale (perpendicolare alla normale), non nulla, applicata
         // nel baricentro.

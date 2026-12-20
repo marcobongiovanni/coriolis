@@ -20,7 +20,7 @@ export const CARTESIAN_HANDLE_COORDINATES = {
 };
 
 export class CartesianHandle extends ControlHandle {
-    // "point": punto controllato (ControlledPoint);
+    // "point": punto controllato (GeographicPoint);
     // "frame": sua terna di riferimento (EnuFrame);
     // "size": dimensione della maniglia [m].
     constructor(point, frame, size) {

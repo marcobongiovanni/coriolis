@@ -4,7 +4,7 @@
 // ============================================================
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { ControlledPoint } from "../src/model/controlledPoint.js";
+import { GeographicPoint } from "../src/model/geographicPoint.js";
 import { EnuFrame } from "../src/model/enuFrame.js";
 import { CartesianControl } from "../src/viewmodel/cartesianControl.js";
 import { CartesianHandle } from "../src/viewmodel/cartesianHandle.js";
@@ -25,7 +25,7 @@ function createControl(target) {
 
 beforeEach(function () {
     context = createControlContext();
-    point = new ControlledPoint({ latitudeDeg: 20, longitudeDeg: 350, altitude: 1000 });
+    point = new GeographicPoint({ latitudeDeg: 20, longitudeDeg: 350, altitude: 1000 });
     control = createControl(point);
 });
 
@@ -42,7 +42,7 @@ describe("controllo cartesiano generico", function () {
     it("ignora i valori che non sono numeri finiti", function () {
         point.change({ latitudeDeg: NaN, longitudeDeg: Infinity, altitude: 2000 });
         expect(point.coordinates).toEqual({ latitudeDeg: 20, longitudeDeg: 350, altitude: 2000 });
-        expect(new ControlledPoint({ latitudeDeg: 10, longitudeDeg: NaN }).coordinates)
+        expect(new GeographicPoint({ latitudeDeg: 10, longitudeDeg: NaN }).coordinates)
             .toEqual({ latitudeDeg: 10, longitudeDeg: 0, altitude: 0 });
     });
 
@@ -96,7 +96,7 @@ describe("controllo cartesiano generico", function () {
     });
 
     it("due istanze sono indipendenti", function () {
-        const other = new ControlledPoint({ latitudeDeg: -10 });
+        const other = new GeographicPoint({ latitudeDeg: -10 });
         createControl(other).setLatitude(-30);
         expect(other.latitudeDeg).toBe(-30);
         expect(point.latitudeDeg).toBe(20);

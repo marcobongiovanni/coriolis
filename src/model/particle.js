@@ -4,9 +4,9 @@
 //
 // Il baricentro della particella è il suo punto di contatto con la
 // superficie: la dinamica (posizione, velocità, quota, urti) riguarda
-// solo quel punto, e a quel punto sono riferite frecce, terne e
-// traiettorie. Il modello non sa come la particella è disegnata: la sua
-// sfera appartiene al ViewModel.
+// solo quel punto, e a quel punto sono riferite le grandezze vettoriali,
+// le terne e le traiettorie. Il modello non sa come la particella è
+// disegnata: la sua sfera appartiene al ViewModel.
 //
 // Perché il punto di contatto: una particella ferma rispetto alla Terra
 // resta ferma solo se il suo baricentro si muove su una superficie
@@ -19,18 +19,17 @@
 //
 // Contiene ciò che appartiene alla singola particella:
 //   - condizioni iniziali (posizione iniziale, velocità) con le loro
-//     regole di validità (ControlledPoint, ControlledVector);
+//     regole di validità (GeographicPoint, LocalVector);
 //   - stato iniziale e stato corrente, in ECI;
 //   - grandezze derivate (quota, normale locale, energia);
-//   - frecce della velocità assoluta e relativa;
-//   - freccia della componente orizzontale dell'accelerazione di
-//     Coriolis;
+//   - grandezze vettoriali: velocità assoluta e relativa, componente
+//     orizzontale dell'accelerazione di Coriolis;
 //   - terne locali assoluta e relativa nella posizione iniziale;
 //   - traiettorie assoluta e relativa.
-// Frecce, terne e traiettorie sono nodi della scena che Simulation
-// appende a World (assoluti, chiave "eci") o alla Terra (relativi, chiave
-// "ecef", e la freccia di Coriolis), non alla particella: la particella li
-// conserva come riferimenti (vedi sceneNodes).
+// Grandezze vettoriali, terne e traiettorie sono nodi della scena che
+// Simulation appende a World (assoluti, chiave "eci") o alla Terra
+// (relativi, chiave "ecef", e l'accelerazione di Coriolis), non alla
+// particella: la particella li conserva come riferimenti (vedi sceneNodes).
 //
 // Ciò che è comune a tutte le particelle (modello di Terra, tempo,
 // integrazione) è in Simulation. Il modello di Terra viene passato ai
@@ -43,12 +42,12 @@
 import * as Cesium from "cesium";
 import { KMH_PER_MS, bySystem } from "../geometry/referenceFrames.js";
 import { tangentialComponent } from "../geometry/vectors.js";
-import { Arrow } from "./arrow.js";
-import { ControlledPoint } from "./controlledPoint.js";
-import { ControlledVector } from "./controlledVector.js";
 import { EnuFrame } from "./enuFrame.js";
+import { GeographicPoint } from "./geographicPoint.js";
+import { LocalVector } from "./localVector.js";
 import { SceneNode } from "./sceneNode.js";
 import { Trajectory } from "./trajectory.js";
+import { VectorQuantity } from "./vectorQuantity.js";
 
 export class Particle extends SceneNode {
     // Posizione iniziale del baricentro (condizione iniziale): punto
@@ -64,7 +63,7 @@ export class Particle extends SceneNode {
     // l'altra viene ricalcolata da questa.
     velocityMaster = "ecef";
 
-    velocity = bySystem((system) => new ControlledVector({}, () => {
+    velocity = bySystem((system) => new LocalVector({}, () => {
         this.velocityMaster = system;
     }));
 
@@ -85,12 +84,12 @@ export class Particle extends SceneNode {
 
     // Velocità corrente: assoluta (eci) e relativa (ecef), applicate nel
     // baricentro.
-    velocityArrows;
+    velocityQuantities;
 
     // Componente orizzontale (perpendicolare alla normale locale)
     // dell'accelerazione di Coriolis corrente -2 ω × v_rel, applicata nel
     // baricentro (figlia della Terra).
-    coriolisArrow;
+    coriolisQuantity;
 
     // Terne locali assoluta (eci) e relativa (ecef), con origine nel
     // baricentro a t = 0.
@@ -108,15 +107,15 @@ export class Particle extends SceneNode {
     constructor(rotationAxis, startPosition) {
         super();
         this.#rotationAxis = rotationAxis;
-        this.startPosition = new ControlledPoint(startPosition);
-        // Grandezze delle frecce, in coordinate ECI: velocità assoluta v
+        this.startPosition = new GeographicPoint(startPosition);
+        // Grandezze vettoriali, in coordinate ECI: velocità assoluta v
         // e relativa alla Terra v - ω × r.
         const quantities = {
             eci: (state, result) => Cesium.Cartesian3.clone(state.velocity, result),
             ecef: (state, result) => rotationAxis.relativeVelocity(state.position, state.velocity, result)
         };
-        this.velocityArrows = bySystem((system) => new Arrow(this, quantities[system]));
-        this.coriolisArrow = new Arrow(this, (state, result) => {
+        this.velocityQuantities = bySystem((system) => new VectorQuantity(this, quantities[system]));
+        this.coriolisQuantity = new VectorQuantity(this, (state, result) => {
             const coriolis = rotationAxis.coriolisAcceleration(state.position, state.velocity, result);
             return tangentialComponent(coriolis, state.normal, coriolis);
         });
@@ -128,13 +127,13 @@ export class Particle extends SceneNode {
     // secondo il padre: World (eci) o la Terra (ecef).
     get sceneNodes() {
         const ofSystem = (system) => [
-            this.startFrames[system],     // Terna locale
-            this.trajectories[system],    // Traiettoria
-            this.velocityArrows[system]   // Freccia della velocità
+            this.startFrames[system],       // Terna locale
+            this.trajectories[system],      // Traiettoria
+            this.velocityQuantities[system] // Velocità
         ];
         return {
             eci: [this, ...ofSystem("eci")],
-            ecef: [...ofSystem("ecef"), this.coriolisArrow]
+            ecef: [...ofSystem("ecef"), this.coriolisQuantity]
         };
     }
 

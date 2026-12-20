@@ -156,7 +156,7 @@ describe("velocità iniziale relativa (ECEF) e assoluta (ECI)", function () {
 
     it("la velocità relativa dello stato iniziale coincide con quella impostata", function () {
         const particle = createParticle({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
-        const rel = particle.velocityArrows.ecef.value(0);
+        const rel = particle.velocityQuantities.ecef.value(0);
         expect(Cesium.Cartesian3.distance(rel, particle.initial.velocity.ecef)).toBeLessThan(1e-9);
     });
 });
@@ -167,14 +167,14 @@ describe("frecce della velocità", function () {
         particle.state.velocity.z += 50;
         const { position, velocity } = particle.state;
         const expectedRelative = Cesium.Cartesian3.subtract(velocity, dragVelocity(position), new Cesium.Cartesian3());
-        expect(Cesium.Cartesian3.equals(particle.velocityArrows.eci.value(0), velocity)).toBe(true);
-        expect(Cesium.Cartesian3.distance(particle.velocityArrows.ecef.value(0), expectedRelative)).toBeLessThan(1e-9);
+        expect(Cesium.Cartesian3.equals(particle.velocityQuantities.eci.value(0), velocity)).toBe(true);
+        expect(Cesium.Cartesian3.distance(particle.velocityQuantities.ecef.value(0), expectedRelative)).toBeLessThan(1e-9);
     });
 
     it("in ECEF: applicate nel baricentro e ruotate con la Terra", function () {
         const { particles: { items: [particle] }, earth } = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
         const t = 1800;
-        const { position: origin, vector } = particle.velocityArrows.eci.expressedIn(earth, t);
+        const { position: origin, vector } = particle.velocityQuantities.eci.expressedIn(earth, t);
         expect(Cesium.Cartesian3.distance(origin, eciToEcef(particle.state.position, OMEGA * t))).toBeLessThan(1e-6);
         expect(Cesium.Cartesian3.distance(vector, eciToEcef(particle.state.velocity, OMEGA * t))).toBeLessThan(1e-9);
     });

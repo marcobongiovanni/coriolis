@@ -22,148 +22,6 @@ function matrixAxes(matrix) {
     return [0, 1, 2].map((i) => Cesium.Matrix3.getColumn(matrix, i, new Cesium.Cartesian3()));
 }
 
-const KMH_PER_MS = 3.6;
-const METERS_PER_KM = 1000;
-
-const EARTH_ROTATION_AXIS = Cesium.Cartesian3.UNIT_Z;
-
-const REFERENCE_SYSTEMS = ["eci", "ecef"];
-
-function bySystem(create) {
-    return Object.fromEntries(REFERENCE_SYSTEMS.map((system) => [system, create(system)]));
-}
-
-function dragVelocity(omega, position, result = new Cesium.Cartesian3()) {
-    return Cesium.Cartesian3.cross(omega, position, result);
-}
-
-const scratchDrag = new Cesium.Cartesian3();
-
-function relativeVelocity(omega, position, velocity, result = new Cesium.Cartesian3()) {
-    const drag = dragVelocity(omega, position, scratchDrag);
-    return Cesium.Cartesian3.subtract(velocity, drag, result);
-}
-
-function coriolisAcceleration(omega, relativeVelocity, result = new Cesium.Cartesian3()) {
-    Cesium.Cartesian3.cross(omega, relativeVelocity, result);
-    return Cesium.Cartesian3.multiplyByScalar(result, -2, result);
-}
-
-function normalizeDegrees(deg) {
-    const r = deg % 360;
-    const wrapped = r < 0 ? r + 360 : r;
-    return wrapped >= 360 ? 0 : wrapped + 0;
-}
-
-const scratchEast = new Cesium.Cartesian3();
-const scratchNorth = new Cesium.Cartesian3();
-
-function enuRotation(up, poleLongitudeDeg = 0) {
-    const C3 = Cesium.Cartesian3;
-    const east = C3.cross(EARTH_ROTATION_AXIS, up, scratchEast);
-    if (C3.magnitudeSquared(east) === 0) {
-        const lon = Cesium.Math.toRadians(poleLongitudeDeg);
-        C3.fromElements(-Math.sin(lon), Math.cos(lon), 0, east);
-    }
-    C3.normalize(east, east);
-    const north = C3.cross(up, east, scratchNorth);
-
-    const result = new Cesium.Matrix3();
-    Cesium.Matrix3.setColumn(result, 0, east, result);
-    Cesium.Matrix3.setColumn(result, 1, north, result);
-    return Cesium.Matrix3.setColumn(result, 2, up, result);
-}
-
-function directionEnu(azimuthDeg, elevationDeg) {
-    const az = Cesium.Math.toRadians(azimuthDeg);
-    const el = Cesium.Math.toRadians(elevationDeg);
-    return new Cesium.Cartesian3(
-        Math.cos(el) * Math.sin(az),
-        Math.cos(el) * Math.cos(az),
-        Math.sin(el)
-    );
-}
-
-function limited(value, { min = -Infinity, max = Infinity }) {
-    return Math.min(Math.max(value, min), max);
-}
-
-function finiteCoordinates(changes) {
-    return Object.fromEntries(Object.entries(changes).filter(([, value]) => Number.isFinite(value)));
-}
-
-class ControlledQuantity {
-    #coordinates;
-    #onChange;
-
-    constructor(defaults, coordinates, onChange = () => {}) {
-        this.#coordinates = defaults;
-        this.assign(coordinates);
-        this.#onChange = onChange;
-    }
-
-    get coordinates() {
-        return { ...this.#coordinates };
-    }
-
-    change(changes) {
-        this.assign(changes);
-        this.#onChange();
-    }
-
-    assign(changes) {
-        this.#coordinates = this.validated({ ...this.#coordinates, ...finiteCoordinates(changes) });
-    }
-}
-
-const POINT_LIMITS = Object.freeze({
-    latitudeDeg: Object.freeze({ min: -90, max: 90 }),
-    longitudeDeg: Object.freeze({}),
-    altitude: Object.freeze({ min: 0 })
-});
-
-function isPoleLatitude(latitudeDeg) {
-    return Math.abs(latitudeDeg) === 90;
-}
-
-class ControlledPoint extends ControlledQuantity {
-    constructor(coordinates = {}, onChange) {
-        const longitudeDeg = Number.isFinite(coordinates.longitudeDeg)
-            ? normalizeDegrees(coordinates.longitudeDeg)
-            : 0;
-        super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
-    }
-
-    validated({ latitudeDeg, longitudeDeg, altitude }) {
-        const latitude = limited(latitudeDeg, POINT_LIMITS.latitudeDeg);
-        return {
-            latitudeDeg: latitude,
-            longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
-            altitude: limited(altitude, POINT_LIMITS.altitude)
-        };
-    }
-
-    get latitudeDeg() {
-        return this.coordinates.latitudeDeg;
-    }
-
-    get longitudeDeg() {
-        return this.coordinates.longitudeDeg;
-    }
-
-    get altitude() {
-        return this.coordinates.altitude;
-    }
-
-    get atPole() {
-        return isPoleLatitude(this.latitudeDeg);
-    }
-
-    get surfacePointECEF() {
-        return Cesium.Cartesian3.fromDegrees(this.longitudeDeg, this.latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
-    }
-}
-
 const UNIT_AXES = [Cesium.Cartesian3.UNIT_X, Cesium.Cartesian3.UNIT_Y, Cesium.Cartesian3.UNIT_Z];
 
 class SceneNode {
@@ -382,6 +240,148 @@ class Earth extends SceneNode {
     }
 }
 
+const KMH_PER_MS = 3.6;
+const METERS_PER_KM = 1000;
+
+const EARTH_ROTATION_AXIS = Cesium.Cartesian3.UNIT_Z;
+
+const REFERENCE_SYSTEMS = ["eci", "ecef"];
+
+function bySystem(create) {
+    return Object.fromEntries(REFERENCE_SYSTEMS.map((system) => [system, create(system)]));
+}
+
+function dragVelocity(omega, position, result = new Cesium.Cartesian3()) {
+    return Cesium.Cartesian3.cross(omega, position, result);
+}
+
+const scratchDrag = new Cesium.Cartesian3();
+
+function relativeVelocity(omega, position, velocity, result = new Cesium.Cartesian3()) {
+    const drag = dragVelocity(omega, position, scratchDrag);
+    return Cesium.Cartesian3.subtract(velocity, drag, result);
+}
+
+function coriolisAcceleration(omega, relativeVelocity, result = new Cesium.Cartesian3()) {
+    Cesium.Cartesian3.cross(omega, relativeVelocity, result);
+    return Cesium.Cartesian3.multiplyByScalar(result, -2, result);
+}
+
+function normalizeDegrees(deg) {
+    const r = deg % 360;
+    const wrapped = r < 0 ? r + 360 : r;
+    return wrapped >= 360 ? 0 : wrapped + 0;
+}
+
+const scratchEast = new Cesium.Cartesian3();
+const scratchNorth = new Cesium.Cartesian3();
+
+function enuRotation(up, poleLongitudeDeg = 0) {
+    const C3 = Cesium.Cartesian3;
+    const east = C3.cross(EARTH_ROTATION_AXIS, up, scratchEast);
+    if (C3.magnitudeSquared(east) === 0) {
+        const lon = Cesium.Math.toRadians(poleLongitudeDeg);
+        C3.fromElements(-Math.sin(lon), Math.cos(lon), 0, east);
+    }
+    C3.normalize(east, east);
+    const north = C3.cross(up, east, scratchNorth);
+
+    const result = new Cesium.Matrix3();
+    Cesium.Matrix3.setColumn(result, 0, east, result);
+    Cesium.Matrix3.setColumn(result, 1, north, result);
+    return Cesium.Matrix3.setColumn(result, 2, up, result);
+}
+
+function directionEnu(azimuthDeg, elevationDeg) {
+    const az = Cesium.Math.toRadians(azimuthDeg);
+    const el = Cesium.Math.toRadians(elevationDeg);
+    return new Cesium.Cartesian3(
+        Math.cos(el) * Math.sin(az),
+        Math.cos(el) * Math.cos(az),
+        Math.sin(el)
+    );
+}
+
+function limited(value, { min = -Infinity, max = Infinity }) {
+    return Math.min(Math.max(value, min), max);
+}
+
+function finiteCoordinates(changes) {
+    return Object.fromEntries(Object.entries(changes).filter(([, value]) => Number.isFinite(value)));
+}
+
+class ValidatedQuantity {
+    #coordinates;
+    #onChange;
+
+    constructor(defaults, coordinates, onChange = () => {}) {
+        this.#coordinates = defaults;
+        this.assign(coordinates);
+        this.#onChange = onChange;
+    }
+
+    get coordinates() {
+        return { ...this.#coordinates };
+    }
+
+    change(changes) {
+        this.assign(changes);
+        this.#onChange();
+    }
+
+    assign(changes) {
+        this.#coordinates = this.validated({ ...this.#coordinates, ...finiteCoordinates(changes) });
+    }
+}
+
+const POINT_LIMITS = Object.freeze({
+    latitudeDeg: Object.freeze({ min: -90, max: 90 }),
+    longitudeDeg: Object.freeze({}),
+    altitude: Object.freeze({ min: 0 })
+});
+
+function isPoleLatitude(latitudeDeg) {
+    return Math.abs(latitudeDeg) === 90;
+}
+
+class GeographicPoint extends ValidatedQuantity {
+    constructor(coordinates = {}, onChange) {
+        const longitudeDeg = Number.isFinite(coordinates.longitudeDeg)
+            ? normalizeDegrees(coordinates.longitudeDeg)
+            : 0;
+        super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
+    }
+
+    validated({ latitudeDeg, longitudeDeg, altitude }) {
+        const latitude = limited(latitudeDeg, POINT_LIMITS.latitudeDeg);
+        return {
+            latitudeDeg: latitude,
+            longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
+            altitude: limited(altitude, POINT_LIMITS.altitude)
+        };
+    }
+
+    get latitudeDeg() {
+        return this.coordinates.latitudeDeg;
+    }
+
+    get longitudeDeg() {
+        return this.coordinates.longitudeDeg;
+    }
+
+    get altitude() {
+        return this.coordinates.altitude;
+    }
+
+    get atPole() {
+        return isPoleLatitude(this.latitudeDeg);
+    }
+
+    get surfacePointECEF() {
+        return Cesium.Cartesian3.fromDegrees(this.longitudeDeg, this.latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
+    }
+}
+
 function requireValidIds(entries) {
     const ids = entries.map(({ id }) => id);
     if (!ids.every((id) => Number.isInteger(id) && id > 0) || new Set(ids).size < ids.length) {
@@ -445,32 +445,25 @@ class NumberedList {
     }
 }
 
-class Arrow extends SceneNode {
-    #particle;
-    #quantity;
+class EnuFrame extends SceneNode {
+    #scratchTranspose = new Cesium.Matrix3();
 
-    constructor(particle, quantity) {
-        super();
-        this.#particle = particle;
-        this.#quantity = quantity;
+    placeAt(origin, up, source, seconds = 0, poleLongitudeDeg = 0) {
+        const axes = matrixAxes(enuRotation(up, poleLongitudeDeg));
+        if (source) {
+            this.setPoseFrom(source, origin, axes, seconds);
+        } else {
+            this.setPose(origin, axes);
+        }
     }
 
-    localPosition(seconds, result = new Cesium.Cartesian3()) {
-        const particle = this.#particle;
-        return particle.pointTo(this.parent, seconds, particle.state.position, result);
+    toCartesian(local, result = new Cesium.Cartesian3()) {
+        return Cesium.Matrix3.multiplyByVector(this.orientation, local, result);
     }
 
-    value(seconds, result = new Cesium.Cartesian3()) {
-        const particle = this.#particle;
-        this.#quantity(particle.state, result);
-        return particle.vectorTo(this, seconds, result, result);
-    }
-
-    expressedIn(node, seconds) {
-        return {
-            position: this.positionIn(node, seconds),
-            vector: this.vectorTo(node, seconds, this.value(seconds))
-        };
+    toLocal(vector, result = new Cesium.Cartesian3()) {
+        const transpose = Cesium.Matrix3.transpose(this.orientation, this.#scratchTranspose);
+        return Cesium.Matrix3.multiplyByVector(transpose, vector, result);
     }
 }
 
@@ -482,7 +475,7 @@ const VECTOR_LIMITS = Object.freeze({
     elevationDeg: Object.freeze({ min: -90, max: 90 })
 });
 
-class ControlledVector extends ControlledQuantity {
+class LocalVector extends ValidatedQuantity {
     constructor(coordinates = {}, onChange) {
         super({ magnitude: 0, azimuthDeg: 0, elevationDeg: 0 }, coordinates, onChange);
     }
@@ -525,28 +518,6 @@ class ControlledVector extends ControlledQuantity {
     }
 }
 
-class EnuFrame extends SceneNode {
-    #scratchTranspose = new Cesium.Matrix3();
-
-    placeAt(origin, up, source, seconds = 0, poleLongitudeDeg = 0) {
-        const axes = matrixAxes(enuRotation(up, poleLongitudeDeg));
-        if (source) {
-            this.setPoseFrom(source, origin, axes, seconds);
-        } else {
-            this.setPose(origin, axes);
-        }
-    }
-
-    toCartesian(local, result = new Cesium.Cartesian3()) {
-        return Cesium.Matrix3.multiplyByVector(this.orientation, local, result);
-    }
-
-    toLocal(vector, result = new Cesium.Cartesian3()) {
-        const transpose = Cesium.Matrix3.transpose(this.orientation, this.#scratchTranspose);
-        return Cesium.Matrix3.multiplyByVector(transpose, vector, result);
-    }
-}
-
 const TRAJECTORY_MIN_DISTANCE = 10;
 
 class Trajectory extends SceneNode {
@@ -568,12 +539,41 @@ class Trajectory extends SceneNode {
     }
 }
 
+class VectorQuantity extends SceneNode {
+    #particle;
+    #quantity;
+
+    constructor(particle, quantity) {
+        super();
+        this.#particle = particle;
+        this.#quantity = quantity;
+    }
+
+    localPosition(seconds, result = new Cesium.Cartesian3()) {
+        const particle = this.#particle;
+        return particle.pointTo(this.parent, seconds, particle.state.position, result);
+    }
+
+    value(seconds, result = new Cesium.Cartesian3()) {
+        const particle = this.#particle;
+        this.#quantity(particle.state, result);
+        return particle.vectorTo(this, seconds, result, result);
+    }
+
+    expressedIn(node, seconds) {
+        return {
+            position: this.positionIn(node, seconds),
+            vector: this.vectorTo(node, seconds, this.value(seconds))
+        };
+    }
+}
+
 class Particle extends SceneNode {
     startPosition;
 
     velocityMaster = "ecef";
 
-    velocity = bySystem((system) => new ControlledVector({}, () => {
+    velocity = bySystem((system) => new LocalVector({}, () => {
         this.velocityMaster = system;
     }));
 
@@ -590,9 +590,9 @@ class Particle extends SceneNode {
         normal: new Cesium.Cartesian3()
     };
 
-    velocityArrows;
+    velocityQuantities;
 
-    coriolisArrow;
+    coriolisQuantity;
 
     startFrames;
 
@@ -604,13 +604,13 @@ class Particle extends SceneNode {
     constructor(rotationAxis, startPosition) {
         super();
         this.#rotationAxis = rotationAxis;
-        this.startPosition = new ControlledPoint(startPosition);
+        this.startPosition = new GeographicPoint(startPosition);
         const quantities = {
             eci: (state, result) => Cesium.Cartesian3.clone(state.velocity, result),
             ecef: (state, result) => rotationAxis.relativeVelocity(state.position, state.velocity, result)
         };
-        this.velocityArrows = bySystem((system) => new Arrow(this, quantities[system]));
-        this.coriolisArrow = new Arrow(this, (state, result) => {
+        this.velocityQuantities = bySystem((system) => new VectorQuantity(this, quantities[system]));
+        this.coriolisQuantity = new VectorQuantity(this, (state, result) => {
             const coriolis = rotationAxis.coriolisAcceleration(state.position, state.velocity, result);
             return tangentialComponent(coriolis, state.normal, coriolis);
         });
@@ -622,11 +622,11 @@ class Particle extends SceneNode {
         const ofSystem = (system) => [
             this.startFrames[system],
             this.trajectories[system],
-            this.velocityArrows[system]
+            this.velocityQuantities[system]
         ];
         return {
             eci: [this, ...ofSystem("eci")],
-            ecef: [...ofSystem("ecef"), this.coriolisArrow]
+            ecef: [...ofSystem("ecef"), this.coriolisQuantity]
         };
     }
 
@@ -744,7 +744,7 @@ class Simulation {
 
     earth = new Earth(this.rotationAxis);
 
-    defaultPosition = new ControlledPoint(DEFAULT_START_POSITION);
+    defaultPosition = new GeographicPoint(DEFAULT_START_POSITION);
 
     particles = new NumberedList("Particella", {
         onAdd: (particle) => this.#forEachNode(particle, (parent, node) => parent.addChild(node)),
@@ -3780,9 +3780,9 @@ class ParticleViewModel {
         const state = particle.state;
         const positionEcef = particle.pointTo(earth, seconds, state.position);
         const atSphere = (placed) => placedAtSphereCenter(placed, earth.model);
-        const velocities = bySystem((system) => atSphere(particle.velocityArrows[system].expressedIn(earth, seconds)));
+        const velocities = bySystem((system) => atSphere(particle.velocityQuantities[system].expressedIn(earth, seconds)));
         const speedKmh = (system) => Cesium.Cartesian3.magnitude(velocities[system].vector) * KMH_PER_MS;
-        const coriolis = atSphere(particle.coriolisArrow.expressedIn(earth, seconds));
+        const coriolis = atSphere(particle.coriolisQuantity.expressedIn(earth, seconds));
 
         return {
             sphereCenterEcef: sphereCenterAt(positionEcef, earth.model),

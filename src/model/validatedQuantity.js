@@ -1,11 +1,9 @@
 // ============================================================
-// controlledQuantity.js — Parte comune alle grandezze modificate da un
-// controllo con maniglia: ControlledPoint e ControlledVector (vedi
-// HANDLE_CONTROL.md).
+// validatedQuantity.js — Grandezza con coordinate sempre valide: parte
+// comune a GeographicPoint e LocalVector.
 //
-// Conserva le coordinate della grandezza, sempre valide. Le regole di
-// validità, comuni ai campi del pannello e alla maniglia, sono definite
-// da ogni sottoclasse:
+// Le regole di validità valgono per ogni modifica, qualunque ne sia
+// l'origine, e sono definite da ogni sottoclasse:
 //   validated(coordinates)  coordinate valide ricavate da "coordinates"
 //                           (complete); le coordinate precedenti si
 //                           leggono ancora dalla grandezza.
@@ -24,7 +22,7 @@ function finiteCoordinates(changes) {
     return Object.fromEntries(Object.entries(changes).filter(([, value]) => Number.isFinite(value)));
 }
 
-export class ControlledQuantity {
+export class ValidatedQuantity {
     #coordinates;
     #onChange;
 

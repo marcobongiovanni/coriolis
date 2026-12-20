@@ -10,7 +10,7 @@
 // modello (SceneNode, vedi Simulation):
 //   Terra                                               -> Earth
 //   particelle                                          -> Particle
-//   frecce della velocità e dell'accelerazione di Coriolis -> Arrow
+//   frecce della velocità e dell'accelerazione di Coriolis -> VectorQuantity
 //   traiettorie                                         -> Trajectory
 //   terne nella posizione iniziale                      -> EnuFrame
 //   asse di rotazione                                   -> RotationAxis
@@ -29,8 +29,8 @@
 // ============================================================
 
 import { METERS_PER_KM, bySystem } from "../geometry/referenceFrames.js";
-import { POINT_LIMITS } from "../model/controlledPoint.js";
-import { VECTOR_LIMITS } from "../model/controlledVector.js";
+import { POINT_LIMITS } from "../model/geographicPoint.js";
+import { VECTOR_LIMITS } from "../model/localVector.js";
 import { readParticleData, writeParticleData } from "../persistence/particleData.js";
 import {
     FileService, GeolocationService, SimulationClock, requireImplementation

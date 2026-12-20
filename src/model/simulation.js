@@ -11,11 +11,10 @@
 //   World (radice, coordinate ECI)
 //     -> Terra (coordinate ECEF, contiene il modello di Terra attivo)
 //          -> per ogni particella: terna locale relativa, traiettoria
-//             relativa, freccia della velocità relativa, freccia
-//             dell'accelerazione di Coriolis
+//             relativa, velocità relativa, accelerazione di Coriolis
 //     -> asse di rotazione
 //     -> per ogni particella: la particella, terna locale assoluta,
-//        traiettoria assoluta, freccia della velocità assoluta
+//        traiettoria assoluta, velocità assoluta
 //
 // Non dipende dal livello di presentazione (né Viewer, né DOM, né
 // orologio di Cesium): usa solo le classi matematiche di Cesium, quindi
@@ -32,8 +31,8 @@
 
 import * as Cesium from "cesium";
 import { pointAlong, tangentialComponent } from "../geometry/vectors.js";
-import { ControlledPoint } from "./controlledPoint.js";
 import { Earth } from "./earth.js";
+import { GeographicPoint } from "./geographicPoint.js";
 import { NumberedList } from "./numberedList.js";
 import { Particle } from "./particle.js";
 import { RotationAxis } from "./rotationAxis.js";
@@ -64,7 +63,7 @@ export class Simulation {
 
     // Posizione iniziale della particella che si aggiunge quando non ce ne
     // sono altre.
-    defaultPosition = new ControlledPoint(DEFAULT_START_POSITION);
+    defaultPosition = new GeographicPoint(DEFAULT_START_POSITION);
 
     // Particelle. I nodi di ognuna sono nella gerarchia della scena finché
     // la particella è nell'insieme.
@@ -110,7 +109,7 @@ export class Simulation {
 
     // Nuova particella, ferma rispetto alla Terra, da aggiungere a
     // "particles". "position": posizione iniziale (coordinate di
-    // ControlledPoint), quella predefinita se non è indicata.
+    // GeographicPoint), quella predefinita se non è indicata.
     createParticle(position = this.defaultPosition.coordinates) {
         return new Particle(this.rotationAxis, position);
     }

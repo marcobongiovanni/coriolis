@@ -1,14 +1,12 @@
 // ============================================================
-// controlledVector.js — Vettore controllato da un controllo sferico
-// (vedi SPHERICAL_CONTROL.md).
-//
-// È dato da modulo, azimuth ed elevazione in una terna Est-Nord-Su.
+// localVector.js — Vettore dato da modulo, azimuth ed elevazione in una
+// terna Est-Nord-Su, con le regole di validità delle sue coordinate.
 // L'unità del modulo è scelta da chi lo crea.
 // ============================================================
 
 import * as Cesium from "cesium";
 import { directionEnu, normalizeDegrees } from "../geometry/referenceFrames.js";
-import { ControlledQuantity, limited } from "./controlledQuantity.js";
+import { ValidatedQuantity, limited } from "./validatedQuantity.js";
 
 // Componenti più piccole di così non definiscono una direzione.
 const MIN_DIRECTION_COMPONENT = 1e-9;
@@ -21,8 +19,8 @@ export const VECTOR_LIMITS = Object.freeze({
     elevationDeg: Object.freeze({ min: -90, max: 90 }) // [°]
 });
 
-export class ControlledVector extends ControlledQuantity {
-    // "coordinates" e "onChange": vedi ControlledQuantity.
+export class LocalVector extends ValidatedQuantity {
+    // "coordinates" e "onChange": vedi ValidatedQuantity.
     constructor(coordinates = {}, onChange) {
         super({ magnitude: 0, azimuthDeg: 0, elevationDeg: 0 }, coordinates, onChange);
     }

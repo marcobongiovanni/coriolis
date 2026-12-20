@@ -1,14 +1,12 @@
 // ============================================================
-// controlledPoint.js — Punto controllato da un controllo cartesiano
-// (vedi CARTESIAN_CONTROL.md).
-//
-// È un punto geografico dato da latitudine e longitudine geodetiche
-// WGS84 e quota sopra la superficie terrestre.
+// geographicPoint.js — Punto geografico, dato da latitudine e longitudine
+// geodetiche WGS84 e quota sopra la superficie terrestre, con le regole di
+// validità delle sue coordinate.
 // ============================================================
 
 import * as Cesium from "cesium";
 import { normalizeDegrees } from "../geometry/referenceFrames.js";
-import { ControlledQuantity, limited } from "./controlledQuantity.js";
+import { ValidatedQuantity, limited } from "./validatedQuantity.js";
 
 // Limiti { min, max } delle coordinate. La longitudine non ne ha: il suo
 // intervallo è circolare.
@@ -23,8 +21,8 @@ function isPoleLatitude(latitudeDeg) {
     return Math.abs(latitudeDeg) === 90;
 }
 
-export class ControlledPoint extends ControlledQuantity {
-    // "coordinates" e "onChange": vedi ControlledQuantity. La longitudine
+export class GeographicPoint extends ValidatedQuantity {
+    // "coordinates" e "onChange": vedi ValidatedQuantity. La longitudine
     // iniziale vale anche ai poli, dove poi non cambia.
     constructor(coordinates = {}, onChange) {
         const longitudeDeg = Number.isFinite(coordinates.longitudeDeg)

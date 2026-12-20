@@ -90,9 +90,9 @@ export class ParticleViewModel {
         const state = particle.state;
         const positionEcef = particle.pointTo(earth, seconds, state.position);
         const atSphere = (placed) => placedAtSphereCenter(placed, earth.model);
-        const velocities = bySystem((system) => atSphere(particle.velocityArrows[system].expressedIn(earth, seconds)));
+        const velocities = bySystem((system) => atSphere(particle.velocityQuantities[system].expressedIn(earth, seconds)));
         const speedKmh = (system) => Cesium.Cartesian3.magnitude(velocities[system].vector) * KMH_PER_MS;
-        const coriolis = atSphere(particle.coriolisArrow.expressedIn(earth, seconds));
+        const coriolis = atSphere(particle.coriolisQuantity.expressedIn(earth, seconds));
 
         return {
             // Centro della sfera disegnata.

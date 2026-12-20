@@ -33,7 +33,7 @@ Oltre a quelli comuni a ogni **Controllo con maniglia**:
   **Elevazione** rispetto alla **Terna di riferimento**. L'origine della
   **Terna di riferimento** è il punto della scena da cui il vettore è
   rappresentato.
-  Nel codice: `ControlledVector`.
+  Nel codice: `LocalVector`.
 
 - **Unità del modulo**: unità di misura in cui è espresso il modulo del
   **Vettore controllato** nel pannello.

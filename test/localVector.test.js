@@ -1,15 +1,15 @@
 // ============================================================
-// Test unitari del vettore controllato: regole di validità e
+// Test unitari del vettore locale: regole di validità e
 // conversioni tra componenti Est-Nord-Su e modulo/azimuth/elevazione.
 // ============================================================
 
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
-import { ControlledVector } from "../src/model/controlledVector.js";
+import { LocalVector } from "../src/model/localVector.js";
 
 // Vettore con le coordinate indicate.
 function createVector(magnitude, azimuthDeg, elevationDeg) {
-    return new ControlledVector({ magnitude, azimuthDeg, elevationDeg });
+    return new LocalVector({ magnitude, azimuthDeg, elevationDeg });
 }
 
 describe("regole di validità del vettore controllato", function () {
@@ -25,7 +25,7 @@ describe("regole di validità del vettore controllato", function () {
 
     it("segnala le modifiche dell'utente ma non il ricalcolo dalle componenti", function () {
         let changes = 0;
-        const vector = new ControlledVector({}, () => {
+        const vector = new LocalVector({}, () => {
             changes++;
         });
         vector.change({ magnitude: 1 });
@@ -42,7 +42,7 @@ describe("conversioni modulo/azimuth/elevazione <-> ENU", function () {
         [500, 359, -45],
         [3600, 10, 89]
     ])("andata e ritorno: modulo %d, az %d°, el %d°", function (magnitude, azimuthDeg, elevationDeg) {
-        const vector = new ControlledVector();
+        const vector = new LocalVector();
         vector.setComponents(createVector(magnitude, azimuthDeg, elevationDeg).components);
         expect(vector.magnitude).toBeCloseTo(magnitude, 9);
         expect(vector.azimuthDeg).toBeCloseTo(azimuthDeg, 9);

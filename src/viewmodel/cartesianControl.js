@@ -8,7 +8,7 @@
 //   unità e passo della quota  -> altitudeUnit, altitudeStep
 // ============================================================
 
-import { POINT_LIMITS } from "../model/controlledPoint.js";
+import { POINT_LIMITS } from "../model/geographicPoint.js";
 import { CARTESIAN_HANDLE_COORDINATES } from "./cartesianHandle.js";
 import { HandleControl } from "./handleControl.js";
 

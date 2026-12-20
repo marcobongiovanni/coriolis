@@ -21,7 +21,7 @@ export const SPHERICAL_HANDLE_COORDINATES = {
 export class SphericalHandle extends ControlHandle {
     scale; // Scala del vettore: metri nella scena per unità del modulo
 
-    // "vector": vettore controllato (ControlledVector);
+    // "vector": vettore controllato (LocalVector);
     // "frame": sua terna di riferimento (EnuFrame);
     // "size": dimensione della maniglia [m];
     // "scale": scala del vettore.

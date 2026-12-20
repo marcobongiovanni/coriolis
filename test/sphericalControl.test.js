@@ -4,7 +4,7 @@
 // ============================================================
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { ControlledVector } from "../src/model/controlledVector.js";
+import { LocalVector } from "../src/model/localVector.js";
 import { EnuFrame } from "../src/model/enuFrame.js";
 import { SphericalControl } from "../src/viewmodel/sphericalControl.js";
 import { SphericalHandle } from "../src/viewmodel/sphericalHandle.js";
@@ -20,7 +20,7 @@ let control;
 // Istanza del controllo su un vettore qualsiasi.
 beforeEach(function () {
     context = createControlContext();
-    vector = new ControlledVector({ magnitude: 10, azimuthDeg: 350, elevationDeg: 80 });
+    vector = new LocalVector({ magnitude: 10, azimuthDeg: 350, elevationDeg: 80 });
     control = new SphericalControl(new SphericalHandle(vector, new EnuFrame(), 500, SCALE), {
         magnitudeUnit: MAGNITUDE_UNIT, magnitudeStep: 5, ...context.options
     });
@@ -50,7 +50,7 @@ describe("controllo sferico generico", function () {
     });
 
     it("la lunghezza segue la maniglia attuale, che non è esposta", function () {
-        control.setHandle(new SphericalHandle(new ControlledVector({ magnitude: 3 }), new EnuFrame(), 500, SCALE));
+        control.setHandle(new SphericalHandle(new LocalVector({ magnitude: 3 }), new EnuFrame(), 500, SCALE));
         expect(control.length).toBe(60);
         control.setHandle(null);
         expect(control.length).toBeUndefined();

@@ -32,7 +32,7 @@ Oltre a quelli comuni a ogni **Controllo con maniglia**:
   **Longitudine** e **Quota** rispetto alla **Superficie terrestre**.
   L'origine della **Terna di riferimento** è il punto stesso o un punto
   solidale con esso.
-  Nel codice: `ControlledPoint`.
+  Nel codice: `GeographicPoint`.
 
 - **Unità della quota**: unità di misura in cui è espressa la **Quota**
   del **Punto controllato** nel pannello.

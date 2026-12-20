@@ -60,12 +60,12 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/sceneNode.js` | Model | `SceneNode`: nodo della gerarchia della scena (padre-figlio), da cui discendono tutti gli elementi del modello che corrispondono a oggetti della scena; posa di ogni nodo (origine e assi nel sistema del padre) e trasformazioni tra i sistemi dei nodi. |
 | `src/model/earth.js` | Model | `Earth`: nodo "Terra" (sistema ECEF) con il modello di Terra attivo; modelli di Terra (sfera, ellissoide WGS84 con J2 e J4): gravità, potenziale, superficie. |
 | `src/model/rotationAxis.js` | Model | `RotationAxis`: asse di rotazione terrestre e velocità angolare (unica definizione della rotazione terrestre), velocità di trascinamento e relativa, accelerazione di Coriolis. |
-| `src/model/particle.js` | Model | `Particle`: punto materiale (baricentro nel punto di contatto); condizioni iniziali (le regole di validità sono in `ControlledPoint` e `ControlledVector`), stato iniziale e corrente, frecce della velocità, terne, traiettorie. |
-| `src/model/arrow.js` | Model | `Arrow`: grandezza vettoriale della particella, applicata nel suo baricentro (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
+| `src/model/particle.js` | Model | `Particle`: punto materiale (baricentro nel punto di contatto); condizioni iniziali (le regole di validità sono in `GeographicPoint` e `LocalVector`), stato iniziale e corrente, frecce della velocità, terne, traiettorie. |
+| `src/model/vectorQuantity.js` | Model | `VectorQuantity`: grandezza vettoriale della particella, applicata nel suo baricentro e raffigurata da una freccia (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
 | `src/model/enuFrame.js` | Model | `EnuFrame`: terna Est-Nord-Su con origine in un punto (per le terne locali il baricentro della particella a t = 0), ferma nel sistema del padre (World o Terra); conversioni dei vettori tra componenti ENU e coordinate cartesiane. |
-| `src/model/controlledQuantity.js` | Model | `ControlledQuantity`: parte comune alle grandezze modificate da un controllo con maniglia: coordinate sempre valide e loro modifica. |
-| `src/model/controlledPoint.js` | Model | `ControlledPoint`: punto controllato da un controllo cartesiano (latitudine, longitudine, quota) e regole di validità delle coordinate. |
-| `src/model/controlledVector.js` | Model | `ControlledVector`: vettore controllato da un controllo sferico (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
+| `src/model/validatedQuantity.js` | Model | `ValidatedQuantity`: parte comune a `GeographicPoint` e `LocalVector`: coordinate sempre valide e loro modifica. |
+| `src/model/geographicPoint.js` | Model | `GeographicPoint`: punto geografico (latitudine, longitudine, quota) e regole di validità delle coordinate. |
+| `src/model/localVector.js` | Model | `LocalVector`: vettore in una terna Est-Nord-Su (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
 | `src/model/trajectory.js` | Model | `Trajectory`: posizioni del baricentro della particella, nel sistema del padre (World o Terra). |
 | `src/model/numberedList.js` | Model | `NumberedList`: insieme ordinato di elementi con nome progressivo. |
 | `src/model/simulation.js` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione, urti e scivolamento. |
@@ -108,8 +108,8 @@ che discende da `SceneNode`:
 |---|---|
 | Terra | `Earth` (`simulation.earth`) |
 | Particelle | `Particle` (`simulation.particles`) |
-| Frecce della velocità assoluta e relativa | `Arrow` (`particle.velocityArrows`) |
-| Freccia dell'accelerazione di Coriolis | `Arrow` (`particle.coriolisArrow`) |
+| Frecce della velocità assoluta e relativa | `VectorQuantity` (`particle.velocityQuantities`) |
+| Freccia dell'accelerazione di Coriolis | `VectorQuantity` (`particle.coriolisQuantity`) |
 | Traiettorie assoluta e relativa | `Trajectory` (`particle.trajectories`) |
 | Terne locali assoluta e relativa | `EnuFrame` (`particle.startFrames`) |
 | Asse di rotazione | `RotationAxis` (`simulation.rotationAxis`) |
@@ -261,8 +261,8 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
   punto più vicino al raggio del mouse;
 - `test/enuFrame.test.js`: conversioni dei vettori tra componenti ENU e
   coordinate cartesiane;
-- `test/controlledVector.test.js`: regole di validità del vettore
-  controllato e conversioni tra componenti ENU e
+- `test/localVector.test.js`: regole di validità del vettore
+  locale e conversioni tra componenti ENU e
   modulo/azimuth/elevazione;
 - `test/particle.test.js`: regole di validità delle condizioni
   iniziali, stato iniziale, coerenza tra velocità relativa e assoluta

@@ -31,7 +31,7 @@ può essere in questo file o altrove.
 - **Grandezza controllata**: grandezza di cui un
   **Controllo con maniglia** legge e modifica le coordinate. È un
   **Punto controllato** o un **Vettore controllato**.
-  Nel codice: `ControlledQuantity`.
+  Nel codice: `ValidatedQuantity`.
 
 - **Terna di riferimento**: **Terna locale** che determina posizione e
   orientamento della **Maniglia**. La **Maniglia** non è un
