@@ -13,17 +13,17 @@ import { SPHERICAL_HANDLE_COORDINATES } from "./sphericalHandle.js";
 import { HandleControl } from "./handleControl.js";
 
 export class SphericalControl extends HandleControl {
-    #vectorHandle; // Maniglia attuale (SphericalHandle) o null
+    #slot;
     #magnitudeUnit;
     #magnitudeStep;
 
-    // "handle": maniglia con il suo vettore controllato (SphericalHandle)
-    // o null (vedi HandleControl.setHandle);
+    // "slot": maniglia attuale, con il suo vettore controllato (HandleSlot
+    // di SphericalHandle);
     // "options": unità e passo del modulo, oltre a quelle di
     // HandleControl.
-    constructor(handle, { magnitudeUnit, magnitudeStep, ...options }) {
-        super(handle, Object.keys(SPHERICAL_HANDLE_COORDINATES), options);
-        this.#vectorHandle = handle;
+    constructor(slot, { magnitudeUnit, magnitudeStep, ...options }) {
+        super(slot, Object.keys(SPHERICAL_HANDLE_COORDINATES), options);
+        this.#slot = slot;
         this.#magnitudeUnit = Object.freeze({ ...magnitudeUnit });
         this.#magnitudeStep = magnitudeStep;
     }
@@ -48,12 +48,6 @@ export class SphericalControl extends HandleControl {
         };
     }
 
-    // Passa alla maniglia "handle" (vedi HandleControl.setHandle).
-    setHandle(handle) {
-        super.setHandle(handle);
-        this.#vectorHandle = handle;
-    }
-
     // Senza maniglia i valori sono undefined.
 
     // Modulo del vettore controllato, nella sua unità.
@@ -74,7 +68,7 @@ export class SphericalControl extends HandleControl {
     // Distanza dell'estremità del vettore dall'origine della terna di
     // riferimento, nella scena [m].
     get length() {
-        return this.#vectorHandle?.length;
+        return this.#slot.current?.length;
     }
 
     setMagnitude(magnitude) {

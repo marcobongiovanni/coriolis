@@ -16,12 +16,12 @@ export class CartesianControl extends HandleControl {
     #altitudeUnit;
     #altitudeStep;
 
-    // "handle": maniglia con il suo punto controllato (CartesianHandle) o
-    // null (vedi HandleControl.setHandle);
+    // "slot": maniglia attuale, con il suo punto controllato (HandleSlot di
+    // CartesianHandle);
     // "options": unità e passo della quota, oltre a quelle di
     // HandleControl.
-    constructor(handle, { altitudeUnit, altitudeStep, ...options }) {
-        super(handle, Object.keys(CARTESIAN_HANDLE_COORDINATES), options);
+    constructor(slot, { altitudeUnit, altitudeStep, ...options }) {
+        super(slot, Object.keys(CARTESIAN_HANDLE_COORDINATES), options);
         this.#altitudeUnit = Object.freeze({ ...altitudeUnit });
         this.#altitudeStep = altitudeStep;
     }

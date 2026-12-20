@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { LocalVector } from "../src/model/localVector.js";
 import { EnuFrame } from "../src/model/enuFrame.js";
+import { HandleSlot } from "../src/viewmodel/handleSlot.js";
 import { SphericalControl } from "../src/viewmodel/sphericalControl.js";
 import { SphericalHandle } from "../src/viewmodel/sphericalHandle.js";
 import { createControlContext } from "./helpers.js";
@@ -15,13 +16,15 @@ const SCALE = 20; // Metri nella scena per unità del modulo
 
 let context;
 let vector;
+let slot;
 let control;
 
 // Istanza del controllo su un vettore qualsiasi.
 beforeEach(function () {
     context = createControlContext();
     vector = new LocalVector({ magnitude: 10, azimuthDeg: 350, elevationDeg: 80 });
-    control = new SphericalControl(new SphericalHandle(vector, new EnuFrame(), 500, SCALE), {
+    slot = new HandleSlot(new SphericalHandle(vector, new EnuFrame(), 500, SCALE));
+    control = new SphericalControl(slot, {
         magnitudeUnit: MAGNITUDE_UNIT, magnitudeStep: 5, ...context.options
     });
 });
@@ -49,12 +52,13 @@ describe("controllo sferico generico", function () {
         expect(control.length).toBe(200);
     });
 
-    it("la lunghezza segue la maniglia attuale, che non è esposta", function () {
-        control.setHandle(new SphericalHandle(new LocalVector({ magnitude: 3 }), new EnuFrame(), 500, SCALE));
-        expect(control.length).toBe(60);
-        control.setHandle(null);
-        expect(control.length).toBeUndefined();
-        expect(control.handle).toBeUndefined();
+    it("segue la maniglia attuale, che il controllo non espone né permette di cambiare", function () {
+        control.setHandleMode("azimuth");
+        slot.connect(new SphericalHandle(new LocalVector({ magnitude: 3 }), new EnuFrame(), 500, SCALE));
+        expect([control.magnitude, control.length, control.handleMode]).toEqual([3, 60, "azimuth"]);
+        slot.connect(null);
+        expect([control.length, control.handleMode]).toEqual([undefined, null]);
+        expect([control.handle, control.slot, control.setHandle]).toEqual([undefined, undefined, undefined]);
     });
 
     it("le modalità hanno l'ordine delle figure rossa, verde e blu", function () {

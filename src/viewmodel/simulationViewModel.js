@@ -37,6 +37,7 @@ import {
 } from "../services/interfaces.js";
 import { Camera } from "./camera.js";
 import { CartesianControl } from "./cartesianControl.js";
+import { HandleSlot } from "./handleSlot.js";
 import { deepFreeze } from "./immutable.js";
 import { ListControl } from "./listControl.js";
 import { Observable } from "./observable.js";
@@ -62,6 +63,10 @@ export class SimulationViewModel {
     #particlesControl;
     #startPositionControl;
     #velocityControls;
+
+    // Maniglie collegate ai controlli: quelle della particella selezionata
+    // (vedi #followSelection).
+    #handleSlots = { position: new HandleSlot(), velocities: bySystem(() => new HandleSlot()) };
 
     #simulation;
     #particleViewModels = new WeakMap(); // Particle -> ParticleViewModel
@@ -104,10 +109,10 @@ export class SimulationViewModel {
                 showError: (message) => this.#events.emit("error", message)
             }
         });
-        this.#startPositionControl = new CartesianControl(null, {
+        this.#startPositionControl = new CartesianControl(this.#handleSlots.position, {
             altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10, ...atStart
         });
-        this.#velocityControls = Object.freeze(bySystem(() => new SphericalControl(null, {
+        this.#velocityControls = Object.freeze(bySystem((system) => new SphericalControl(this.#handleSlots.velocities[system], {
             magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
         })));
         this.#followSelection();
@@ -481,9 +486,9 @@ export class SimulationViewModel {
     // selezionata. Senza particelle non si può scegliere il punto sul globo.
     #followSelection() {
         const handles = this.#selectedHandles;
-        this.startPositionControl.setHandle(handles?.position ?? null);
-        Object.entries(this.velocityControls).forEach(([system, control]) => {
-            control.setHandle(handles?.velocities[system] ?? null);
+        this.#handleSlots.position.connect(handles?.position ?? null);
+        Object.entries(this.#handleSlots.velocities).forEach(([system, slot]) => {
+            slot.connect(handles?.velocities[system] ?? null);
         });
         this.#pickMode = this.pickMode && handles !== undefined;
     }

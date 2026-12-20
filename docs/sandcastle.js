@@ -3202,32 +3202,26 @@ class CartesianHandle extends ControlHandle {
 }
 
 class HandleControl {
-    #handle;
+    #slot;
     #modes;
     #isActive;
     #edit;
     #notify;
 
-    constructor(handle, modes, { isActive, edit, notify }) {
-        this.#handle = handle;
+    constructor(slot, modes, { isActive, edit, notify }) {
+        this.#slot = slot;
         this.#modes = Object.freeze([...modes]);
         this.#isActive = isActive;
         this.#edit = edit;
         this.#notify = notify;
     }
 
-    get active() {
-        return this.#handle !== null && this.#isActive();
+    get #handle() {
+        return this.#slot.current;
     }
 
-    setHandle(handle) {
-        if (handle === this.#handle) {
-            return;
-        }
-        const mode = this.handleMode;
-        this.#handle?.setMode(null);
-        this.#handle = handle;
-        this.#handle?.setMode(mode);
+    get active() {
+        return this.#handle !== null && this.#isActive();
     }
 
     get coordinates() {
@@ -3296,8 +3290,8 @@ class CartesianControl extends HandleControl {
     #altitudeUnit;
     #altitudeStep;
 
-    constructor(handle, { altitudeUnit, altitudeStep, ...options }) {
-        super(handle, Object.keys(CARTESIAN_HANDLE_COORDINATES), options);
+    constructor(slot, { altitudeUnit, altitudeStep, ...options }) {
+        super(slot, Object.keys(CARTESIAN_HANDLE_COORDINATES), options);
         this.#altitudeUnit = Object.freeze({ ...altitudeUnit });
         this.#altitudeStep = altitudeStep;
     }
@@ -3341,6 +3335,28 @@ class CartesianControl extends HandleControl {
 
     setAltitude(altitude) {
         this.change({ altitude: altitude * this.altitudeUnit.meters });
+    }
+}
+
+class HandleSlot {
+    #current;
+
+    constructor(handle = null) {
+        this.#current = handle;
+    }
+
+    get current() {
+        return this.#current;
+    }
+
+    connect(handle) {
+        if (handle === this.#current) {
+            return;
+        }
+        const mode = this.#current?.mode ?? null;
+        this.#current?.setMode(null);
+        this.#current = handle;
+        this.#current?.setMode(mode);
     }
 }
 
@@ -3824,13 +3840,13 @@ function geographicPosition(earthModel, pointEcef) {
 }
 
 class SphericalControl extends HandleControl {
-    #vectorHandle;
+    #slot;
     #magnitudeUnit;
     #magnitudeStep;
 
-    constructor(handle, { magnitudeUnit, magnitudeStep, ...options }) {
-        super(handle, Object.keys(SPHERICAL_HANDLE_COORDINATES), options);
-        this.#vectorHandle = handle;
+    constructor(slot, { magnitudeUnit, magnitudeStep, ...options }) {
+        super(slot, Object.keys(SPHERICAL_HANDLE_COORDINATES), options);
+        this.#slot = slot;
         this.#magnitudeUnit = Object.freeze({ ...magnitudeUnit });
         this.#magnitudeStep = magnitudeStep;
     }
@@ -3851,11 +3867,6 @@ class SphericalControl extends HandleControl {
         };
     }
 
-    setHandle(handle) {
-        super.setHandle(handle);
-        this.#vectorHandle = handle;
-    }
-
     get magnitude() {
         return this.coordinates.magnitude;
     }
@@ -3869,7 +3880,7 @@ class SphericalControl extends HandleControl {
     }
 
     get length() {
-        return this.#vectorHandle?.length;
+        return this.#slot.current?.length;
     }
 
     setMagnitude(magnitude) {
@@ -3899,6 +3910,8 @@ class SimulationViewModel {
     #particlesControl;
     #startPositionControl;
     #velocityControls;
+
+    #handleSlots = { position: new HandleSlot(), velocities: bySystem(() => new HandleSlot()) };
 
     #simulation;
     #particleViewModels = new WeakMap();
@@ -3937,10 +3950,10 @@ class SimulationViewModel {
                 showError: (message) => this.#events.emit("error", message)
             }
         });
-        this.#startPositionControl = new CartesianControl(null, {
+        this.#startPositionControl = new CartesianControl(this.#handleSlots.position, {
             altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10, ...atStart
         });
-        this.#velocityControls = Object.freeze(bySystem(() => new SphericalControl(null, {
+        this.#velocityControls = Object.freeze(bySystem((system) => new SphericalControl(this.#handleSlots.velocities[system], {
             magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
         })));
         this.#followSelection();
@@ -4207,9 +4220,9 @@ class SimulationViewModel {
 
     #followSelection() {
         const handles = this.#selectedHandles;
-        this.startPositionControl.setHandle(handles?.position ?? null);
-        Object.entries(this.velocityControls).forEach(([system, control]) => {
-            control.setHandle(handles?.velocities[system] ?? null);
+        this.#handleSlots.position.connect(handles?.position ?? null);
+        Object.entries(this.#handleSlots.velocities).forEach(([system, slot]) => {
+            slot.connect(handles?.velocities[system] ?? null);
         });
         this.#pickMode = this.pickMode && handles !== undefined;
     }

@@ -8,6 +8,7 @@ import { GeographicPoint } from "../src/model/geographicPoint.js";
 import { EnuFrame } from "../src/model/enuFrame.js";
 import { CartesianControl } from "../src/viewmodel/cartesianControl.js";
 import { CartesianHandle } from "../src/viewmodel/cartesianHandle.js";
+import { HandleSlot } from "../src/viewmodel/handleSlot.js";
 import { createControlContext } from "./helpers.js";
 
 const ALTITUDE_UNIT = { name: "km", meters: 1000 };
@@ -18,7 +19,7 @@ let control;
 
 // Istanza del controllo sul punto "target".
 function createControl(target) {
-    return new CartesianControl(new CartesianHandle(target, new EnuFrame(), 500), {
+    return new CartesianControl(new HandleSlot(new CartesianHandle(target, new EnuFrame(), 500)), {
         altitudeUnit: ALTITUDE_UNIT, altitudeStep: 5, ...context.options
     });
 }

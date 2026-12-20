@@ -78,6 +78,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/listControl.js` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (la selezione è suo stato), li salva in un file e li riapre (vedi `LIST_CONTROL.md`). |
 | `src/persistence/listFile.js`, `fileData.js`, `particleData.js` | Persistence | File JSON di un controllo a elenco: formato comune, lettura controllata dei dati (`FileData`, `InvalidFileError`) e dati di una particella. |
 | `src/viewmodel/handleControl.js` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `HANDLE_CONTROL.md`). |
+| `src/viewmodel/handleSlot.js` | ViewModel | `HandleSlot`: maniglia a cui è collegato un controllo; solo chi crea il controllo può cambiarla. |
 | `src/viewmodel/cartesianControl.js` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
 | `src/viewmodel/sphericalControl.js` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `SPHERICAL_CONTROL.md`). |
 | `src/viewmodel/controlHandle.js` | ViewModel | `ControlHandle`: parte comune alle maniglie: posa della terna di riferimento, modalità, dimensione e trascinamento. |

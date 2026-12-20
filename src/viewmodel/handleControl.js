@@ -9,8 +9,9 @@
 //   condizione di attivazione  -> isActive()
 //   effetto della modifica     -> edit(change)
 // La grandezza può appartenere all'elemento selezionato di un insieme:
-// quando la selezione cambia, setHandle() passa il controllo alla maniglia
-// del nuovo elemento. Senza maniglia il controllo non è attivo.
+// per questo il controllo legge la maniglia attuale da un HandleSlot, che
+// solo chi lo ha creato può cambiare. Senza maniglia il controllo non è
+// attivo.
 //
 // La sezione del pannello e le etichette dei campi sono scelte da
 // PanelView. Le sottoclassi aggiungono le singole coordinate della
@@ -18,43 +19,35 @@
 // ============================================================
 
 export class HandleControl {
-    #handle;
+    #slot;
     #modes;
     #isActive;
     #edit;
     #notify;
 
-    // "handle": maniglia con la grandezza che modifica (ControlHandle) o
-    //   null;
+    // "slot": maniglia attuale, con la grandezza che modifica (HandleSlot);
     // "modes": modalità della maniglia, nell'ordine delle figure rossa,
     //   verde e blu;
     // "isActive()": vero se la grandezza si può modificare;
     // "edit(change)": esegue la modifica change() con i suoi effetti
     //   sull'applicazione, oppure la ignora se il controllo non è attivo;
     // "notify()": avvisa le viste che lo stato del controllo è cambiato.
-    constructor(handle, modes, { isActive, edit, notify }) {
-        this.#handle = handle;
+    constructor(slot, modes, { isActive, edit, notify }) {
+        this.#slot = slot;
         this.#modes = Object.freeze([...modes]);
         this.#isActive = isActive;
         this.#edit = edit;
         this.#notify = notify;
     }
 
+    // Maniglia attuale (ControlHandle) o null.
+    get #handle() {
+        return this.#slot.current;
+    }
+
     // Vero se il controllo è attivo.
     get active() {
         return this.#handle !== null && this.#isActive();
-    }
-
-    // Passa alla maniglia "handle" (o null). La modalità attiva passa alla
-    // nuova maniglia, se la ammette.
-    setHandle(handle) {
-        if (handle === this.#handle) {
-            return;
-        }
-        const mode = this.handleMode;
-        this.#handle?.setMode(null);
-        this.#handle = handle;
-        this.#handle?.setMode(mode);
     }
 
     // --------------------------------------------------
