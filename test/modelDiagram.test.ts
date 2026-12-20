@@ -1,5 +1,5 @@
 // ============================================================
-// Test di coerenza tra lo schema del modello (MODEL.md) e il codice
+// Test di coerenza tra lo schema del modello (specs/MODEL.md) e il codice
 // di src/model/: segnala quando il diagramma non è stato aggiornato.
 // ============================================================
 
@@ -12,12 +12,12 @@ import { javascriptLines } from "../scripts/build.ts";
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MODEL_DIR = join(ROOT, "src", "model");
 
-// Diagramma delle classi: primo blocco "classDiagram" di MODEL.md.
+// Diagramma delle classi: primo blocco "classDiagram" di specs/MODEL.md.
 function classDiagram(): string {
-    const text = readFileSync(join(ROOT, "MODEL.md"), "utf8");
+    const text = readFileSync(join(ROOT, "specs", "MODEL.md"), "utf8");
     const match = text.match(/```mermaid\s*\n\s*classDiagram\n([\s\S]*?)```/);
     if (!match) {
-        throw new Error("MODEL.md non contiene un blocco mermaid classDiagram");
+        throw new Error("specs/MODEL.md non contiene un blocco mermaid classDiagram");
     }
     return match[1];
 }
@@ -45,7 +45,7 @@ function diagramClasses(diagram: string): Set<string> {
     return new Set(names);
 }
 
-describe("schema del modello (MODEL.md)", function () {
+describe("schema del modello (specs/MODEL.md)", function () {
     const diagram = classDiagram();
     const code = exportedClasses();
 

@@ -1,7 +1,7 @@
 // ============================================================
 // cartesianControl.ts — Controllo cartesiano generico: stato e comandi
 // dei tre campi del pannello e della maniglia nella scena che modificano
-// un punto controllato (vedi CARTESIAN_CONTROL.md).
+// un punto controllato (vedi specs/CARTESIAN_CONTROL.md).
 //
 // Parametri di un'istanza, oltre a quelli comuni (vedi HandleControl):
 //   punto controllato          -> CartesianHandle

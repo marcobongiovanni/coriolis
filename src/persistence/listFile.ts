@@ -1,6 +1,6 @@
 // ============================================================
 // listFile.ts — Formato del file in cui un controllo a elenco salva i
-// suoi elementi (vedi "File dell'elenco" in LIST_CONTROL.md):
+// suoi elementi (vedi "File dell'elenco" in specs/LIST_CONTROL.md):
 //   { version, selected, elements: [{ number, ...dati dell'elemento }] }
 //
 // I dati dell'elemento dipendono dall'istanza del controllo: qui sono dati

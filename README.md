@@ -10,7 +10,7 @@ All'avvio non ci sono particelle: si aggiungono e si tolgono dalla sezione
 loro sfera. Posizione, velocità, visualizzazione e stato si riferiscono
 alla particella selezionata. Con *Salva...* e *Apri...* le particelle si
 salvano in un file JSON e si riaprono (il formato è in
-[USER_PANEL.md](USER_PANEL.md)). La prima particella è a quota 0 nel punto in
+[USER_PANEL.md](specs/USER_PANEL.md)). La prima particella è a quota 0 nel punto in
 cui si trova il PC (il browser chiede il permesso di usare la posizione),
 ogni altra a est di quella selezionata. La telecamera guarda da sud-sud-est
 della prima particella (azimuth 150°) con un'elevazione di 45° sopra
@@ -23,7 +23,7 @@ Terra (*Telecamera ECEF*). Entrambe partono dall'inquadratura iniziale;
 ognuna conserva la posa in cui l'utente l'ha lasciata, e il pannello
 sceglie quale mostrare.
 
-Comandi del mouse (vedi [CAMERA.md](CAMERA.md)):
+Comandi del mouse (vedi [CAMERA.md](specs/CAMERA.md)):
 
 | Comando | Effetto |
 |---|---|
@@ -39,9 +39,10 @@ si parte da 45° N, 7.1° E.
 ## Struttura
 
 Il codice segue il paradigma **MVVM** (Model - View - ViewModel).
-Le regole dell'architettura sono in [ARCHITECTURE.md](ARCHITECTURE.md);
+Le regole dell'architettura sono in [ARCHITECTURE.md](specs/ARCHITECTURE.md);
 lo schema delle classi del modello e la gerarchia della scena sono in
-[MODEL.md](MODEL.md).
+[MODEL.md](specs/MODEL.md). Tutti i file delle specifiche sono nella cartella
+[specs/](specs/).
 
 ```
 View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Simulation,
@@ -75,12 +76,12 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/particleViewModel.ts` | ViewModel | `ParticleViewModel`: visibilità degli elementi di una particella e suo stato a ogni istante in coordinate ECEF. |
 | `src/viewmodel/observable.ts` | ViewModel | `Observable`: notifica di eventi con nome, usata da `SimulationViewModel`. |
 | `src/viewmodel/immutable.ts` | ViewModel | `deepFreeze`: rende in sola lettura lo stato dato alle viste. |
-| `src/viewmodel/listControl.ts` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (la selezione è suo stato), li salva in un file e li riapre (vedi `LIST_CONTROL.md`). |
+| `src/viewmodel/listControl.ts` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (la selezione è suo stato), li salva in un file e li riapre (vedi `specs/LIST_CONTROL.md`). |
 | `src/persistence/listFile.ts`, `fileData.ts`, `particleData.ts` | Persistence | File JSON di un controllo a elenco: formato comune, lettura controllata dei dati (`FileData`, `InvalidFileError`) e dati di una particella. |
-| `src/viewmodel/handleControl.ts` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `HANDLE_CONTROL.md`). |
+| `src/viewmodel/handleControl.ts` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `specs/HANDLE_CONTROL.md`). |
 | `src/viewmodel/handleSlot.ts` | ViewModel | `HandleSlot`: maniglia a cui è collegato un controllo; solo chi crea il controllo può cambiarla. |
-| `src/viewmodel/cartesianControl.ts` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `CARTESIAN_CONTROL.md`). |
-| `src/viewmodel/sphericalControl.ts` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `SPHERICAL_CONTROL.md`). |
+| `src/viewmodel/cartesianControl.ts` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `specs/CARTESIAN_CONTROL.md`). |
+| `src/viewmodel/sphericalControl.ts` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `specs/SPHERICAL_CONTROL.md`). |
 | `src/viewmodel/controlHandle.ts` | ViewModel | `ControlHandle`: parte comune alle maniglie: posa della terna di riferimento, modalità, dimensione e trascinamento. |
 | `src/viewmodel/cartesianHandle.ts` | ViewModel | `CartesianHandle`: maniglia cartesiana, che modifica latitudine, longitudine o quota di un punto controllato. |
 | `src/viewmodel/sphericalHandle.ts` | ViewModel | `SphericalHandle`: maniglia sferica, che modifica modulo, azimuth o elevazione di un vettore controllato; scala del vettore nella scena. |
@@ -284,7 +285,7 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
   dell'energia, rimbalzi, deriva su Terra sferica ed ellissoidale,
   scivolamento sulla superficie e distacco.
 
-`test/modelDiagram.test.ts` verifica che lo schema in `MODEL.md`
+`test/modelDiagram.test.ts` verifica che lo schema in `specs/MODEL.md`
 contenga esattamente le classi esportate da `src/model/` e le loro
 ereditarietà.
 

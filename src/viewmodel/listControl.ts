@@ -2,7 +2,7 @@
 // listControl.ts — Controllo a elenco generico: stato e comandi
 // dell'elenco e dei pulsanti con cui si aggiungono, si tolgono, si
 // selezionano, si salvano e si riaprono gli elementi di un insieme (vedi
-// LIST_CONTROL.md).
+// specs/LIST_CONTROL.md).
 //
 // Parametri di un'istanza:
 //   insieme controllato             -> NumberedList (modello)

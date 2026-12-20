@@ -1,7 +1,7 @@
 // ============================================================
 // particleHandles.ts — Maniglie di una particella: quella della posizione
 // iniziale e quelle della velocità iniziale (vedi "Controlli con maniglia"
-// in USER_PANEL.md). Sono disegnate nel centro della sfera della
+// in specs/USER_PANEL.md). Sono disegnate nel centro della sfera della
 // particella.
 // ============================================================
 

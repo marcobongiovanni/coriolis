@@ -1,7 +1,7 @@
 // ============================================================
 // handleControl.ts — Parte comune ai controlli che modificano una
 // grandezza sia dai campi del pannello sia da una maniglia nella scena:
-// CartesianControl e SphericalControl (vedi HANDLE_CONTROL.md).
+// CartesianControl e SphericalControl (vedi specs/HANDLE_CONTROL.md).
 //
 // Parametri comuni di un'istanza:
 //   terna di riferimento e dimensione della maniglia

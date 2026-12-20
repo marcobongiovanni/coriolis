@@ -1,7 +1,7 @@
 // ============================================================
 // particlePlacement.ts — Posizione iniziale di una nuova particella
 // accanto a una già presente (vedi "Regola di creazione delle
-// particelle" in USER_PANEL.md).
+// particelle" in specs/USER_PANEL.md).
 //
 // La regola riguarda le sfere disegnate, non la dinamica: per questo è nel
 // ViewModel. Funzioni pure: le particelle sono confrontate nella posizione

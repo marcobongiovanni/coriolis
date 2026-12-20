@@ -1,6 +1,6 @@
 // ============================================================
 // sphericalHandle.ts — Maniglia sferica: modifica un vettore
-// controllato trascinandola nella scena (vedi SPHERICAL_CONTROL.md).
+// controllato trascinandola nella scena (vedi specs/SPHERICAL_CONTROL.md).
 //
 // Ha la posa della terna di riferimento del vettore, che è rappresentato a
 // partire dalla sua origine. Modalità (vedi ControlHandle):

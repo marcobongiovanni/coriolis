@@ -1,5 +1,5 @@
 // ============================================================
-// camera.ts — Telecamera: punto di vista sulla scena (vedi CAMERA.md).
+// camera.ts — Telecamera: punto di vista sulla scena (vedi specs/CAMERA.md).
 //
 // È ferma nel sistema di un nodo della scena, che appartiene al modello:
 //   World (Telecamera ECI): ferma nello spazio inerziale (la Terra ruota

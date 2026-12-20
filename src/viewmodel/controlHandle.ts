@@ -1,7 +1,7 @@
 // ============================================================
 // controlHandle.ts — Parte comune alle maniglie che modificano una
 // grandezza controllata trascinandole nella scena: CartesianHandle e
-// SphericalHandle (vedi HANDLE_CONTROL.md).
+// SphericalHandle (vedi specs/HANDLE_CONTROL.md).
 //
 // Ha la posa della terna di riferimento della grandezza (EnuFrame), che
 // appartiene al modello. Opera in una modalità alla volta, una per

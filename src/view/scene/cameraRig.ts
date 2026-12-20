@@ -1,7 +1,7 @@
 // ============================================================
 // cameraRig.ts — Presentazione delle telecamere del ViewModel sulla
 // telecamera di Cesium e comandi del mouse che la muovono (vedi
-// CAMERA.md).
+// specs/CAMERA.md).
 //
 // La posa da mostrare arriva dal ViewModel (telecamera attiva, in
 // ECEF) ed è applicata a ogni frame con apply(). Tra un frame e il

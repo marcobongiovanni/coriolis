@@ -1,7 +1,7 @@
 // ============================================================
 // sphericalControl.ts — Controllo sferico generico: stato e comandi dei
 // tre campi del pannello e della maniglia nella scena che modificano un
-// vettore controllato (vedi SPHERICAL_CONTROL.md).
+// vettore controllato (vedi specs/SPHERICAL_CONTROL.md).
 //
 // Parametri di un'istanza, oltre a quelli comuni (vedi HandleControl):
 //   vettore controllato e scala del vettore -> SphericalHandle

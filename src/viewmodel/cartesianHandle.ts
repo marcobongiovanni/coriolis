@@ -1,6 +1,6 @@
 // ============================================================
 // cartesianHandle.ts — Maniglia cartesiana: modifica un punto
-// controllato trascinandola nella scena (vedi CARTESIAN_CONTROL.md).
+// controllato trascinandola nella scena (vedi specs/CARTESIAN_CONTROL.md).
 //
 // Ha la posa della terna di riferimento del punto, la cui origine è il
 // punto stesso o un punto solidale con esso. Modalità (vedi ControlHandle):

@@ -1,7 +1,7 @@
 // ============================================================
 // fileNameDialog.ts — Finestra della pagina che chiede il nome del file
 // da salvare, usata quando non è disponibile quella del sistema operativo
-// (vedi "Finestra di salvataggio" in LIST_CONTROL.md).
+// (vedi "Finestra di salvataggio" in specs/LIST_CONTROL.md).
 // ============================================================
 
 import { element } from "./dom.ts";

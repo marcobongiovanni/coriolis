@@ -6,7 +6,7 @@
 // HandleControl): disegna una figura per modalità e trasforma il
 // trascinamento in spostamenti della grandezza controllata. La forma
 // delle figure e le curve di trascinamento sono in handleShapes.ts; il
-// comportamento è descritto in HANDLE_CONTROL.md.
+// comportamento è descritto in specs/HANDLE_CONTROL.md.
 //
 // Comandi del mouse, con la maniglia visibile:
 //   - pressione del tasto sinistro sulla figura attiva: inizia il

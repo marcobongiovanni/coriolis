@@ -1,6 +1,6 @@
 // ============================================================
 // particleData.ts — Dati di una particella nel file dell'elenco (vedi
-// "Dati della particella" in USER_PANEL.md): posizione iniziale, velocità
+// "Dati della particella" in specs/USER_PANEL.md): posizione iniziale, velocità
 // iniziale relativa ed elementi visibili.
 // ============================================================
 

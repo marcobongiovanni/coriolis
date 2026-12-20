@@ -3,7 +3,7 @@
 //
 // Oltre alle regole consigliate fa rispettare le dipendenze tra i
 // livelli MVVM e limita l'uso del browser e di Cesium in ogni livello
-// (vedi ARCHITECTURE.md).
+// (vedi specs/ARCHITECTURE.md).
 // ============================================================
 
 import js from "@eslint/js";
@@ -46,8 +46,8 @@ function allowImports(layer: string, allowed: string[], typesOnly: string[] = []
                 group: paths,
                 allowTypeImports: typesOnly.includes(other),
                 message: typesOnly.includes(other)
-                    ? `${layer} può importare da ${other} solo tipi, con "import type" (vedi ARCHITECTURE.md).`
-                    : `${layer} non può importare ${other} (vedi ARCHITECTURE.md).`
+                    ? `${layer} può importare da ${other} solo tipi, con "import type" (vedi specs/ARCHITECTURE.md).`
+                    : `${layer} non può importare ${other} (vedi specs/ARCHITECTURE.md).`
             }));
     return { "@typescript-eslint/no-restricted-imports": ["error", { patterns: patterns }] };
 }
@@ -61,7 +61,7 @@ function allowImports(layer: string, allowed: string[], typesOnly: string[] = []
 const NO_BROWSER: Linter.RulesRecord = {
     "no-restricted-globals": ["error", ...[...Object.keys(globals.browser), "globalThis"].map((name) => ({
         name: name,
-        message: "Non usare il browser fuori da view/, services/ e main.ts (vedi ARCHITECTURE.md)."
+        message: "Non usare il browser fuori da view/, services/ e main.ts (vedi specs/ARCHITECTURE.md)."
     }))]
 };
 
@@ -114,7 +114,7 @@ function allowCesium(names: string[]): Linter.RulesRecord {
             `TSQualifiedName[left.name='Cesium']:not([right.name=${allowed}])`
         ].map((selector) => ({
             selector: selector,
-            message: "Questa parte di Cesium non è ammessa in questo livello (vedi ARCHITECTURE.md)."
+            message: "Questa parte di Cesium non è ammessa in questo livello (vedi specs/ARCHITECTURE.md)."
         }))]
     };
 }
