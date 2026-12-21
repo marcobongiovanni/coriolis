@@ -153,7 +153,14 @@ const SLIDING_CASES: ReferenceCase[] = [
     ]),
     // Moto inerziale, con la deriva dovuta alla variazione di 2ω·sin φ.
     ["ellissoide, 100 km/h verso Nord a 45°", ELLIPSOID, 45, relative(100), 62033,
-        { latitude: 45.23, longitude: 9.56, altitude: 0, relativeSpeed: 100 }]
+        { latitude: 45.23, longitude: 9.56, altitude: 0, relativeSpeed: 100 }],
+    // Oscillazione inerziale di raggio v/f, oraria nell'emisfero nord e
+    // antioraria in quello sud. Per lo scivolamento la specifica non dà
+    // tolleranze di posizione: il confronto della posizione è indicativo.
+    ["ellissoide, 36 km/h verso Est a 45° e 160°", ELLIPSOID, 45, { longitude: 160, ...relative(36, EAST) }, 10000,
+        { latitude: 44.571, longitude: 161.048, altitude: 0, relativeSpeed: 36, absoluteSpeed: 1213.3 }],
+    ["ellissoide, 36 km/h verso Nord a -45° e 200°", ELLIPSOID, -45, { longitude: 200, ...relative(36) }, 10000,
+        { latitude: -44.248, longitude: 199.412, altitude: 0, relativeSpeed: 36 }]
 ];
 
 // Velocità assolute appena sotto e appena sopra la soglia del distacco.
@@ -164,7 +171,26 @@ const DETACHMENT_CASES: ReferenceCase[] = [
     ["ellissoide, verso Est sull'equatore, sotto la soglia", ELLIPSOID, 0, absolute(28454.0, EAST), 2730, { altitude: 0 }],
     ["ellissoide, verso Est sull'equatore, sopra la soglia", ELLIPSOID, 0, absolute(28511.0, EAST), 2730, { altitude: 25.3 }],
     // La soglia scende verso l'equatore: si stacca durante il moto.
-    ["ellissoide, dal polo nord", ELLIPSOID, 90, absolute(28527.8), 2730, { latitude: -76.71, altitude: 44.5 }]
+    ["ellissoide, dal polo nord", ELLIPSOID, 90, absolute(28527.8), 2730, { latitude: -76.71, altitude: 44.5 }],
+    // Sfera, sull'equatore verso Est: soglia √(GM/R) = 28475.2 km/h; sopra,
+    // l'apogeo è verso metà orbita.
+    ["sfera, 28550 km/h verso Est sull'equatore a 40°", SPHERE, 0, { longitude: 40, ...absolute(28550, EAST) }, 2600,
+        { longitude: 212.593, altitude: 67.29, absoluteSpeed: 28251.6 }],
+    ["sfera, 28400 km/h verso Est sull'equatore", SPHERE, 0, absolute(28400, EAST), 2600,
+        { altitude: 0, absoluteSpeed: 28400 }],
+    ["sfera, 28400 km/h verso Est sull'equatore, a lungo", SPHERE, 0, absolute(28400, EAST), 62000,
+        { altitude: 0, absoluteSpeed: 28400 }],
+    // Ellissoide, sull'equatore verso Est: soglia √(g_eq·a) = 28482.5 km/h.
+    ["ellissoide, verso Est sull'equatore a 0° al 99.7% della soglia", ELLIPSOID, 0,
+        { longitude: 0, ...absolute(0.997 * 28482.5, EAST) }, 2600, { altitude: 0 }],
+    ["ellissoide, verso Est sull'equatore a 40° al 100.3% della soglia", ELLIPSOID, 0,
+        { longitude: 40, ...relative(26893.536, EAST) }, 2600, { altitude: 77.30 }],
+    // Ellissoide a 45°, al 99.8% della soglia locale: si stacca durante il
+    // moto (l'istante del distacco non è verificato).
+    ["ellissoide, verso Est a 45° e 50° al 99.8% della soglia", ELLIPSOID, 45,
+        { longitude: 50, ...absolute(0.998 * 28519.3, EAST) }, 2700, { latitude: -43.768, longitude: 235.187 }],
+    ["ellissoide, verso Sud a 45° e 60° al 99.8% della soglia", ELLIPSOID, 45,
+        { longitude: 60, ...absolute(0.998 * 28471.4, 180) }, 2700, { latitude: -33.231, longitude: 228.719 }]
 ];
 
 describe.each([
@@ -195,30 +221,46 @@ describe("casi di riferimento: traiettorie radenti", function () {
     ];
 
     it.each(CASES)("%s", function (name, spherical, latitude, velocity, energy, polarAngularMomentum) {
-        const simulation = createGrounded(spherical, latitude, velocity);
-
-        // Scarti massimi e quota minima di tutto il moto, t = 0 compreso.
-        let energyError = 0;
-        let angularMomentumError = 0;
-        let minAltitude = Infinity;
-        const measure = (particle: Particle) => {
-            const { position: p, velocity: v, altitude } = particle.state;
-            const currentEnergy = particle.mechanicalEnergy(simulation.earth.model);
-            energyError = Math.max(energyError, Math.abs(currentEnergy - energy));
-            const currentAngularMomentum = p.x * v.y - p.y * v.x;
-            angularMomentumError = Math.max(
-                angularMomentumError, Math.abs(currentAngularMomentum - polarAngularMomentum)
-            );
-            minAltitude = Math.min(minAltitude, altitude);
-        };
-        measure(simulation.particles.items[0]);
-        advance(simulation, CONSERVATION_DURATION, measure);
-
-        expect(energyError).toBeLessThanOrEqual(ENERGY_TOLERANCE);
-        expect(angularMomentumError).toBeLessThanOrEqual(ANGULAR_MOMENTUM_TOLERANCE);
-        expect(minAltitude).toBeGreaterThanOrEqual(-ZERO_ALTITUDE_ROUNDING);
+        expectConserved(createGrounded(spherical, latitude, velocity), CONSERVATION_DURATION, { energy, polarAngularMomentum });
     });
 });
+
+// Energia meccanica e componente del momento angolare lungo l'Asse polare
+// di una particella, per unità di massa, in ECI.
+function conservedQuantities(simulation: Simulation) {
+    const particle = simulation.particles.items[0];
+    const { position: p, velocity: v } = particle.state;
+    return {
+        energy: particle.mechanicalEnergy(simulation.earth.model),
+        polarAngularMomentum: p.x * v.y - p.y * v.x
+    };
+}
+
+// Verifica che, a ogni fotogramma fino a "seconds" (t = 0 compreso),
+// energia e momento angolare lungo l'Asse polare restino entro le
+// tolleranze dai valori "expected" (quelli iniziali se non indicati) e che
+// la quota non sia mai negativa.
+function expectConserved(
+    simulation: Simulation, seconds: number, expected = conservedQuantities(simulation)
+): void {
+    let energyError = 0;
+    let angularMomentumError = 0;
+    let minAltitude = Infinity;
+    const measure = (particle: Particle) => {
+        const { energy, polarAngularMomentum } = conservedQuantities(simulation);
+        energyError = Math.max(energyError, Math.abs(energy - expected.energy));
+        angularMomentumError = Math.max(
+            angularMomentumError, Math.abs(polarAngularMomentum - expected.polarAngularMomentum)
+        );
+        minAltitude = Math.min(minAltitude, particle.state.altitude);
+    };
+    measure(simulation.particles.items[0]);
+    advance(simulation, seconds, measure);
+
+    expect(energyError).toBeLessThanOrEqual(ENERGY_TOLERANCE);
+    expect(angularMomentumError).toBeLessThanOrEqual(ANGULAR_MOMENTUM_TOLERANCE);
+    expect(minAltitude).toBeGreaterThanOrEqual(-ZERO_ALTITUDE_ROUNDING);
+}
 
 // --------------------------------------------------
 // Rimbalzi piccoli e frequenti (difetto D1)
@@ -258,6 +300,46 @@ describe("casi di riferimento: rimbalzi piccoli e frequenti", function () {
             minAltitude = Math.min(minAltitude, particle.state.altitude);
         });
         expect(minAltitude).toBeGreaterThanOrEqual(-ZERO_ALTITUDE_ROUNDING);
+    });
+
+    // Sfera: con gravità centrale e urti radiali il moto in ECI è una serie
+    // di archi identici lungo un cerchio massimo, come lo scivolamento da
+    // fermo.
+    it("sfera, 36 km/h verso l'alto a 45° e 20°: archi lungo il cerchio massimo", function () {
+        const simulation = createSimulation({
+            spherical: SPHERE, latitude: 45, longitude: 20, altitudeKm: 0, ecef: { magnitude: 36, elevationDeg: 90 }
+        });
+        advance(simulation, FLIGHT_PRECISION_DURATION);
+        expectStatus(simulation, { latitude: 44.448, longitude: 19.929, relativeSpeed: 164.2, absoluteSpeed: 1186.6 });
+
+        // Oltre 2700 s la Precisione del volo non fissa scarti: controllo
+        // informativo, con le stesse tolleranze.
+        advance(simulation, 10000);
+        expectStatus(simulation, { latitude: 37.957, longitude: 16.952, relativeSpeed: 583.0 });
+    });
+
+    // Ellissoide: lancio verticale a 10 m/s, periodo del balzo 2v/g.
+    it("ellissoide, 36 km/h verso l'alto a 45°: fase del balzo e posizione ferma", function () {
+        const simulation = createGrounded(ELLIPSOID, 45, { ecef: { magnitude: 36, elevationDeg: 90 } });
+        [[0.1, 32.5], [1.0, 0.7], [1234.5, 15.3]].forEach(([seconds, speed]) => {
+            advance(simulation, seconds);
+            expectWithin(statusOf(simulation).speedEcefKmh, speed, SPEED_TOLERANCE, `velocità relativa a ${seconds} s`);
+        });
+        advance(simulation, FLIGHT_PRECISION_DURATION);
+        expectStatus(simulation, { latitude: 45, longitude: START_LONGITUDE });
+    });
+
+    // Energia e momento angolare lungo l'Asse polare restano quelli iniziali
+    // nei voli con rimbalzi e nello scivolamento.
+    it.each([
+        ["sfera, 36 km/h verso l'alto a 45°", SPHERE, 45, { ecef: { magnitude: 36, elevationDeg: 90 } }],
+        ["ellissoide, 36 km/h verso l'alto a 45°", ELLIPSOID, 45, { ecef: { magnitude: 36, elevationDeg: 90 } }],
+        ["ellissoide, scivolamento a 36 km/h verso Est a 45°", ELLIPSOID, 45, relative(36, EAST)],
+        ["ellissoide, scivolamento a 36 km/h verso Nord a -45°", ELLIPSOID, -45, relative(36)]
+    ] as [string, boolean, number, SimulationOptions][])("%s: energia e momento angolare costanti fino a 10000 s", function (
+        name, spherical, latitude, velocity
+    ) {
+        expectConserved(createGrounded(spherical, latitude, velocity), 10000);
     });
 
     it("ellissoide, 100 km/h verso Est con elevazione 1° a 45°: velocità relativa di circa 100 km/h", function () {
