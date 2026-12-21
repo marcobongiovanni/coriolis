@@ -52,6 +52,18 @@ export class SimulationClock {
     isAtStart(): boolean {
         return this.seconds === 0;
     }
+
+    // Vero se il tempo simulato non scorre da solo e avanza solo con
+    // advance() (orologio di test).
+    get canAdvance(): boolean {
+        return false;
+    }
+
+    // Fa avanzare il tempo simulato di "seconds" [s], avvisando gli
+    // ascoltatori a ogni scatto. Solo se canAdvance è vero.
+    advance(seconds: number): void {
+        notImplemented("SimulationClock.advance()");
+    }
 }
 
 // Posizione geografica [°].

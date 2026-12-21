@@ -48,7 +48,8 @@ interface DragOptions {
 // - errori di rendering: Cesium li intercetta, mostra "An error
 //   occurred while rendering" e li scrive in console.error.
 // Poi aggiunge "particles" particelle (all'avvio non ce ne sono).
-async function openApp(page: Page, { particles = 1 } = {}): Promise<string[]> {
+// "query": parametri dell'indirizzo (es. "?clock=test").
+async function openApp(page: Page, { particles = 1, query = "" } = {}): Promise<string[]> {
     const errors: string[] = [];
     page.on("pageerror", function (error) {
         errors.push(error.message);
@@ -62,7 +63,7 @@ async function openApp(page: Page, { particles = 1 } = {}): Promise<string[]> {
         const url = new URL(route.request().url());
         return url.hostname === "localhost" ? route.continue() : route.abort();
     });
-    await page.goto("/");
+    await page.goto("/" + query);
     await page.waitForFunction(function () {
         return window.__coriolis !== undefined;
     });
@@ -93,6 +94,8 @@ const pickButton = (page: Page) => page.locator("#simPanel .sim-text-button");
 const addButton = (page: Page) => page.getByRole("button", { name: "Aggiungi" });
 const removeButton = (page: Page) => page.getByRole("button", { name: "Rimuovi" });
 const particleList = (page: Page) => page.getByRole("listbox", { name: "Particelle" });
+const advanceButton = (page: Page) => page.getByRole("button", { name: "Avanza", exact: true });
+const advanceField = (page: Page) => page.getByLabel("Avanza di [s]");
 
 // Valore numerico di una riga della sezione Stato (es. "Tempo").
 async function statusValue(page: Page, label: string): Promise<number> {
@@ -930,6 +933,73 @@ test("stato: una longitudine che arrotondata è 360° si scrive 0.00°", async (
     // Una longitudine che non si arrotonda a 360° resta com'è.
     await setField(longitude, 359.99);
     await expect(status).toContainText(/Posizione: +45\.00°, 359\.99°/);
+    await expectNoErrors(page, errors);
+});
+
+test("senza ?clock=test il comando di avanzamento non c'è e Avvia è attivo", async ({ page }) => {
+    const errors = await openApp(page);
+    await expect(advanceButton(page)).toHaveCount(0);
+    await expect(advanceField(page)).toHaveCount(0);
+    await expect(playButton(page)).toBeEnabled();
+    await expectNoErrors(page, errors);
+});
+
+test("con ?clock=test il tempo avanza solo con il comando di avanzamento", async ({ page }) => {
+    const errors = await openApp(page, { particles: 0, query: "?clock=test" });
+    await expect(advanceField(page)).toHaveValue("10");
+    await expect(advanceButton(page)).toBeDisabled();
+    await addButton(page).click();
+    await expect(advanceButton(page)).toBeEnabled();
+    await expect(playButton(page)).toBeDisabled();
+
+    // Il tempo non scorre da solo.
+    await page.waitForTimeout(500);
+    expect(await statusValue(page, "Tempo")).toBe(0);
+
+    // Avanza a scatti di 10 s, l'ultimo più corto: la traiettoria riceve un
+    // punto a ogni scatto. Poi la simulazione resta in pausa.
+    await advanceField(page).fill("25.3");
+    await advanceButton(page).click();
+    await expect.poll(() => statusValue(page, "Tempo")).toBe(25.3);
+    const points = await page.evaluate(() => window.__coriolis.particle!.trajectories.eci.points.length);
+    expect(points).toBe(4);
+    await expect(playButton(page)).toHaveAttribute("title", "Avvia");
+    await expect(playButton(page)).toBeDisabled();
+    await expect(stopButton(page)).toBeEnabled();
+    await expect(page.getByLabel("Latitudine [°]")).toBeDisabled();
+    await page.waitForTimeout(500);
+    expect(await statusValue(page, "Tempo")).toBe(25.3);
+
+    // Fuori dai limiti: messaggio di errore e nessun avanzamento.
+    for (const value of ["0", "10000.1"]) {
+        await advanceField(page).fill(value);
+        await advanceButton(page).click();
+        await expect(page.locator(".sim-error")).toHaveText("⚠ L'avanzamento deve essere tra 0.1 e 10000 s.");
+        expect(await statusValue(page, "Tempo")).toBe(25.3);
+    }
+
+    // Stop esegue il Reset.
+    await stopButton(page).click();
+    expect(await statusValue(page, "Tempo")).toBe(0);
+    await expectNoErrors(page, errors);
+});
+
+test("con ?clock=test il campo conserva il valore scritto e un campo vuoto mostra il messaggio", async ({ page }) => {
+    const errors = await openApp(page, { query: "?clock=test" });
+    const message = "⚠ L'avanzamento deve essere tra 0.1 e 10000 s.";
+
+    // Il valore scritto resta nel campo, anche se il tempo avanza del valore
+    // arrotondato.
+    await advanceField(page).fill("2.36");
+    await advanceButton(page).click();
+    await expect.poll(() => statusValue(page, "Tempo")).toBe(2.4);
+    await expect(advanceField(page)).toHaveValue("2.36");
+
+    // Un campo vuoto non fa avanzare e mostra il messaggio.
+    await advanceField(page).fill("");
+    await advanceButton(page).click();
+    await expect(page.locator(".sim-error")).toHaveText(message);
+    expect(await statusValue(page, "Tempo")).toBe(2.4);
     await expectNoErrors(page, errors);
 });
 

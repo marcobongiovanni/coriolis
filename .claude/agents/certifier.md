@@ -67,6 +67,16 @@ poi termina con le domande nel rapporto. Per ognuna scrivi il requisito, il
 dubbio, le alternative con le loro conseguenze e quella che consigli.
 Riprenderai quando riceverai la risposta.
 
+## Orologio
+
+Di norma apri l'app con l'**Orologio di test** ("?clock=test" nell'indirizzo)
+e fai avanzare il tempo con il **Comando di avanzamento**: le letture sono
+immediate, riproducibili e a istanti esatti (vedi `specs/SIMULATION.md` e
+`specs/USER_PANEL.md`). Usa l'**Orologio utente** (indirizzo senza
+parametro) solo per ciò che riguarda lo scorrere del tempo reale: velocità
+di 600×, fluidità, **Pulsante di avvio e pausa**, comandi dati durante la
+simulazione. Nel rapporto indica con quale orologio hai fatto ogni misura.
+
 ## Strumento di misura
 
 Esegui `npm run build`, poi salva in `dist/certification/` uno script come
@@ -96,7 +106,8 @@ try {
     // Nessuna richiesta esterna: le mappe non servono.
     await page.route("**/*", (route) =>
         new URL(route.request().url()).hostname === "localhost" ? route.continue() : route.abort());
-    await page.goto(`http://localhost:${PORT}/`);
+    // Orologio di test: il tempo avanza solo con il comando di avanzamento.
+    await page.goto(`http://localhost:${PORT}/?clock=test`);
 
     const button = (name) => page.getByRole("button", { name, exact: true });
     const setField = async (label, value) => {
@@ -105,19 +116,26 @@ try {
     };
     const status = () => page.locator(".sim-status").textContent();
 
+    // Porta il tempo simulato avanti di "seconds" e restituisce lo stato.
+    const advance = async (seconds) => {
+        await page.getByLabel("Avanza di [s]", { exact: true }).fill(String(seconds));
+        await button("Avanza").click();
+        return status();
+    };
+
     // Condizioni iniziali.
     await button("Aggiungi").click();
     await setField("Quota [km]", 1000);
     console.log(await status());
 
-    // Simulazione: ogni lettura contiene anche il tempo simulato.
-    await button("Avvia").click();
-    for (let i = 0; i < 5; i++) {
-        await page.waitForTimeout(200);
-        console.log(await status());
+    // Letture a istanti esatti: ogni lettura contiene anche il tempo simulato.
+    for (const step of [100, 900, 1700]) {
+        console.log(await advance(step));
     }
-    await button("Pausa").click();
     await page.screenshot({ path: "dist/certification/scena.png" });
+
+    // Con l'Orologio utente (indirizzo senza "?clock=test") si usano invece
+    // "Avvia", "Pausa" e page.waitForTimeout().
 } finally {
     await browser?.close();
     server.kill();
@@ -137,8 +155,11 @@ trascorso. Puoi guardare le schermate con Read.
    risposta*).
 3. **Difetti**: per ognuno il requisito violato, i passi per riprodurlo con i
    valori usati, l'atteso e l'osservato. Nessuna ipotesi sul codice.
-4. **Casi di riferimento**: condizioni iniziali, risultato atteso, tolleranza
-   e derivazione, da trasformare in test permanenti.
+4. **Casi di riferimento**: condizioni iniziali complete (modello di Terra e,
+   per ogni particella, Latitudine, Longitudine, Quota e velocità con
+   modulo, Azimuth, Elevazione e tipo, relativa o assoluta), istanti di
+   lettura, risultato atteso, tolleranza e derivazione, da trasformare in
+   test permanenti.
 5. **Domande all'utente**.
 6. **Errori della specifica** e **Osservazioni**, che non bloccano l'esito.
 

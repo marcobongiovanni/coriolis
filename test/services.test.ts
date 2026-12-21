@@ -1,6 +1,7 @@
 // ============================================================
-// Test unitari dei servizi: orologio di Cesium, geolocalizzazione e file
-// del browser, con oggetti finti al posto di quelli del browser.
+// Test unitari dei servizi: orologio di Cesium, orologio di test,
+// geolocalizzazione e file del browser, con oggetti finti al posto di
+// quelli del browser.
 // ============================================================
 
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
@@ -8,7 +9,8 @@ import * as Cesium from "cesium";
 import { BrowserFileService } from "../src/services/browserFiles.ts";
 import { BrowserGeolocationService } from "../src/services/browserGeolocation.ts";
 import { CesiumSimulationClock } from "../src/services/cesiumClock.ts";
-import { FileAccessError } from "../src/services/interfaces.ts";
+import { FileAccessError, SimulationClock } from "../src/services/interfaces.ts";
+import { TestSimulationClock } from "../src/services/testClock.ts";
 
 // Elemento della pagina finta, con le sole proprietà usate dai servizi.
 interface FakeElement extends EventTarget {
@@ -65,6 +67,67 @@ describe("orologio di Cesium", function () {
         cesiumClock.tick();
         cesiumClock.tick();
         expect(listener).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("orologio di test", function () {
+    let clock: TestSimulationClock;
+    let ticks: number[]; // Istanti degli scatti segnalati
+
+    beforeEach(function () {
+        clock = new TestSimulationClock();
+        ticks = [];
+        clock.onTick(() => ticks.push(clock.seconds));
+    });
+
+    it("parte fermo a t = 0 e il tempo non scorre da solo", function () {
+        expect([clock.running, clock.seconds, clock.isAtStart(), clock.canAdvance]).toEqual([false, 0, true, true]);
+        clock.running = false;
+        expect(() => {
+            clock.running = true;
+        }).toThrow(Error);
+        expect(clock.running).toBe(false);
+        expect(ticks).toEqual([]);
+    });
+
+    it("avanza a scatti di 10 s, con l'ultimo più corto", function () {
+        clock.advance(25.3);
+        expect(ticks).toEqual([10, 20, 25.3]);
+        expect(clock.running).toBe(false);
+    });
+
+    it("un avanzamento multiplo di 10 s non ha scatti vuoti", function () {
+        clock.advance(20);
+        expect(ticks).toEqual([10, 20]);
+    });
+
+    it("un avanzamento più corto di uno scatto è un solo scatto", function () {
+        clock.advance(0.1);
+        expect(ticks).toEqual([0.1]);
+    });
+
+    it("gli scatti di un nuovo avanzamento partono dall'istante raggiunto", function () {
+        clock.advance(5);
+        clock.advance(12);
+        expect(ticks).toEqual([5, 15, 17]);
+    });
+
+    it("il reset riporta a t = 0 senza scatti", function () {
+        clock.advance(30);
+        ticks.length = 0;
+        clock.reset();
+        expect([clock.seconds, clock.isAtStart()]).toEqual([0, true]);
+        expect(ticks).toEqual([]);
+    });
+
+    it.each([0, -1, NaN, Infinity])("un avanzamento di %d s è un errore", function (seconds) {
+        expect(() => clock.advance(seconds)).toThrow(RangeError);
+        expect(ticks).toEqual([]);
+    });
+
+    it("l'orologio utente non avanza a comando", function () {
+        expect(new CesiumSimulationClock(new Cesium.Clock(), 600).canAdvance).toBe(false);
+        expect(() => new SimulationClock().advance(10)).toThrow(/non implementato/);
     });
 });
 

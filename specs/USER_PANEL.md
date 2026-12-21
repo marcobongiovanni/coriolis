@@ -16,12 +16,30 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   mette in pausa. L'icona e la descrizione ("Avvia" o "Pausa") indicano
   l'azione disponibile. L'avvio annulla la **Scelta del punto sul globo** e
   toglie la **Maniglia** dalla scena. Non è attivo se
-  l'**Insieme delle particelle** è vuoto.
+  l'**Insieme delle particelle** è vuoto. Con l'**Orologio di test** non è
+  attivo: il tempo avanza con il **Comando di avanzamento**.
   Nel codice: `viewModel.togglePlay`, `PanelView.#buildSimulationSection`.
 
 - **Pulsante di stop**: esegue il **Reset**. Non è attivo mentre la
   simulazione è in corso: bisogna prima metterla in pausa.
   Nel codice: `viewModel.stop`, `PanelView.#buildSimulationSection`.
+
+- **Comando di avanzamento**: campo "Avanza di" [s] e pulsante "Avanza",
+  sotto i pulsanti della simulazione, presenti solo con l'**Orologio di
+  test**. Il pulsante fa avanzare il **Tempo simulato** del valore del
+  campo e lascia la simulazione in pausa. Il campo vale 10 s all'avvio e
+  accetta valori da 0.1 a 10000 s, con una cifra decimale: un valore con
+  più cifre si arrotonda a una cifra decimale prima del confronto con i
+  limiti, quindi 2.36 diventa 2.4 e 0.04 diventa 0. Un valore fuori dai
+  limiti, o un campo vuoto, non fa avanzare il tempo e mostra il
+  **Messaggio di errore** "L'avanzamento deve essere tra 0.1 e 10000 s.".
+  Il campo mostra il valore scritto, anche se arrotondato. Il campo è sempre
+  modificabile; il pulsante non è attivo se
+  l'**Insieme delle particelle** è vuoto. Le altre regole sono quelle della
+  pausa: il **Pulsante di stop** esegue il **Reset**, e il modello di
+  **Terra** si può cambiare con un **Reset**.
+  Nel codice: `viewModel.advance`, `viewModel.advanceAvailable`,
+  `viewModel.canAdvance`, `ADVANCE_FIELD`, `PanelView.#buildAdvanceCommand`.
 
 - **Messaggio di errore**: avviso mostrato sotto i pulsanti quando un
   comando non è permesso o non riesce. Scompare dopo 4 s.

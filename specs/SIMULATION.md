@@ -8,9 +8,30 @@ corrispondente nel codice.
 
 ## Definizioni
 
-- **Tempo simulato**: secondi trascorsi da t = 0 nella simulazione.
-  Scorre 600 volte più veloce del tempo reale.
-  Nel codice: `SimulationClock.seconds`, `simulation.time`, `TIME_SCALE`.
+- **Tempo simulato**: secondi trascorsi da t = 0 nella simulazione. Lo
+  fornisce l'**Orologio utente** o, per la certificazione, l'**Orologio di
+  test**.
+  Nel codice: `SimulationClock.seconds`, `simulation.time`.
+
+- **Orologio utente**: orologio predefinito del **Tempo simulato**, che
+  scorre 600 volte più veloce del tempo reale mentre la simulazione è in
+  corso.
+  Nel codice: `CesiumSimulationClock`, `TIME_SCALE`.
+
+- **Orologio di test**: orologio del **Tempo simulato** per la
+  certificazione. Si sceglie aprendo l'app con "?clock=test" in fondo
+  all'indirizzo; senza, vale l'**Orologio utente**. Il **Tempo simulato**
+  non scorre da solo: avanza solo con il **Comando di avanzamento**, a
+  scatti di 10 s (**Scatto di test**), e l'ultimo scatto è più corto se
+  serve. A ogni scatto la simulazione si aggiorna come a ogni scatto
+  dell'**Orologio utente**: la **Traiettoria** riceve un punto e la scena e
+  il **Riquadro di stato** mostrano lo stato raggiunto alla fine. Il moto
+  rispetta la stessa **Precisione del volo** dell'**Orologio utente**.
+  Nel codice: `TestSimulationClock`, scelto in `main.ts`.
+
+- **Scatto di test**: intervallo di 10 s di **Tempo simulato** con cui
+  avanza l'**Orologio di test**.
+  Nel codice: `TEST_STEP`, `TestSimulationClock.advance`.
 
 - **Insieme delle particelle**: ogni **Particella** presente nella
   simulazione. All'avvio è vuoto; si modifica con il

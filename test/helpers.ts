@@ -10,7 +10,9 @@ import type { Particle } from "../src/model/particle.ts";
 import { RotationAxis } from "../src/model/rotationAxis.ts";
 import { SceneNode } from "../src/model/sceneNode.ts";
 import { Simulation } from "../src/model/simulation.ts";
-import { FileService } from "../src/services/interfaces.ts";
+import {
+    FileService, GeolocationService, SimulationClock, type GeographicPosition
+} from "../src/services/interfaces.ts";
 import type { HandleControlOptions } from "../src/viewmodel/handleControl.ts";
 
 // Condizioni iniziali della particella di prova e modello di Terra.
@@ -103,6 +105,59 @@ export class FakeFiles extends FileService {
         if (this.error) {
             throw this.error;
         }
+    }
+}
+
+// SimulationClock finto: il tempo cambia solo con "tick(seconds)", che
+// avvisa gli ascoltatori come uno scatto dell'orologio.
+export class FakeClock extends SimulationClock {
+    #running = false;
+    #seconds = 0;
+    #listeners: (() => void)[] = [];
+
+    override get running(): boolean {
+        return this.#running;
+    }
+
+    override set running(value: boolean) {
+        this.#running = value;
+    }
+
+    override get seconds(): number {
+        return this.#seconds;
+    }
+
+    override set seconds(value: number) {
+        this.#seconds = value;
+    }
+
+    override onTick(listener: () => void): void {
+        this.#listeners.push(listener);
+    }
+
+    override reset(): void {
+        this.seconds = 0;
+    }
+
+    // Scatto dell'orologio all'istante "seconds".
+    tick(seconds: number): void {
+        this.seconds = seconds;
+        this.#listeners.forEach((listener) => listener());
+    }
+}
+
+// GeolocationService finto: risponde con "position" (undefined = non
+// disponibile).
+export class FakeGeolocation extends GeolocationService {
+    position: GeographicPosition | undefined;
+
+    constructor(position?: GeographicPosition) {
+        super();
+        this.position = position;
+    }
+
+    override getCurrentPosition(): Promise<GeographicPosition | undefined> {
+        return Promise.resolve(this.position);
     }
 }
 

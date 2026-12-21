@@ -408,9 +408,33 @@ export class PanelView {
             stop.disabled = !vm.editable;
         });
 
+        section.append(element("div", { className: "sim-buttons" }, [play, stop]));
+        if (vm.advanceAvailable) {
+            this.#buildAdvanceCommand(section);
+        }
+
         // Messaggio di errore (non bloccante, scompare dopo alcuni secondi).
         this.#errorBox = element("div", { className: "sim-error" });
-        section.append(element("div", { className: "sim-buttons" }, [play, stop]), this.#errorBox);
+        section.append(this.#errorBox);
+    }
+
+    // Comando di avanzamento (solo con l'orologio di test): campo
+    // "Avanza di" e pulsante "Avanza". I limiti del campo e la loro verifica
+    // sono del ViewModel.
+    #buildAdvanceCommand(section: HTMLElement): void {
+        const vm = this.#vm;
+        const { min, max, decimals, initial } = vm.advanceField;
+        const input = element("input", {
+            type: "number", min: String(min), max: String(max), step: String(10 ** -decimals), value: String(initial)
+        });
+        const advance = this.#button(() => vm.advance(parseFloat(input.value)), {
+            textContent: "Avanza", className: "sim-text-button"
+        });
+        this.#bind(() => {
+            advance.disabled = !vm.canAdvance;
+        });
+        this.#field(section, "Avanza di [s]", input);
+        section.append(element("div", { className: "sim-buttons" }, [advance]));
     }
 
     // Elenco delle particelle.

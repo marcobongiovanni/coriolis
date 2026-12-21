@@ -10,11 +10,13 @@
 import { describe, it, expect } from "vitest";
 import * as Cesium from "cesium";
 import type { Particle } from "../src/model/particle.ts";
-import type { Simulation } from "../src/model/simulation.ts";
-import { ParticleViewModel, type ParticleStatus } from "../src/viewmodel/particleViewModel.ts";
 import { EARTH_RADIUS } from "../src/model/earth.ts";
 import { OMEGA } from "../src/model/rotationAxis.ts";
-import { createSimulation, type SimulationOptions } from "./helpers.ts";
+import { Simulation } from "../src/model/simulation.ts";
+import { TestSimulationClock } from "../src/services/testClock.ts";
+import { ParticleViewModel, type ParticleStatus } from "../src/viewmodel/particleViewModel.ts";
+import { SimulationViewModel } from "../src/viewmodel/simulationViewModel.ts";
+import { FakeClock, FakeFiles, FakeGeolocation, createSimulation, type SimulationOptions } from "./helpers.ts";
 
 const START_LONGITUDE = 10; // [°]
 
@@ -81,11 +83,29 @@ interface ExpectedStatus {
     absoluteSpeed?: number;
 }
 
+// Scarti ammessi sui valori dello stato: angoli [°], quota [km], moduli
+// della velocità [km/h].
+interface StatusTolerances {
+    angle: number;
+    altitude: number;
+    speed: number;
+}
+
+// Precisione del volo (fino a 2700 s) e dello scivolamento.
+const FLIGHT_TOLERANCES: StatusTolerances = {
+    angle: ANGLE_TOLERANCE, altitude: ALTITUDE_TOLERANCE, speed: SPEED_TOLERANCE
+};
+
 // Confronta lo stato della simulazione con quello atteso.
 function expectStatus(simulation: Simulation, expected: ExpectedStatus): void {
-    const status = statusOf(simulation);
+    expectStatusValues(statusOf(simulation), expected, FLIGHT_TOLERANCES);
+}
+
+// Confronta i valori dello stato "status" con quelli attesi, entro
+// "tolerances".
+function expectStatusValues(status: Partial<ParticleStatus>, expected: ExpectedStatus, tolerances: StatusTolerances): void {
     if (expected.latitude !== undefined) {
-        expectWithin(status.latitudeDeg!, expected.latitude, ANGLE_TOLERANCE, "latitudine");
+        expectWithin(status.latitudeDeg!, expected.latitude, tolerances.angle, "latitudine");
     }
     if (expected.longitude !== undefined) {
         // Differenza tra angoli circolari, in [-180°, +180°].
@@ -93,16 +113,16 @@ function expectStatus(simulation: Simulation, expected: ExpectedStatus): void {
             Cesium.Math.negativePiToPi(Cesium.Math.toRadians(status.longitudeDeg! - expected.longitude))
         );
         const parallelScale = Math.cos(Cesium.Math.toRadians(status.latitudeDeg!));
-        expectWithin(difference * parallelScale, 0, ANGLE_TOLERANCE, "scarto in longitudine");
+        expectWithin(difference * parallelScale, 0, tolerances.angle, "scarto in longitudine");
     }
     if (expected.altitude !== undefined) {
-        expectWithin(status.altitudeKm, expected.altitude, ALTITUDE_TOLERANCE, "quota");
+        expectWithin(status.altitudeKm!, expected.altitude, tolerances.altitude, "quota");
     }
     if (expected.relativeSpeed !== undefined) {
-        expectWithin(status.speedEcefKmh, expected.relativeSpeed, SPEED_TOLERANCE, "velocità relativa");
+        expectWithin(status.speedEcefKmh!, expected.relativeSpeed, tolerances.speed, "velocità relativa");
     }
     if (expected.absoluteSpeed !== undefined) {
-        expectWithin(status.speedEciKmh, expected.absoluteSpeed, SPEED_TOLERANCE, "velocità assoluta");
+        expectWithin(status.speedEciKmh!, expected.absoluteSpeed, tolerances.speed, "velocità assoluta");
     }
 }
 
@@ -288,5 +308,165 @@ describe("casi di riferimento: rimbalzi piccoli e frequenti", function () {
             const { max } = extremes(simulation, FLIGHT_PRECISION_DURATION, (status) => status.coriolisMs2);
             expect(max).toBeLessThan(CORIOLIS_SHOWN_AS_ZERO);
         });
+    });
+});
+
+// --------------------------------------------------
+// Orologio di test: casi di riferimento della certificazione
+// --------------------------------------------------
+
+// Tolleranze dei casi con l'orologio di test: Precisione del volo più
+// l'arrotondamento dei valori mostrati.
+const TEST_CLOCK_TOLERANCES: StatusTolerances = {
+    angle: ANGLE_TOLERANCE + 0.005, altitude: ALTITUDE_TOLERANCE + 0.05, speed: SPEED_TOLERANCE + 0.5
+};
+
+// ViewModel con l'orologio "clock" e una particella con le condizioni
+// iniziali "options" (quota in km, velocità come in SimulationOptions).
+function createViewModel(clock: TestSimulationClock | FakeClock, options: SimulationOptions) {
+    const simulation = new Simulation();
+    const vm = new SimulationViewModel(simulation, clock, new FakeGeolocation(), new FakeFiles());
+    vm.setSphericalEarth(options.spherical ?? true);
+    vm.particlesControl.add();
+    vm.startPositionControl.change({
+        latitudeDeg: options.latitude ?? 45, longitudeDeg: options.longitude ?? 7.1
+    });
+    vm.startPositionControl.setAltitude(options.altitudeKm ?? 0);
+    const velocity = options.eci ? { system: "eci" as const, ...options.eci } : { system: "ecef" as const, ...options.ecef };
+    const control = vm.velocityControls[velocity.system];
+    control.setMagnitude(velocity.magnitude ?? 0);
+    control.setAzimuth(velocity.azimuthDeg ?? 0);
+    control.setElevation(velocity.elevationDeg ?? 0);
+    return { simulation, vm };
+}
+
+// Porta il ViewModel con l'orologio di test all'istante "seconds" e
+// restituisce lo stato mostrato.
+function advanceTestClock(vm: SimulationViewModel, seconds: number) {
+    vm.advance(seconds - vm.frame.seconds);
+    expect(vm.frame.seconds).toBeCloseTo(seconds, 9);
+    return vm.frame.status;
+}
+
+describe("orologio di test: casi di riferimento", function () {
+    it("avanzamenti esatti e valori fuori dai limiti", function () {
+        const { vm } = createViewModel(new TestSimulationClock(), {});
+        const errors: (string | undefined)[] = [];
+        vm.on("error", (message) => errors.push(message));
+        const reached = [10, 2.36, 25, 0.1, 123.47, 7.33, 0.06].map((seconds) => {
+            vm.advance(seconds);
+            return Number(vm.frame.seconds.toFixed(1));
+        });
+        expect(reached).toEqual([10.0, 12.4, 37.4, 37.5, 161.0, 168.3, 168.4]);
+        expect(errors.every((message) => message === undefined)).toBe(true);
+
+        [0.04, 0, -1, 10000.1, 10000.06].forEach((seconds) => {
+            errors.length = 0;
+            vm.advance(seconds);
+            expect(Number(vm.frame.seconds.toFixed(1))).toBe(168.4);
+            expect(errors).toEqual(["L'avanzamento deve essere tra 0.1 e 10000 s."]);
+        });
+    });
+
+    it("ferma su Terra sferica: cerchio massimo a velocità assoluta costante", function () {
+        const { vm } = createViewModel(new TestSimulationClock(), { spherical: SPHERE });
+        expectStatusValues(advanceTestClock(vm, 2700), {
+            latitude: 44.448, longitude: 7.029, relativeSpeed: 164.1, absoluteSpeed: 1186.6
+        }, TEST_CLOCK_TOLERANCES);
+
+        // Oltre 2700 s la Precisione del volo non fissa scarti: controllo
+        // informativo, con le stesse tolleranze, del moto di scivolamento.
+        expectStatusValues(advanceTestClock(vm, 10000), {
+            latitude: 37.957, longitude: 4.052, relativeSpeed: 582.9, absoluteSpeed: 1186.6
+        }, TEST_CLOCK_TOLERANCES);
+    });
+
+    it("ferma su Terra ellissoidale: resta ferma fino a 2700 s", function () {
+        const { vm } = createViewModel(new TestSimulationClock(), { spherical: ELLIPSOID });
+        for (let t = 300; t <= 2700; t += 300) {
+            expectStatusValues(advanceTestClock(vm, t), {
+                latitude: 45, longitude: 7.1, relativeSpeed: 0
+            }, TEST_CLOCK_TOLERANCES);
+        }
+    });
+
+    it("balistico su Terra sferica: posizione e velocità, primo rimbalzo tra 900 e 1200 s", function () {
+        const { simulation, vm } = createViewModel(new TestSimulationClock(), {
+            spherical: SPHERE, ecef: { magnitude: 15000, azimuthDeg: EAST, elevationDeg: 60 }
+        });
+        // Istanti in cui la velocità lungo la normale passa da negativa a
+        // positiva (rimbalzi), a ogni scatto dell'orologio.
+        const bounces: number[] = [];
+        let previousNormalSpeed = 0;
+        vm.on("frame", ({ seconds }) => {
+            const { velocity, normal } = simulation.particles.items[0].state;
+            const normalSpeed = Cesium.Cartesian3.dot(velocity, normal);
+            if (previousNormalSpeed < 0 && normalSpeed > 0) {
+                bounces.push(seconds);
+            }
+            previousNormalSpeed = normalSpeed;
+        });
+
+        expectStatusValues(advanceTestClock(vm, 300), {
+            latitude: 44.714, longitude: 13.928, altitude: 714.28, relativeSpeed: 7865.5, absoluteSpeed: 8984.6
+        }, TEST_CLOCK_TOLERANCES);
+        expectStatusValues(advanceTestClock(vm, 900), {
+            latitude: 42.705, longitude: 25.980, altitude: 155.11, relativeSpeed: 13661.7, absoluteSpeed: 14340.9
+        }, TEST_CLOCK_TOLERANCES);
+        expect(bounces).toEqual([]);
+        advanceTestClock(vm, 1200);
+        expect(bounces).toHaveLength(1);
+        expect(bounces[0]).toBeGreaterThan(900);
+    });
+
+    it("orbita equatoriale su Terra sferica: quasi circolare", function () {
+        const { vm } = createViewModel(new TestSimulationClock(), {
+            spherical: SPHERE, latitude: 0, longitude: 0, altitudeKm: 500, ...absolute(27420, EAST)
+        });
+        expectStatusValues(advanceTestClock(vm, 2629.4), {
+            latitude: 0, longitude: 156.008, altitude: 500.39, relativeSpeed: 25614.6, absoluteSpeed: 27418.4
+        }, TEST_CLOCK_TOLERANCES);
+
+        // Oltre 2700 s: controllo informativo, con le stesse tolleranze.
+        expectStatusValues(advanceTestClock(vm, 10000), {
+            longitude: 233.316, altitude: 500.18
+        }, TEST_CLOCK_TOLERANCES);
+    });
+
+    it("orbita inclinata su Terra ellissoidale: J2 e J4", function () {
+        const { vm } = createViewModel(new TestSimulationClock(), {
+            spherical: ELLIPSOID, latitude: 30, longitude: 10, altitudeKm: 300, ...absolute(27700, 60)
+        });
+        expectStatusValues(advanceTestClock(vm, 600), {
+            latitude: 41.457, longitude: 54.943, altitude: 283.96, relativeSpeed: 26464.1, absoluteSpeed: 27776.3
+        }, TEST_CLOCK_TOLERANCES);
+        expectStatusValues(advanceTestClock(vm, 1500), {
+            latitude: 19.927, longitude: 118.616, altitude: 217.15
+        }, TEST_CLOCK_TOLERANCES);
+        expectStatusValues(advanceTestClock(vm, 2700), {
+            latitude: -31.083, longitude: 180.727, altitude: 177.29
+        }, TEST_CLOCK_TOLERANCES);
+    });
+
+    // A parità di tempo simulato lo stato non dipende dall'orologio, entro
+    // l'arrotondamento dei valori mostrati. L'orologio utente scatta a
+    // intervalli irregolari di circa 10 s, come nell'applicazione.
+    it.each([
+        ["balistico su Terra sferica", 900, { spherical: SPHERE, ecef: { magnitude: 15000, azimuthDeg: EAST, elevationDeg: 60 } }],
+        ["orbita inclinata su Terra ellissoidale", 2700,
+            { spherical: ELLIPSOID, latitude: 30, longitude: 10, altitudeKm: 300, ...absolute(27700, 60) }]
+    ] as [string, number, SimulationOptions][])("i due orologi danno lo stesso stato: %s", function (name, seconds, options) {
+        const { vm: tested } = createViewModel(new TestSimulationClock(), options);
+        const userClock = new FakeClock();
+        const { vm: user } = createViewModel(userClock, options);
+        user.togglePlay();
+        for (let i = 0; userClock.seconds < seconds; i++) {
+            userClock.tick(Math.min(userClock.seconds + 9.6 + 0.4 * (i % 3), seconds));
+        }
+        const { latitudeDeg, longitudeDeg, altitudeKm, speedEcefKmh, speedEciKmh } = user.frame.status;
+        expectStatusValues(advanceTestClock(tested, seconds), {
+            latitude: latitudeDeg, longitude: longitudeDeg, altitude: altitudeKm,
+            relativeSpeed: speedEcefKmh, absoluteSpeed: speedEciKmh
+        }, { angle: 0.005, altitude: 0.05, speed: 0.5 });
     });
 });

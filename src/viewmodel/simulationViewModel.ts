@@ -62,6 +62,13 @@ const PARTICLES_FILE_NAME = "particelle.json";
 export const PICK_REQUIRES_RESET_MESSAGE =
     "Per selezionare un nuovo punto premi prima il pulsante Stop.";
 
+// Campo "Avanza di" del comando di avanzamento [s]: limiti, cifre decimali
+// e valore iniziale.
+export const ADVANCE_FIELD = Object.freeze({ min: 0.1, max: 10000, decimals: 1, initial: 10 });
+
+export const ADVANCE_LIMITS_MESSAGE =
+    `L'avanzamento deve essere tra ${ADVANCE_FIELD.min} e ${ADVANCE_FIELD.max} s.`;
+
 // Stato della scena in un istante, in coordinate ECEF.
 export interface SceneFrame {
     seconds: number;                          // L'istante [s simulati]
@@ -213,9 +220,28 @@ export class SimulationViewModel {
         return this.#simulation.earth.spherical;
     }
 
-    // Vero se la simulazione si può avviare o mettere in pausa.
+    // Vero se la simulazione si può avviare o mettere in pausa: non con
+    // l'orologio di test, dove il tempo avanza con il comando di
+    // avanzamento.
     get canTogglePlay(): boolean {
-        return !this.#simulation.particles.isEmpty;
+        return !this.#simulation.particles.isEmpty && !this.advanceAvailable;
+    }
+
+    // Vero se è offerto il comando di avanzamento: solo se l'orologio lo
+    // supporta (orologio di test). Non cambia durante l'uso.
+    get advanceAvailable(): boolean {
+        return this.#clock.canAdvance;
+    }
+
+    // Vero se il comando di avanzamento è offerto e attivo: serve almeno una
+    // particella.
+    get canAdvance(): boolean {
+        return this.advanceAvailable && !this.#simulation.particles.isEmpty;
+    }
+
+    // Campo "Avanza di" del comando di avanzamento (vedi ADVANCE_FIELD).
+    get advanceField(): typeof ADVANCE_FIELD {
+        return ADVANCE_FIELD;
     }
 
     // Vero se si può chiedere di scegliere il punto sul globo (la scelta è
@@ -290,10 +316,29 @@ export class SimulationViewModel {
         }
         this.#clock.running = !this.#clock.running;
         if (this.running) {
-            this.#pickMode = false;
-            this.startPositionControl.setHandleMode(null);
-            Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
+            this.#leaveStart();
         }
+        this.#events.emit("change");
+    }
+
+    // Comando di avanzamento: fa avanzare il tempo simulato di "seconds"
+    // [s], arrotondati a ADVANCE_FIELD.decimals cifre decimali, e lascia la
+    // simulazione in pausa. Come l'avvio, chiude la selezione del punto e
+    // disattiva le maniglie. Un valore fuori dai limiti di ADVANCE_FIELD
+    // (o non numerico) mostra un messaggio di errore e non fa avanzare.
+    advance(seconds: number): void {
+        if (!this.canAdvance) {
+            return;
+        }
+        const { min, max, decimals } = ADVANCE_FIELD;
+        const rounded = Number(seconds.toFixed(decimals));
+        if (!(rounded >= min && rounded <= max)) {
+            this.#events.emit("error", ADVANCE_LIMITS_MESSAGE);
+            return;
+        }
+        this.#hideError();
+        this.#leaveStart();
+        this.#clock.advance(rounded);
         this.#events.emit("change");
     }
 
@@ -521,6 +566,15 @@ export class SimulationViewModel {
             return;
         }
         this.#editSetup(change);
+    }
+
+    // Il tempo sta per lasciare t = 0: chiude la selezione del punto e
+    // disattiva le maniglie (i controlli di posizione e velocità perdono il
+    // focus).
+    #leaveStart(): void {
+        this.#pickMode = false;
+        this.startPositionControl.setHandleMode(null);
+        Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
     }
 
     // Chiede alle viste di nascondere il messaggio di errore.

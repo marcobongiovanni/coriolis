@@ -10,66 +10,15 @@ import { describe, it, expect, beforeEach } from "vitest";
 import * as Cesium from "cesium";
 import { Simulation } from "../src/model/simulation.ts";
 import { FileService, GeolocationService, SimulationClock, type GeographicPosition } from "../src/services/interfaces.ts";
+import { TestSimulationClock } from "../src/services/testClock.ts";
 import type { CameraPose } from "../src/viewmodel/cameraFraming.ts";
 import { sphereCenterAt } from "../src/viewmodel/particleSphere.ts";
 import {
+    ADVANCE_LIMITS_MESSAGE,
     PICK_REQUIRES_RESET_MESSAGE,
     SimulationViewModel
 } from "../src/viewmodel/simulationViewModel.ts";
-import { FakeFiles, eciToEcef } from "./helpers.ts";
-
-// --------------------------------------------------
-// Implementazioni finte delle interfacce
-// --------------------------------------------------
-
-class FakeClock extends SimulationClock {
-    #running = false;
-    #seconds = 0;
-    #listeners: (() => void)[] = [];
-
-    override get running(): boolean {
-        return this.#running;
-    }
-
-    override set running(value: boolean) {
-        this.#running = value;
-    }
-
-    override get seconds(): number {
-        return this.#seconds;
-    }
-
-    override set seconds(value: number) {
-        this.#seconds = value;
-    }
-
-    override onTick(listener: () => void): void {
-        this.#listeners.push(listener);
-    }
-
-    override reset(): void {
-        this.seconds = 0;
-    }
-
-    // Scatto dell'orologio all'istante "seconds".
-    tick(seconds: number): void {
-        this.seconds = seconds;
-        this.#listeners.forEach((listener) => listener());
-    }
-}
-
-class FakeGeolocation extends GeolocationService {
-    position: GeographicPosition | undefined;
-
-    constructor(position?: GeographicPosition) {
-        super();
-        this.position = position;
-    }
-
-    override getCurrentPosition(): Promise<GeographicPosition | undefined> {
-        return Promise.resolve(this.position);
-    }
-}
+import { FakeClock, FakeFiles, FakeGeolocation, eciToEcef } from "./helpers.ts";
 
 // --------------------------------------------------
 // Strumenti
@@ -162,6 +111,113 @@ describe("avvio e arresto", function () {
         clock.tick(100);
         vm.stop();
         expect(clock.isAtStart()).toBe(false);
+    });
+});
+
+describe("comando di avanzamento", function () {
+    let testClock: TestSimulationClock;
+    let frames: number[]; // Istanti degli stati calcolati
+
+    // ViewModel con l'orologio di test e "particles" particelle.
+    function createWithTestClock(particles = 1): void {
+        testClock = new TestSimulationClock();
+        simulation = new Simulation();
+        vm = new SimulationViewModel(simulation, testClock, new FakeGeolocation(), new FakeFiles());
+        for (let i = 0; i < particles; i++) {
+            vm.particlesControl.add();
+        }
+        events = [];
+        frames = [];
+        vm.on("error", (message) => events.push(["error", message]));
+        vm.on("frame", (frame) => frames.push(frame.seconds));
+    }
+
+    it("con l'orologio utente non è offerto e non ha effetto", function () {
+        expect([vm.advanceAvailable, vm.canAdvance, vm.canTogglePlay]).toEqual([false, false, true]);
+        vm.advance(10);
+        expect(clock.isAtStart()).toBe(true);
+        expect(events).toEqual([]);
+    });
+
+    it("con l'orologio di test è offerto, e Avvia non è attivo", function () {
+        createWithTestClock();
+        expect([vm.advanceAvailable, vm.canAdvance, vm.canTogglePlay]).toEqual([true, true, false]);
+        vm.togglePlay();
+        expect(vm.running).toBe(false);
+    });
+
+    it("senza particelle è offerto ma non è attivo", function () {
+        createWithTestClock(0);
+        expect([vm.advanceAvailable, vm.canAdvance]).toEqual([true, false]);
+        vm.advance(10);
+        expect(testClock.isAtStart()).toBe(true);
+    });
+
+    it("il campo vale 10 s all'avvio e va da 0.1 a 10000 s, con una cifra decimale", function () {
+        createWithTestClock();
+        expect(vm.advanceField).toEqual({ min: 0.1, max: 10000, decimals: 1, initial: 10 });
+    });
+
+    it("un valore con più cifre decimali si arrotonda a una cifra: 2.36 s diventa 2.4 s", function () {
+        createWithTestClock();
+        vm.advance(2.36);
+        expect(simulation.time).toBe(2.4);
+        expect(frames).toEqual([2.4]);
+    });
+
+    it("il messaggio di errore indica i limiti", function () {
+        expect(ADVANCE_LIMITS_MESSAGE).toBe("L'avanzamento deve essere tra 0.1 e 10000 s.");
+    });
+
+    it("avanza a scatti di 10 s: a ogni scatto la traiettoria riceve un punto", function () {
+        createWithTestClock();
+        const trajectory = () => vm.selectedParticle!.trajectory("eci").points;
+        expect(trajectory()).toHaveLength(1);
+        vm.advance(25.3);
+        expect(frames).toEqual([10, 20, 25.3]);
+        expect(trajectory()).toHaveLength(4);
+        expect([simulation.time, vm.frame.seconds, vm.frame.status.timeSeconds]).toEqual([25.3, 25.3, 25.3]);
+    });
+
+    it("dopo l'avanzamento la simulazione resta in pausa", function () {
+        createWithTestClock();
+        vm.advance(100);
+        expect([vm.running, vm.editable, vm.editableAtStart]).toEqual([false, true, false]);
+        vm.startPositionControl.setLatitude(10);
+        expect(vm.startPositionControl.latitudeDeg).toBe(45);
+
+        // Come in pausa, il modello di Terra si cambia con un Reset, e Stop
+        // riporta a t = 0.
+        vm.setSphericalEarth(false);
+        expect([vm.sphericalEarth, testClock.isAtStart(), simulation.time]).toEqual([false, true, 0]);
+        vm.advance(100);
+        vm.stop();
+        expect([testClock.isAtStart(), simulation.time, vm.frame.seconds]).toEqual([true, 0, 0]);
+    });
+
+    it("chiude la scelta del punto sul globo e disattiva le maniglie, come l'avvio", function () {
+        createWithTestClock();
+        vm.togglePickMode();
+        vm.startPositionControl.setHandleMode("latitude");
+        vm.advance(10);
+        expect(vm.pickMode).toBe(false);
+        expect(vm.startPositionControl.handleMode).toBeNull();
+    });
+
+    it.each([0.1, 10000])("accetta %d s", function (seconds) {
+        createWithTestClock();
+        vm.advance(seconds);
+        expect(simulation.time).toBe(seconds);
+        expect(events).toEqual([["error", undefined]]);
+    });
+
+    // 0.04 s si arrotonda a 0 s, fuori dai limiti.
+    it.each([0, 0.04, -5, 10000.1, NaN])("con %d s mostra un messaggio di errore e non avanza", function (seconds) {
+        createWithTestClock();
+        vm.advance(seconds);
+        expect(testClock.isAtStart()).toBe(true);
+        expect(frames).toEqual([]);
+        expect(events).toEqual([["error", ADVANCE_LIMITS_MESSAGE]]);
     });
 });
 

@@ -287,7 +287,8 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 - `test/referenceCases.test.ts`: casi di riferimento della certificazione,
   confrontati con i valori dello stato: scivolamento, soglia del distacco,
   energia e momento angolare delle traiettorie radenti, rimbalzi piccoli e
-  frequenti (velocità e quota mai negativa). Valori attesi e
+  frequenti (velocità e quota mai negativa), orologio di test (avanzamenti,
+  moti di riferimento, stesso stato dell'orologio utente). Valori attesi e
   tolleranze non si adattano al risultato del codice.
 
 `test/modelDiagram.test.ts` verifica che lo schema in `specs/MODEL.md`
@@ -298,7 +299,8 @@ ereditarietà.
 il resto del codice.
 
 `test/helpers.ts` contiene gli strumenti comuni per creare la gerarchia
-minima della scena e configurare particelle e simulazioni.
+minima della scena e configurare particelle e simulazioni, e i servizi
+finti (orologio, geolocalizzazione, file).
 
 **Unitari del ViewModel** (`test/viewModel.test.ts`, senza browser, con
 orologio, geolocalizzazione e file finti): play/pausa e blocco dei controlli,
@@ -308,7 +310,7 @@ trascinamento),
 particelle (aggiunta, rimozione, selezione, salvataggio e apertura),
 selezione del punto,
 posizione del PC, stato di ogni istante, traiettorie, telecamere
-indipendenti.
+indipendenti, comando di avanzamento con l'orologio di test.
 
 `test/particleSphere.test.ts` prova il centro della sfera e che frecce,
 terne, maniglie e traiettorie siano disegnate rispetto a quel punto;
@@ -321,8 +323,9 @@ qualsiasi, senza particella né simulazione. `test/listControl.test.ts` fa
 lo stesso con il controllo a elenco.
 
 **Unitari dei servizi** (`test/services.test.ts`, con oggetti finti al posto
-di quelli del browser): orologio di Cesium, geolocalizzazione, apertura e
-salvataggio dei file, errori previsti e imprevisti.
+di quelli del browser): orologio di Cesium, orologio di test (scatti di
+10 s), geolocalizzazione, apertura e salvataggio dei file, errori previsti e
+imprevisti.
 
 **End-to-end** (`e2e/app.spec.ts`, browser: Edge su Windows, Chromium
 altrove; si può forzare con la variabile `PW_CHANNEL`, es. `chrome`): avvio senza errori, play/pausa e
@@ -330,6 +333,7 @@ controlli disattivati, stop dopo una simulazione (regressione del bug
 "This object was destroyed"), pulsante *Posizione iniziale*, longitudine
 ciclica, latitudine limitata, coerenza delle velocità nei campi,
 stato (posizione aggiornata, zero senza segno, longitudine vicina a 360°),
+comando di avanzamento con e senza `?clock=test`,
 particelle (pannello senza particelle, aggiunta, rimozione, selezione
 dall'elenco e con il clic nella scena, anche durante la simulazione,
 salvataggio e apertura di un file),

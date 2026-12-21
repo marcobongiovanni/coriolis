@@ -6,7 +6,8 @@
 // tutte le classi concrete.
 //
 //   Modello      Simulation, Particle       (src/model)
-//   Servizi      CesiumSimulationClock,     (src/services)
+//   Servizi      CesiumSimulationClock o    (src/services)
+//                TestSimulationClock,
 //                BrowserGeolocationService,
 //                BrowserFileService
 //   ViewModel    SimulationViewModel        (src/viewmodel)
@@ -18,6 +19,7 @@ import { Simulation } from "./model/simulation.ts";
 import { BrowserFileService } from "./services/browserFiles.ts";
 import { BrowserGeolocationService } from "./services/browserGeolocation.ts";
 import { CesiumSimulationClock } from "./services/cesiumClock.ts";
+import { TestSimulationClock } from "./services/testClock.ts";
 import { askFileName } from "./view/panel/fileNameDialog.ts";
 import { PanelView } from "./view/panel/panelView.ts";
 import { SceneView } from "./view/scene/sceneView.ts";
@@ -28,11 +30,16 @@ const TIME_SCALE = 600; // 1 secondo reale = 600 secondi simulati
 // Il ViewModel è creato prima del Viewer, quindi a ogni scatto
 // dell'orologio avanza per primo: Cesium aggiorna le entità nello stesso
 // scatto e deve trovare lo stato del nuovo istante.
+//
+// Orologio del tempo simulato: quello di test con "?clock=test"
+// nell'indirizzo della pagina, altrimenti quello utente, basato
+// sull'orologio di Cesium.
 const clock = new Cesium.Clock();
+const useTestClock = new URLSearchParams(window.location.search).get("clock") === "test";
 const simulation = new Simulation();
 const viewModel = new SimulationViewModel(
     simulation,
-    new CesiumSimulationClock(clock, TIME_SCALE),
+    useTestClock ? new TestSimulationClock() : new CesiumSimulationClock(clock, TIME_SCALE),
     new BrowserGeolocationService(navigator.geolocation),
     new BrowserFileService(askFileName)
 );

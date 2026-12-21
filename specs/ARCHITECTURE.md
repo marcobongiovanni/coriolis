@@ -34,6 +34,12 @@ The project follows the MVVM paradigm.
 - The ViewModel advances the Model at each tick of the clock. Drawing
   never advances it.
 - Reading a property must not change the state.
+- There are two implementations of the clock service: the user clock
+  (based on the Cesium clock) and the test clock (manual steps, without
+  Cesium). main.ts chooses one from the page address; the ViewModel does
+  not know which one it uses.
+- The ViewModel offers the advance command only if the clock supports it.
+  The View asks the ViewModel whether to show it.
 
 ## Binding
 - Views receive the ViewModel in the constructor and use only its public
@@ -101,3 +107,4 @@ The project follows the MVVM paradigm.
 - test: unit tests of every layer except the views, without a browser. The
   services are tested with fake browser objects.
 - e2e: tests of the views in the browser.
+- The test clock is tested without a browser, like the other services.
