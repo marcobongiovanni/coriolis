@@ -737,7 +737,6 @@ class RotationAxis extends SceneNode {
 
 const MAX_PHYSICS_STEP = 2;
 const MAX_SUBSTEPS = 20000;
-const MAX_CONTACTS_PER_STEP = 5;
 const CONTACT_BISECTIONS = 40;
 
 const RESTING_HEIGHT = 1e-3;
@@ -815,7 +814,7 @@ class Simulation {
         const h = remaining / n;
         this.particles.items.forEach((particle) => {
             for (let i = 0; i < n; i++) {
-                this.#step(particle, h, 0);
+                this.#step(particle, h);
             }
             particle.updateDerivedState(this.earth.model);
             particle.recordTrajectory(target);
@@ -861,43 +860,44 @@ class Simulation {
         Cesium.Cartesian3.clone(this.#scratch.savedVelocity, particle.state.velocity);
     }
 
-    #step(particle, h, contacts) {
-        const resting = this.#isResting(particle);
-        this.#saveState(particle);
-        this.#verletStep(particle, h);
+    #step(particle, h) {
+        let remaining = h;
+        while (remaining > 0) {
+            const resting = this.#isResting(particle);
+            this.#saveState(particle);
+            this.#verletStep(particle, remaining);
 
-        if (!this.#isCollidingInward(particle)) {
-            return;
-        }
-        if (resting) {
+            if (!this.#isCollidingInward(particle)) {
+                return;
+            }
             this.#restoreState(particle);
-            this.#slideStep(particle, h);
-            return;
-        }
-        if (contacts >= MAX_CONTACTS_PER_STEP) {
-            return;
-        }
+            if (resting) {
+                this.#slideStep(particle, remaining);
+                return;
+            }
 
+            const contact = this.#contactTime(particle, remaining);
+            this.#verletStep(particle, contact);
+            this.#reflectVelocity(particle);
+            remaining -= contact;
+        }
+    }
+
+    #contactTime(particle, h) {
+        this.#saveState(particle);
         let lo = 0;
         let hi = h;
         for (let i = 0; i < CONTACT_BISECTIONS; i++) {
             const mid = 0.5 * (lo + hi);
-            this.#restoreState(particle);
             this.#verletStep(particle, mid);
             if (this.#isCollidingInward(particle)) {
                 hi = mid;
             } else {
                 lo = mid;
             }
+            this.#restoreState(particle);
         }
-
-        this.#restoreState(particle);
-        this.#verletStep(particle, hi);
-        this.#reflectVelocity(particle);
-
-        if (h - hi > 0) {
-            this.#step(particle, h - hi, contacts + 1);
-        }
+        return hi;
     }
 
     #verletStep(particle, h) {
@@ -973,6 +973,14 @@ class SimulationClock {
 
     isAtStart() {
         return this.seconds === 0;
+    }
+
+    get canAdvance() {
+        return false;
+    }
+
+    advance(seconds) {
+        notImplemented("SimulationClock.advance()");
     }
 }
 
@@ -1159,6 +1167,51 @@ class CesiumSimulationClock extends SimulationClock {
 
     reset() {
         this.#clock.currentTime = this.#clock.startTime.clone();
+    }
+}
+
+const TEST_STEP = 10;
+
+class TestSimulationClock extends SimulationClock {
+    #seconds = 0;
+    #listeners = [];
+
+    get running() {
+        return false;
+    }
+
+    set running(value) {
+        if (value) {
+            throw new Error("L'orologio di test non scorre da solo: si avanza con advance()");
+        }
+    }
+
+    get seconds() {
+        return this.#seconds;
+    }
+
+    get canAdvance() {
+        return true;
+    }
+
+    onTick(listener) {
+        this.#listeners.push(listener);
+    }
+
+    reset() {
+        this.#seconds = 0;
+    }
+
+    advance(seconds) {
+        if (!(seconds > 0 && Number.isFinite(seconds))) {
+            throw new RangeError(`Avanzamento non valido: ${seconds}`);
+        }
+        const start = this.#seconds;
+        const target = start + seconds;
+        for (let step = 1; this.#seconds < target; step++) {
+            this.#seconds = Math.min(start + step * TEST_STEP, target);
+            this.#listeners.forEach((listener) => listener());
+        }
     }
 }
 
@@ -1442,8 +1495,16 @@ function formatNumber(x) {
     return x === undefined ? "" : String(Number(x.toFixed(3)));
 }
 
+function rounded(x, digits) {
+    return Number(x.toFixed(digits)) + 0;
+}
+
 function formatStatus(x, digits, unit) {
-    return x === undefined ? "-" : x.toFixed(digits) + unit;
+    return x === undefined ? "-" : rounded(x, digits).toFixed(digits) + unit;
+}
+
+function formatCircularStatus(deg, digits) {
+    return formatStatus(deg === undefined ? undefined : normalizeDegrees(rounded(deg, digits)), digits, "°");
 }
 
 function showNumber(input, value, force) {
@@ -1671,8 +1732,29 @@ class PanelView {
             stop.disabled = !vm.editable;
         });
 
+        section.append(element("div", { className: "sim-buttons" }, [play, stop]));
+        if (vm.advanceAvailable) {
+            this.#buildAdvanceCommand(section);
+        }
+
         this.#errorBox = element("div", { className: "sim-error" });
-        section.append(element("div", { className: "sim-buttons" }, [play, stop]), this.#errorBox);
+        section.append(this.#errorBox);
+    }
+
+    #buildAdvanceCommand(section) {
+        const vm = this.#vm;
+        const { min, max, decimals, initial } = vm.advanceField;
+        const input = element("input", {
+            type: "number", min: String(min), max: String(max), step: String(10 ** -decimals), value: String(initial)
+        });
+        const advance = this.#button(() => vm.advance(parseFloat(input.value)), {
+            textContent: "Avanza", className: "sim-text-button"
+        });
+        this.#bind(() => {
+            advance.disabled = !vm.canAdvance;
+        });
+        this.#field(section, "Avanza di [s]", input);
+        section.append(element("div", { className: "sim-buttons" }, [advance]));
     }
 
     #buildParticlesSection() {
@@ -1822,7 +1904,7 @@ class PanelView {
     #showStatus(status) {
         const position = status.latitudeDeg === undefined
             ? "-"
-            : `${formatStatus(status.latitudeDeg, 2, "°")}, ${formatStatus(status.longitudeDeg, 2, "°")}`;
+            : `${formatStatus(status.latitudeDeg, 2, "°")}, ${formatCircularStatus(status.longitudeDeg, 2)}`;
         this.#status.textContent = [
             ["Posizione", position],
             ["Tempo", formatStatus(status.timeSeconds, 1, " s")],
@@ -3959,6 +4041,11 @@ const PARTICLES_FILE_NAME = "particelle.json";
 const PICK_REQUIRES_RESET_MESSAGE =
     "Per selezionare un nuovo punto premi prima il pulsante Stop.";
 
+const ADVANCE_FIELD = Object.freeze({ min: 0.1, max: 10000, decimals: 1, initial: 10 });
+
+const ADVANCE_LIMITS_MESSAGE =
+    `L'avanzamento deve essere tra ${ADVANCE_FIELD.min} e ${ADVANCE_FIELD.max} s.`;
+
 class SimulationViewModel {
     #events = new Observable();
 
@@ -4065,7 +4152,19 @@ class SimulationViewModel {
     }
 
     get canTogglePlay() {
-        return !this.#simulation.particles.isEmpty;
+        return !this.#simulation.particles.isEmpty && !this.advanceAvailable;
+    }
+
+    get advanceAvailable() {
+        return this.#clock.canAdvance;
+    }
+
+    get canAdvance() {
+        return this.advanceAvailable && !this.#simulation.particles.isEmpty;
+    }
+
+    get advanceField() {
+        return ADVANCE_FIELD;
     }
 
     get canTogglePickMode() {
@@ -4116,10 +4215,24 @@ class SimulationViewModel {
         }
         this.#clock.running = !this.#clock.running;
         if (this.running) {
-            this.#pickMode = false;
-            this.startPositionControl.setHandleMode(null);
-            Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
+            this.#leaveStart();
         }
+        this.#events.emit("change");
+    }
+
+    advance(seconds) {
+        if (!this.canAdvance) {
+            return;
+        }
+        const { min, max, decimals } = ADVANCE_FIELD;
+        const rounded = Number(seconds.toFixed(decimals));
+        if (!(rounded >= min && rounded <= max)) {
+            this.#events.emit("error", ADVANCE_LIMITS_MESSAGE);
+            return;
+        }
+        this.#hideError();
+        this.#leaveStart();
+        this.#clock.advance(rounded);
         this.#events.emit("change");
     }
 
@@ -4298,6 +4411,12 @@ class SimulationViewModel {
         this.#editSetup(change);
     }
 
+    #leaveStart() {
+        this.#pickMode = false;
+        this.startPositionControl.setHandleMode(null);
+        Object.values(this.velocityControls).forEach((control) => control.setHandleMode(null));
+    }
+
     #hideError() {
         this.#events.emit("error", undefined);
     }
@@ -4306,10 +4425,11 @@ class SimulationViewModel {
 const TIME_SCALE = 600;
 
 const clock = new Cesium.Clock();
+const useTestClock = new URLSearchParams(window.location.search).get("clock") === "test";
 const simulation = new Simulation();
 const viewModel = new SimulationViewModel(
     simulation,
-    new CesiumSimulationClock(clock, TIME_SCALE),
+    useTestClock ? new TestSimulationClock() : new CesiumSimulationClock(clock, TIME_SCALE),
     new BrowserGeolocationService(navigator.geolocation),
     new BrowserFileService(askFileName)
 );
