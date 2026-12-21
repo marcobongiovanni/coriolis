@@ -345,6 +345,23 @@ Su una macchina senza scheda video (per esempio un server di
 integrazione continua) imposta `PW_SOFTWARE_GL=1` per usare WebGL
 software.
 
+## Sviluppo con gli agenti
+
+In Claude Code, `/feature <descrizione>` sviluppa una modifica con due agenti:
+
+- `developer` (`.claude/agents/developer.md`) scrive il codice e i test. Ha
+  competenze di architettura e sviluppo del software, algebra lineare e
+  vettoriale, geometria differenziale;
+- `certifier` (`.claude/agents/certifier.md`) verifica i requisiti usando
+  l'app nel browser, senza leggere il codice. Ha competenze di fisica
+  generale e dell'atmosfera.
+
+I requisiti in `specs/` si approvano prima dello sviluppo. Se a un agente manca
+un'informazione o ha un dubbio sul metodo di verifica, lo chiede all'utente,
+mai all'altro agente.
+`/feature certifica <parte>` verifica una parte già esistente. Il ciclo
+completo è in `.claude/skills/feature/SKILL.md`.
+
 ## Debug in VS Code
 
 Nel pannello *Esegui e debug* (`Ctrl+Shift+D`) scegli **Debug in Edge**
