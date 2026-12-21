@@ -87,3 +87,15 @@ corrispondente nel codice.
   (circa 7.9 km/s, cioè 28500 km/h). Da quel momento la **Particella** si
   muove nello spazio, soggetta solo alla gravità, e può rimbalzare.
   Nel codice: `Simulation.#step`.
+
+- **Precisione del volo**: scarto ammesso tra il moto della **Particella**
+  dopo il **Distacco** e quello previsto dalla sola gravità, con i rimbalzi:
+  - fino a 2700 s di **Tempo simulato** (circa mezza orbita radente):
+    ±0.02° in **Latitudine**, ±0.02° in **Longitudine** moltiplicata per il
+    coseno della **Latitudine**, ±0.2 km in **Quota** e ±2 km/h nei moduli
+    della **Velocità assoluta** e della **Velocità relativa**;
+  - oltre, posizione e velocità non hanno un limite di scarto, perché un moto
+    radente amplifica errori di pochi metri. Restano però costanti, entro
+    l'arrotondamento dei valori del **Riquadro di stato**, l'energia
+    meccanica e la componente del momento angolare lungo l'**Asse polare**,
+    entrambe in **ECI**, e la **Quota** non è mai negativa.

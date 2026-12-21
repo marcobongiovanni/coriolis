@@ -283,7 +283,11 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
 - `test/simulation.test.ts`: gravità con e senza J2 e J4, superficie, asse
   di rotazione, registrazione della traiettoria, conservazione
   dell'energia, rimbalzi, deriva su Terra sferica ed ellissoidale,
-  scivolamento sulla superficie e distacco.
+  scivolamento sulla superficie e distacco;
+- `test/referenceCases.test.ts`: casi di riferimento della certificazione,
+  confrontati con i valori dello stato: scivolamento, soglia del distacco,
+  energia e momento angolare delle traiettorie radenti. Valori attesi e
+  tolleranze non si adattano al risultato del codice.
 
 `test/modelDiagram.test.ts` verifica che lo schema in `specs/MODEL.md`
 contenga esattamente le classi esportate da `src/model/` e le loro
@@ -324,6 +328,7 @@ altrove; si può forzare con la variabile `PW_CHANNEL`, es. `chrome`): avvio sen
 controlli disattivati, stop dopo una simulazione (regressione del bug
 "This object was destroyed"), pulsante *Posizione iniziale*, longitudine
 ciclica, latitudine limitata, coerenza delle velocità nei campi,
+stato (posizione aggiornata, zero senza segno, longitudine vicina a 360°),
 particelle (pannello senza particelle, aggiunta, rimozione, selezione
 dall'elenco e con il clic nella scena, anche durante la simulazione,
 salvataggio e apertura di un file),

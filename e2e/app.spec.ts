@@ -896,6 +896,43 @@ test("stato: la Posizione della particella si aggiorna durante la simulazione", 
     await expectNoErrors(page, errors);
 });
 
+test("stato: un valore che arrotondato è zero si scrive senza segno", async ({ page }) => {
+    const errors = await openApp(page);
+    const status = page.locator(".sim-status");
+    const latitude = page.getByLabel("Latitudine [°]");
+    await setField(page.getByLabel("Longitudine [°]"), 7.1);
+
+    // A questa latitudine, su Terra sferica, anche la quota è negativa, per
+    // gli errori di arrotondamento del calcolo.
+    await setField(latitude, -0.001);
+    expect(await page.evaluate(() => window.__coriolis.particle!.state.altitude)).toBeLessThan(0);
+    await expect(status).toContainText(/Posizione: +0\.00°, 7\.10°/);
+    await expect(status).toContainText(/Quota: +0\.0 km/);
+    await expect(status).not.toContainText("-");
+
+    // Un valore negativo che non si arrotonda a zero conserva il segno.
+    await setField(latitude, -0.01);
+    await expect(status).toContainText(/Posizione: +-0\.01°, 7\.10°/);
+    await expectNoErrors(page, errors);
+});
+
+test("stato: una longitudine che arrotondata è 360° si scrive 0.00°", async ({ page }) => {
+    const errors = await openApp(page);
+    const status = page.locator(".sim-status");
+    const longitude = page.getByLabel("Longitudine [°]");
+    await setField(page.getByLabel("Latitudine [°]"), 45);
+
+    await setField(longitude, 359.999);
+    await expect(status).toContainText(/Posizione: +45\.00°, 0\.00°/);
+    // Il campo del pannello conserva il valore assegnato.
+    await expect(longitude).toHaveValue("359.999");
+
+    // Una longitudine che non si arrotonda a 360° resta com'è.
+    await setField(longitude, 359.99);
+    await expect(status).toContainText(/Posizione: +45\.00°, 359\.99°/);
+    await expectNoErrors(page, errors);
+});
+
 test("a ogni frame la sfera è disegnata nell'istante dell'orologio", async ({ page }) => {
     const errors = await openApp(page);
     // Ritardo [s simulati] dello stato rispetto all'orologio, ogni volta che

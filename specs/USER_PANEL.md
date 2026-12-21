@@ -247,6 +247,10 @@ non si vede.
 
   Se l'**Insieme delle particelle** è vuoto, tutte le voci tranne "Tempo"
   mostrano "-".
+
+  Un valore che, arrotondato alle cifre mostrate, è zero si scrive senza
+  segno: "0.0 km" e mai "-0.0 km". Una **Longitudine** che, arrotondata alle
+  cifre mostrate, vale 360° si scrive "0.00°".
   Nel codice: `viewModel.frame.status`, `PanelView.#showStatus`.
 
 ## Legenda

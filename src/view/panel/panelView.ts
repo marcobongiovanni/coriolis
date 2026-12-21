@@ -10,7 +10,9 @@
 // Cesium occupa lo spazio restante.
 // ============================================================
 
-import { REFERENCE_SYSTEMS, type BySystem, type ReferenceSystem } from "../../geometry/referenceFrames.ts";
+import {
+    REFERENCE_SYSTEMS, normalizeDegrees, type BySystem, type ReferenceSystem
+} from "../../geometry/referenceFrames.ts";
 import type { CartesianControl } from "../../viewmodel/cartesianControl.ts";
 import type { CartesianMode } from "../../viewmodel/cartesianHandle.ts";
 import type { HandleControl } from "../../viewmodel/handleControl.ts";
@@ -87,10 +89,23 @@ function formatNumber(x: number | undefined): string {
     return x === undefined ? "" : String(Number(x.toFixed(3)));
 }
 
+// Valore arrotondato a "digits" decimali. Un valore negativo che si
+// arrotonda a zero diventa 0 e non -0, che si scriverebbe "-0.0".
+function rounded(x: number, digits: number): number {
+    return Number(x.toFixed(digits)) + 0; // "+ 0" trasforma -0 in 0
+}
+
 // Valore dello stato con "digits" decimali e unità di misura; "-" se non
 // è definito.
 function formatStatus(x: number | undefined, digits: number, unit: string): string {
-    return x === undefined ? "-" : x.toFixed(digits) + unit;
+    return x === undefined ? "-" : rounded(x, digits).toFixed(digits) + unit;
+}
+
+// Angolo circolare dello stato [°] con "digits" decimali. L'arrotondamento
+// può portarlo a 360°: si riconduce quindi all'intervallo dopo averlo
+// arrotondato.
+function formatCircularStatus(deg: number | undefined, digits: number): string {
+    return formatStatus(deg === undefined ? undefined : normalizeDegrees(rounded(deg, digits)), digits, "°");
 }
 
 // Mostra "value" nel campo. Senza "force" non riscrive un campo che
@@ -572,7 +587,7 @@ export class PanelView {
     #showStatus(status: SceneFrame["status"]): void {
         const position = status.latitudeDeg === undefined
             ? "-"
-            : `${formatStatus(status.latitudeDeg, 2, "°")}, ${formatStatus(status.longitudeDeg, 2, "°")}`;
+            : `${formatStatus(status.latitudeDeg, 2, "°")}, ${formatCircularStatus(status.longitudeDeg, 2)}`;
         this.#status.textContent = [
             ["Posizione", position],
             ["Tempo", formatStatus(status.timeSeconds, 1, " s")],
