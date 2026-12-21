@@ -19,10 +19,11 @@
 //       latitudine geodetica e la longitudine; undefined se non definito
 //
 // La Terra sceglie il modello e la simulazione non contiene "if" sul
-// tipo di Terra.
+// tipo di Terra. Le formule della gravità e del potenziale sono in
+// specs/GLOBAL.md.
 //
 // TERRA SFERICA
-// - Gravità: legge di gravitazione universale, a = -GM·r/|r|³.
+// - Gravità: massa puntiforme.
 // - Superficie: sfera di raggio EARTH_RADIUS, normale radiale, cioè
 //   allineata alla gravità: una particella rimbalza sempre sulla stessa
 //   verticale inerziale. La superficie differisce fino a ~21 km
@@ -77,13 +78,13 @@ const scratchSurfacePoint = new Cesium.Cartesian3();
 const scratchSurfaceOffset = new Cesium.Cartesian3();
 
 export const SPHERICAL_EARTH: EarthModel = {
-    // Massa puntiforme: a = -GM·r/|r|³.
+    // Gravità di massa puntiforme (specs/GLOBAL.md).
     gravity(position, result) {
         const r2 = Cesium.Cartesian3.magnitudeSquared(position);
         return Cesium.Cartesian3.multiplyByScalar(position, -GM / (r2 * Math.sqrt(r2)), result);
     },
 
-    // Potenziale della massa puntiforme: -GM/|r|.
+    // Potenziale della massa puntiforme (specs/GLOBAL.md).
     potential(position) {
         return -GM / Cesium.Cartesian3.magnitude(position);
     },
@@ -114,11 +115,8 @@ export const SPHERICAL_EARTH: EarthModel = {
 };
 
 export const ELLIPSOIDAL_EARTH: EarthModel = {
-    // Massa puntiforme corretta dai termini J2 e J4 (asse di simmetria
-    // Z), con s = z/r e q = (Re/r)²:
-    //   ax,y = a_pm · [1 + 3/2·J2·q·(1 - 5s²) - 5/8·J4·q²·(3 - 42s² + 63s⁴)]
-    //   az   = a_pm · [1 + 3/2·J2·q·(3 - 5s²) - 5/8·J4·q²·(15 - 70s² + 63s⁴)]
-    // (gradiente di potential(), verificato dai test).
+    // Gravità con i termini J2 e J4 (specs/GLOBAL.md): è il gradiente di
+    // potential() cambiato di segno, verificato dai test.
     gravity(position, result) {
         SPHERICAL_EARTH.gravity(position, result);
         const r2 = Cesium.Cartesian3.magnitudeSquared(position);
@@ -134,8 +132,7 @@ export const ELLIPSOIDAL_EARTH: EarthModel = {
         return result;
     },
 
-    // Potenziale con i termini J2 e J4:
-    //   -GM/r · [1 - J2·(Re/r)²·P2(s) - J4·(Re/r)⁴·P4(s)].
+    // Potenziale con i termini J2 e J4 (specs/GLOBAL.md).
     potential(position) {
         const r = Cesium.Cartesian3.magnitude(position);
         const s = position.z / r;

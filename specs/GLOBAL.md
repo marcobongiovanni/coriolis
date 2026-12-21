@@ -121,19 +121,63 @@ salvo per definizioni di costanti.
   **Terra ellissoidale**.
 
 - **Terra sferica**: modello di **Terra** con **Superficie terrestre** di
-  forma sferica di raggio medio `EARTH_RADIUS` e gravità di massa puntiforme.
+  forma sferica di raggio medio `EARTH_RADIUS` = 6371008.8 m e
+  **Gravità di massa puntiforme**.
 
 - **Terra ellissoidale**: modello di **Terra** la cui
-  **Superficie terrestre** è l'**Ellissoide WGS84**, con gravità di massa
-  puntiforme corretta dai termini J2 e J4.
+  **Superficie terrestre** è l'**Ellissoide WGS84**, con
+  **Gravità con i termini J2 e J4**.
+
+- **Gravità di massa puntiforme**: accelerazione di gravità che la **Terra**
+  avrebbe se tutta la sua massa fosse nel **Centro della Terra**. Nel punto
+  di posizione *r* = (x, y, z) rispetto al **Centro della Terra**, con
+  r = |*r*|, il potenziale U₀ e l'accelerazione *a₀* sono:
+
+  ```
+  U₀ = -GM / r
+  a₀ = -GM · (x, y, z) / r³
+  ```
+
+  dove `GM` = 3.986004418·10¹⁴ m³/s² è il prodotto della costante di
+  gravitazione universale per la massa della **Terra**.
+
+- **Gravità con i termini J2 e J4**: **Gravità di massa puntiforme** corretta
+  per lo schiacciamento della **Terra** ai poli. Il potenziale U è:
+
+  ```
+  U = U₀ · [1 - J2·q·P₂(s) - J4·q²·P₄(s)]
+
+  s = z / r
+  q = (Rₑ / r)²
+  P₂(s) = (3s² - 1) / 2
+  P₄(s) = (35s⁴ - 30s² + 3) / 8
+  ```
+
+  dove s è il seno dell'angolo tra *r* e il **Piano equatoriale**
+  (latitudine geocentrica, in genere diversa dalla **Latitudine**) e P₂ e P₄
+  sono i polinomi di Legendre di grado 2 e 4. L'accelerazione *a* = -∇U ha
+  componenti:
+
+  ```
+  a_x = a₀_x · [1 + 3/2·J2·q·(1 - 5s²) - 5/8·J4·q²·(3 - 42s² + 63s⁴)]
+  a_y = a₀_y · [1 + 3/2·J2·q·(1 - 5s²) - 5/8·J4·q²·(3 - 42s² + 63s⁴)]
+  a_z = a₀_z · [1 + 3/2·J2·q·(3 - 5s²) - 5/8·J4·q²·(15 - 70s² + 63s⁴)]
+  ```
+
+  Le costanti sono:
+  - `J2` = 1.08262668·10⁻³, coefficiente zonale di grado 2;
+  - `J4` = -2.37091222·10⁻⁶, coefficiente zonale di grado 4;
+  - Rₑ = `EQUATORIAL_RADIUS` = 6378137 m, raggio equatoriale
+    dell'**Ellissoide WGS84**.
 
 - **Asse di rotazione**: retta passante per il **Centro della Terra**
   attorno alla quale ruota la **Terra**. Corrisponde all'asse Z comune a
   **ECI** ed **ECEF**.
 
 - **Velocità angolare terrestre**: vettore *ω* della rotazione della
-  **Terra** rispetto a **ECI**. E' costante, ha modulo `OMEGA`, direzione
-  dell'**Asse di rotazione** e verso dato dalla regola della mano destra.
+  **Terra** rispetto a **ECI**. E' costante, ha modulo
+  `OMEGA` = 7.292115·10⁻⁵ rad/s, direzione dell'**Asse di rotazione** e verso
+  dato dalla regola della mano destra.
 
 ## Particella
 
