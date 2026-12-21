@@ -12,6 +12,8 @@ import * as Cesium from "cesium";
 import type { Particle } from "../src/model/particle.ts";
 import type { Simulation } from "../src/model/simulation.ts";
 import { ParticleViewModel, type ParticleStatus } from "../src/viewmodel/particleViewModel.ts";
+import { EARTH_RADIUS } from "../src/model/earth.ts";
+import { OMEGA } from "../src/model/rotationAxis.ts";
 import { createSimulation, type SimulationOptions } from "./helpers.ts";
 
 const START_LONGITUDE = 10; // [°]
@@ -195,5 +197,96 @@ describe("casi di riferimento: traiettorie radenti", function () {
         expect(energyError).toBeLessThanOrEqual(ENERGY_TOLERANCE);
         expect(angularMomentumError).toBeLessThanOrEqual(ANGULAR_MOMENTUM_TOLERANCE);
         expect(minAltitude).toBeGreaterThanOrEqual(-ZERO_ALTITUDE_ROUNDING);
+    });
+});
+
+// --------------------------------------------------
+// Rimbalzi piccoli e frequenti (difetto D1)
+// --------------------------------------------------
+
+// Durata entro cui valgono le tolleranze di posizione e velocità del volo
+// (Precisione del volo) [s].
+const FLIGHT_PRECISION_DURATION = 2700;
+
+// Massimo modulo dell'accelerazione di Coriolis che si scrive 0.0000 [m/s²].
+const CORIOLIS_SHOWN_AS_ZERO = 0.00005;
+
+describe("casi di riferimento: rimbalzi piccoli e frequenti", function () {
+    // Massimo e minimo, su tutti i fotogrammi fino a "seconds", del valore
+    // dello stato scelto da "read".
+    function extremes(simulation: Simulation, seconds: number, read: (status: ParticleStatus) => number) {
+        let max = -Infinity;
+        let min = Infinity;
+        advance(simulation, seconds, () => {
+            const value = read(statusOf(simulation));
+            max = Math.max(max, value);
+            min = Math.min(min, value);
+        });
+        return { max, min };
+    }
+
+    it("ellissoide, 1 km/h verso l'alto a 45°: velocità relativa al massimo 1 km/h", function () {
+        const simulation = createGrounded(ELLIPSOID, 45, { ecef: { magnitude: 1, elevationDeg: 90 } });
+        const { max } = extremes(simulation, FLIGHT_PRECISION_DURATION, (status) => status.speedEcefKmh);
+        expect(max).toBeLessThanOrEqual(1 + SPEED_TOLERANCE);
+    });
+
+    it.each([SPHERE, ELLIPSOID])("1 km/h verso l'alto a 45°: la quota non è mai negativa (Terra sferica: %s)", function (spherical) {
+        const simulation = createGrounded(spherical, 45, { ecef: { magnitude: 1, elevationDeg: 90 } });
+        let minAltitude = Infinity;
+        advance(simulation, FLIGHT_PRECISION_DURATION, (particle) => {
+            minAltitude = Math.min(minAltitude, particle.state.altitude);
+        });
+        expect(minAltitude).toBeGreaterThanOrEqual(-ZERO_ALTITUDE_ROUNDING);
+    });
+
+    it("ellissoide, 100 km/h verso Est con elevazione 1° a 45°: velocità relativa di circa 100 km/h", function () {
+        const simulation = createGrounded(ELLIPSOID, 45, { ecef: { magnitude: 100, azimuthDeg: EAST, elevationDeg: 1 } });
+        const { max, min } = extremes(simulation, 600, (status) => status.speedEcefKmh);
+        expectWithin(max, 100, SPEED_TOLERANCE, "velocità relativa massima");
+        expectWithin(min, 100, SPEED_TOLERANCE, "velocità relativa minima");
+    });
+
+    it("ellissoide, ferma rispetto alla Terra a 45°: dopo 5000 s è ancora ferma", function () {
+        const simulation = createGrounded(ELLIPSOID, 45, relative(0));
+        advance(simulation, 5000);
+        expectStatus(simulation, { latitude: 45, relativeSpeed: 0, absoluteSpeed: 1186 });
+    });
+
+    it.each([45, -30, 70])("sfera, ferma rispetto alla Terra a %d°: percorre il cerchio massimo previsto", function (latitude) {
+        // sin ψ(t) = sin ψ₀ · cos(v·t/R), con v = ωR·cos ψ₀ e ψ latitudine
+        // geocentrica: tan ψ = (1 - e²)·tan φ.
+        const { x: a, z: b } = Cesium.Ellipsoid.WGS84.radii;
+        const flattening = (b * b) / (a * a); // 1 - e²
+        const toGeocentric = (phi: number) => Math.atan(flattening * Math.tan(phi));
+        const toGeodetic = (psi: number) => Math.atan(Math.tan(psi) / flattening);
+        const psi0 = toGeocentric(Cesium.Math.toRadians(latitude));
+        const speed = OMEGA * EARTH_RADIUS * Math.cos(psi0);
+
+        const simulation = createGrounded(SPHERE, latitude, relative(0));
+        advance(simulation, FLIGHT_PRECISION_DURATION, () => {
+            const psi = Math.asin(Math.sin(psi0) * Math.cos(speed * simulation.time / EARTH_RADIUS));
+            const expected = Cesium.Math.toDegrees(toGeodetic(psi));
+            expectWithin(statusOf(simulation).latitudeDeg!, expected, ANGLE_TOLERANCE, `latitudine a ${simulation.time} s`);
+        });
+    });
+
+    it("sfera, ferma rispetto alla Terra sull'equatore a quota geostazionaria: resta ferma", function () {
+        const simulation = createSimulation({
+            spherical: SPHERE, latitude: 0, longitude: START_LONGITUDE, altitudeKm: 35793.16, ...relative(0)
+        });
+        advance(simulation, FLIGHT_PRECISION_DURATION, () => {
+            const status = statusOf(simulation);
+            expectStatus(simulation, { longitude: START_LONGITUDE, relativeSpeed: 0, absoluteSpeed: 11069 });
+            expect(status.coriolisMs2).toBeLessThan(CORIOLIS_SHOWN_AS_ZERO);
+        });
+    });
+
+    it("sull'equatore, 5000 km/h verso Est: l'accelerazione di Coriolis orizzontale è nulla", function () {
+        [SPHERE, ELLIPSOID].forEach((spherical) => {
+            const simulation = createGrounded(spherical, 0, relative(5000, EAST));
+            const { max } = extremes(simulation, FLIGHT_PRECISION_DURATION, (status) => status.coriolisMs2);
+            expect(max).toBeLessThan(CORIOLIS_SHOWN_AS_ZERO);
+        });
     });
 });

@@ -88,8 +88,9 @@ corrispondente nel codice.
   muove nello spazio, soggetta solo alla gravità, e può rimbalzare.
   Nel codice: `Simulation.#step`.
 
-- **Precisione del volo**: scarto ammesso tra il moto della **Particella**
-  dopo il **Distacco** e quello previsto dalla sola gravità, con i rimbalzi:
+- **Precisione del volo**: scarto ammesso tra il moto di una **Particella**
+  che non è in **Scivolamento** e quello previsto dalla sola gravità, con i
+  rimbalzi, per quanto piccoli e frequenti:
   - fino a 2700 s di **Tempo simulato** (circa mezza orbita radente):
     ±0.02° in **Latitudine**, ±0.02° in **Longitudine** moltiplicata per il
     coseno della **Latitudine**, ±0.2 km in **Quota** e ±2 km/h nei moduli

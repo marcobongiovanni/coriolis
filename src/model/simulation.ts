@@ -41,7 +41,6 @@ import { SceneNode } from "./sceneNode.ts";
 
 const MAX_PHYSICS_STEP = 2;           // Passo massimo di integrazione [s]
 const MAX_SUBSTEPS = 20000;           // Limite di sicurezza per chiamata
-const MAX_CONTACTS_PER_STEP = 5;      // Urti risolti in un singolo passo
 const CONTACT_BISECTIONS = 40;        // Iterazioni per l'istante di contatto
 
 // Una particella è appoggiata alla superficie se la quota e la velocità
@@ -152,7 +151,7 @@ export class Simulation {
         const h = remaining / n;
         this.particles.items.forEach((particle) => {
             for (let i = 0; i < n; i++) {
-                this.#step(particle, h, 0);
+                this.#step(particle, h);
             }
             particle.updateDerivedState(this.earth.model);
             particle.recordTrajectory(target);
@@ -211,50 +210,58 @@ export class Simulation {
         Cesium.Cartesian3.clone(this.#scratch.savedVelocity, particle.state.velocity);
     }
 
-    // Un passo di moto libero, corretto se a fine passo c'è
+    // Un passo di moto libero di durata "h", corretto se a fine passo c'è
     // compenetrazione:
     // - una particella che era appoggiata alla superficie scivola (se
     //   invece il moto libero la porta fuori, si è staccata);
-    // - le altre urtano: si cerca per bisezione l'istante del contatto, si
-    //   integra fino a lì, si riflette la velocità e si integra il tempo
-    //   rimanente.
-    #step(particle: Particle, h: number, contacts: number): void {
-        const resting = this.#isResting(particle);
-        this.#saveState(particle);
-        this.#verletStep(particle, h);
+    // - le altre urtano: si cerca l'istante del contatto, si integra fino a
+    //   lì, si riflette la velocità lungo la normale e si riprende dal punto
+    //   di contatto per il tempo che avanza. Si ripete per ogni urto
+    //   successivo, quanti che siano, fino alla fine del passo: lo stato
+    //   finale non ha mai quota negativa.
+    #step(particle: Particle, h: number): void {
+        let remaining = h;
+        while (remaining > 0) {
+            const resting = this.#isResting(particle);
+            this.#saveState(particle);
+            this.#verletStep(particle, remaining);
 
-        if (!this.#isCollidingInward(particle)) {
-            return;
-        }
-        if (resting) {
+            if (!this.#isCollidingInward(particle)) {
+                return;
+            }
             this.#restoreState(particle);
-            this.#slideStep(particle, h);
-            return;
-        }
-        if (contacts >= MAX_CONTACTS_PER_STEP) {
-            return;
-        }
+            if (resting) {
+                this.#slideStep(particle, remaining);
+                return;
+            }
 
+            const contact = this.#contactTime(particle, remaining);
+            this.#verletStep(particle, contact);
+            this.#reflectVelocity(particle);
+            remaining -= contact;
+        }
+    }
+
+    // Istante del primo contatto con la superficie entro "h" dallo stato
+    // corrente, trovato per bisezione; lo stato resta quello di partenza.
+    // È l'estremo dell'intervallo in cui la particella ha appena iniziato a
+    // compenetrare la superficie, quindi è sempre maggiore di zero e il
+    // passo avanza.
+    #contactTime(particle: Particle, h: number): number {
+        this.#saveState(particle);
         let lo = 0;
         let hi = h;
         for (let i = 0; i < CONTACT_BISECTIONS; i++) {
             const mid = 0.5 * (lo + hi);
-            this.#restoreState(particle);
             this.#verletStep(particle, mid);
             if (this.#isCollidingInward(particle)) {
                 hi = mid;
             } else {
                 lo = mid;
             }
+            this.#restoreState(particle);
         }
-
-        this.#restoreState(particle);
-        this.#verletStep(particle, hi);
-        this.#reflectVelocity(particle);
-
-        if (h - hi > 0) {
-            this.#step(particle, h - hi, contacts + 1);
-        }
+        return hi;
     }
 
     // Velocity Verlet:

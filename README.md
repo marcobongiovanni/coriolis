@@ -286,7 +286,8 @@ Dipendenze consentite (ogni livello conosce solo quelli alla sua destra):
   scivolamento sulla superficie e distacco;
 - `test/referenceCases.test.ts`: casi di riferimento della certificazione,
   confrontati con i valori dello stato: scivolamento, soglia del distacco,
-  energia e momento angolare delle traiettorie radenti. Valori attesi e
+  energia e momento angolare delle traiettorie radenti, rimbalzi piccoli e
+  frequenti (velocità e quota mai negativa). Valori attesi e
   tolleranze non si adattano al risultato del codice.
 
 `test/modelDiagram.test.ts` verifica che lo schema in `specs/MODEL.md`
