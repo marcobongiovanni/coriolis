@@ -6,10 +6,11 @@
 // Parametri di un'istanza, oltre a quelli comuni (vedi HandleControl):
 //   punto controllato          -> CartesianHandle
 //   unità e passo della quota  -> altitudeUnit, altitudeStep
+//   quota minima               -> minAltitude
 // ============================================================
 
 import { POINT_LIMITS, type PointCoordinates } from "../model/geographicPoint.ts";
-import type { Limits } from "../model/validatedQuantity.ts";
+import { limited, type Limits } from "../model/validatedQuantity.ts";
 import { CARTESIAN_HANDLE_COORDINATES, type CartesianHandle, type CartesianMode } from "./cartesianHandle.ts";
 import { HandleControl, type HandleControlOptions } from "./handleControl.ts";
 import type { HandleSlot } from "./handleSlot.ts";
@@ -24,19 +25,25 @@ interface AltitudeUnit {
 interface CartesianControlOptions extends HandleControlOptions {
     altitudeUnit: AltitudeUnit;
     altitudeStep: number;
+    minAltitude: number;
 }
 
 export class CartesianControl extends HandleControl<CartesianMode, PointCoordinates> {
     #altitudeUnit: AltitudeUnit;
     #altitudeStep: number;
+    #minAltitude: number;
 
     // "slot": maniglia attuale, con il suo punto controllato;
-    // "options": unità e passo della quota, oltre a quelle di
-    // HandleControl.
-    constructor(slot: HandleSlot<CartesianHandle>, { altitudeUnit, altitudeStep, ...options }: CartesianControlOptions) {
+    // "options": unità, passo e valore minimo ("minAltitude") della quota,
+    // nella sua unità, oltre a quelle di HandleControl.
+    constructor(
+        slot: HandleSlot<CartesianHandle>,
+        { altitudeUnit, altitudeStep, minAltitude, ...options }: CartesianControlOptions
+    ) {
         super(slot, Object.keys(CARTESIAN_HANDLE_COORDINATES) as CartesianMode[], options);
         this.#altitudeUnit = Object.freeze({ ...altitudeUnit });
         this.#altitudeStep = altitudeStep;
+        this.#minAltitude = minAltitude;
     }
 
     // Unità della quota.
@@ -49,14 +56,29 @@ export class CartesianControl extends HandleControl<CartesianMode, PointCoordina
         return this.#altitudeStep;
     }
 
+    // Quota minima, nella sua unità.
+    get minAltitude(): number {
+        return this.#minAltitude;
+    }
+
     // Limiti { min, max } dei campi per modalità della maniglia, nelle
     // loro unità; un estremo che manca non è un limite.
     get limits(): Record<CartesianMode, Limits> {
         return {
             latitude: POINT_LIMITS.latitudeDeg,
             longitude: POINT_LIMITS.longitudeDeg,
-            altitude: { min: POINT_LIMITS.altitude.min / this.altitudeUnit.meters }
+            altitude: { min: this.minAltitude }
         };
+    }
+
+    // La quota non scende sotto la quota minima, dai campi come con la
+    // maniglia.
+    protected override constrained(changes: Partial<PointCoordinates>): Partial<PointCoordinates> {
+        if (changes.altitude === undefined) {
+            return changes;
+        }
+        const min = this.minAltitude * this.altitudeUnit.meters;
+        return { ...changes, altitude: limited(changes.altitude, { min }) };
     }
 
     // Senza maniglia i valori sono undefined.

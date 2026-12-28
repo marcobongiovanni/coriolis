@@ -35,6 +35,9 @@ Riprenderai quando riceverai la risposta.
 ## Regole
 
 - Segui `CLAUDE.md` e `specs/ARCHITECTURE.md`.
+- Le scelte grafiche e la posizione dei controlli vengono dalle
+  specifiche. Se mancano o sono
+  ambigue, non deciderle tu: chiedile all'utente.
 - Non cambiare i requisiti in `specs/`. Puoi aggiornare solo
   `specs/MODEL.md` e i riferimenti "Nel codice:", quando cambia il codice.
   Se un requisito è ambiguo o irrealizzabile, chiedi all'utente.

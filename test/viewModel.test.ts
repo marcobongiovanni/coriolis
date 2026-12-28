@@ -109,8 +109,25 @@ describe("avvio e arresto", function () {
     it("stop è ignorato durante la simulazione", function () {
         vm.togglePlay();
         clock.tick(100);
+        expect(vm.canStop).toBe(false);
         vm.stop();
         expect(clock.isAtStart()).toBe(false);
+    });
+
+    // USER_PANEL.md, Pulsante di stop: non è attivo a simulazione ferma né
+    // in corso; lo è in pausa.
+    it("stop è attivo solo in pausa, non a simulazione ferma", function () {
+        expect(vm.canStop).toBe(false);
+        events.length = 0;
+        vm.stop();
+        expect(events).toEqual(["change"]); // Nessun Reset: solo il riallineamento delle viste
+        vm.togglePlay();
+        expect(vm.canStop).toBe(false);
+        clock.tick(100);
+        vm.togglePlay();
+        expect(vm.canStop).toBe(true);
+        vm.stop();
+        expect(vm.canStop).toBe(false);
     });
 });
 
@@ -232,6 +249,16 @@ describe("condizioni iniziali", function () {
         expect(events).toEqual(["change"]);
     });
 
+    // USER_PANEL.md, Controllo della posizione iniziale: quota in km, passo
+    // 10 km, quota minima 0 km.
+    it("il controllo della posizione iniziale ha quota in km, passo 10 km e quota minima 0 km", function () {
+        const control = vm.startPositionControl;
+        expect([control.altitudeUnit.name, control.altitudeStep, control.minAltitude]).toEqual(["km", 10, 0]);
+        expect(control.limits.altitude).toEqual({ min: 0 });
+        control.setAltitude(-5);
+        expect(control.altitude).toBe(0);
+    });
+
     it("la quota cambia la posizione iniziale", function () {
         vm.startPositionControl.setAltitude(225);
         expect(vm.startPositionControl.altitude).toBe(225);
@@ -322,6 +349,26 @@ describe("scelta della posizione iniziale sul globo", function () {
         vm.togglePickMode();
         vm.togglePlay();
         expect(vm.pickMode).toBe(false);
+    });
+
+    // USER_PANEL.md, Controllo delle particelle: i clic esclusi sono quelli
+    // durante la scelta del punto sul globo.
+    it("durante la scelta del punto il clic nella scena non cambia la particella selezionata", function () {
+        vm.particlesControl.add();
+        vm.togglePickMode();
+        vm.particlesControl.selectFromScene(1);
+        expect(vm.particlesControl.selectedId).toBe(2);
+        vm.togglePickMode();
+        vm.particlesControl.selectFromScene(1);
+        expect(vm.particlesControl.selectedId).toBe(1);
+    });
+
+    // USER_PANEL.md, Controllo delle particelle: l'avviso è un messaggio di
+    // errore.
+    it("l'avviso del controllo delle particelle è un messaggio di errore", async function () {
+        files.content = "{";
+        await vm.particlesControl.open();
+        expect(events.at(-1)).toEqual(["error", "File non valido: il testo non è in formato JSON."]);
     });
 });
 

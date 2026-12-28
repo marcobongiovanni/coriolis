@@ -30,15 +30,17 @@ The project follows the MVVM paradigm.
 ## Data flow
 - Commands go from the View to the ViewModel to the Model.
 - State goes from the Model to the ViewModel to the View.
-- The clock service is the only source of the simulated time.
+- The clock service is the only source of the simulated time
+  (**Tempo simulato**).
 - The ViewModel advances the Model at each tick of the clock. Drawing
   never advances it.
 - Reading a property must not change the state.
 - There are two implementations of the clock service: the user clock
-  (based on the Cesium clock) and the test clock (manual steps, without
-  Cesium). main.ts chooses one from the page address; the ViewModel does
+  (**Orologio utente**, based on the Cesium clock) and the test clock
+  (**Orologio di test**, manual steps, without Cesium). main.ts chooses one from the page address; the ViewModel does
   not know which one it uses.
-- The ViewModel offers the advance command only if the clock supports it.
+- The ViewModel offers the advance command (**Comando di avanzamento**)
+  only if the clock supports it.
   The View asks the ViewModel whether to show it.
 
 ## Binding
@@ -64,7 +66,7 @@ The project follows the MVVM paradigm.
 - The presentation state belongs to the ViewModel: selection, visibility,
   cameras, handles (mode and dragging), drawing scales and the
   dimensions on which other elements depend (e.g. the radius of the sphere
-  of a particle). The shapes and sizes used by a single View stay in it.
+  of a particle, **Sfera**). The shapes and sizes used by a single View stay in it.
 - Presentation elements with a pose (cameras, handles) may derive from
   SceneNode or take the pose of a node, but belong to the ViewModel.
 - Each ViewModel has one responsibility. The main one composes the others.

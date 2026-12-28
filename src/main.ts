@@ -46,14 +46,29 @@ const viewModel = new SimulationViewModel(
 
 const viewer = new Cesium.Viewer("cesiumContainer", {
     clockViewModel: new Cesium.ClockViewModel(clock),
+    // Nessun comando di Cesium nella scena (CAMERA.md, Comandi: "Non ci
+    // sono altri comandi"): né orologio e linea del tempo, né ricerca,
+    // vista iniziale, scelta 3D/2D/Columbus, scelta della mappa di base,
+    // schermo intero e aiuto. L'aiuto descriverebbe i comandi del mouse di
+    // Cesium, sostituiti da quelli di CameraRig.
     animation: false,
     timeline: false,
+    geocoder: false,
+    homeButton: false,
+    sceneModePicker: false,
+    baseLayerPicker: false,
+    fullscreenButton: false,
+    navigationHelpButton: false,
+    // Senza la scelta della mappa di base, la mappa e il terreno sono
+    // indicati qui: gli stessi che la scelta selezionava all'avvio (la
+    // prima voce di ciascun elenco), cioè le immagini aeree Bing Maps di
+    // Cesium ion (stile predefinito di fromWorldImagery: AERIAL) e
+    // l'ellissoide WGS84 senza rilievo.
+    baseLayer: Cesium.ImageryLayer.fromWorldImagery({}),
+    terrainProvider: new Cesium.EllipsoidTerrainProvider({ ellipsoid: Cesium.Ellipsoid.WGS84 }),
     // La particella selezionata è indicata dalla sfera e dal pannello.
     infoBox: false,
     selectionIndicator: false,
-    // Descriverebbe i comandi del mouse di Cesium, sostituiti da quelli di
-    // CameraRig.
-    navigationHelpButton: false,
     // Oggetti semitrasparenti (sfera, frecce, figure inattive delle
     // maniglie) disegnati dal più lontano al più vicino. Il metodo
     // predefinito di Cesium, indipendente dall'ordine, non li mostra su

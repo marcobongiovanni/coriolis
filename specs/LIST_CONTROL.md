@@ -48,7 +48,7 @@ visibili all'esterno del file.
 - **Figura dell'elemento**: figura che rappresenta un elemento nella scena
   e su cui si può fare clic per selezionarlo.
 
-- **Sezione dell'elenco**: sezione del pannello che contiene la
+- **Sezione del pannello**: sezione del pannello che contiene la
   **Casella di elenco** e i pulsanti.
 
 - **Condizione di modifica dell'insieme**: condizione in cui si possono
@@ -68,6 +68,14 @@ visibili all'esterno del file.
 
 - **Condizione di salvataggio**: condizione in cui si può salvare il
   **File dell'elenco**.
+
+- **Clic esclusi**: situazioni in cui un clic nella scena non cambia la
+  selezione.
+  Nel codice: `isClickExcluded`, `ListControl.selectFromScene`.
+
+- **Avviso**: modo in cui l'applicazione mostra all'utente un problema del
+  controllo.
+  Nel codice: `showNotice`.
 
 ## Pannello
 
@@ -89,14 +97,18 @@ visibili all'esterno del file.
 - **Pulsante Apri**: pulsante ("Apri...") che mostra la finestra del
   sistema operativo per scegliere un **File dell'elenco**. Gli elementi del
   file sostituiscono tutti quelli dell'insieme, senza chiedere conferma. Se
-  si annulla la scelta non cambia nulla. È attivo quando vale la
+  si annulla la scelta non cambia nulla. Se il file scelto non si può
+  leggere, compare l'**Avviso** "Non è stato possibile aprire il file." e
+  l'insieme resta com'era; se si può leggere ma il contenuto non è valido,
+  vale il **File non valido**. È attivo quando vale la
   **Condizione di modifica dell'insieme**.
 
 - **Pulsante Salva**: pulsante ("Salva...") che scrive tutti gli elementi
   dell'insieme in un **File dell'elenco**. Mostra sempre la
   **Finestra di salvataggio**; se la si annulla non viene scritto nessun
-  file. È attivo quando vale la **Condizione di salvataggio** e l'insieme
-  non è vuoto.
+  file. Se il file non si può scrivere, compare l'**Avviso** "Non è stato
+  possibile salvare il file.". È attivo quando vale la
+  **Condizione di salvataggio** e l'insieme non è vuoto.
 
 - **Finestra di salvataggio**: finestra che chiede dove salvare il
   **File dell'elenco** e propone il **Nome del file**. È quella del sistema
@@ -127,8 +139,18 @@ I pulsanti sono su due righe: "Aggiungi" e "Rimuovi", poi "Apri..." e
   - un numero non è un intero maggiore di 0 o è ripetuto;
   - `selected` non è il numero di uno degli elementi.
 
-  In questi casi compare un **Messaggio di errore** che indica il problema,
-  e l'insieme resta com'era. I dati in più sono ignorati.
+  In questi casi compare un **Avviso** con il testo "File non valido: "
+  seguito dal motivo, e l'insieme resta com'era. I motivi sono:
+  - "il testo non è in formato JSON.";
+  - "la versione del formato è sconosciuta.";
+  - "non contiene elementi.";
+  - "manca "<campo>".", con il nome del dato mancante;
+  - "<campo> deve essere <tipo atteso>.", per un valore non ammesso, anche
+    un numero che non è un intero maggiore di 0;
+  - "due elementi hanno lo stesso "number".";
+  - ""selected" non è il numero di un elemento.".
+
+  I dati in più sono ignorati.
   Nel codice: `InvalidFileError`, `FileData`.
 
 ## Scena
@@ -140,14 +162,9 @@ I pulsanti sono su due righe: "Aggiungi" e "Rimuovi", poi "Apri..." e
   il mouse ci sono più figure, conta quella in primo piano. Un clic altrove
   non cambia la selezione.
 
-- **Precedenza del clic**: un clic su una figura della **Maniglia** o durante
-  la **Scelta del punto sul globo** non cambia la selezione.
+- **Precedenza del clic**: un clic su una figura della **Maniglia**, o in una
+  delle situazioni dei **Clic esclusi**, non cambia la selezione.
 
 - **Evidenziazione**: aspetto che distingue la figura
   dell'**Elemento selezionato** da quelle degli altri elementi. È descritto
-  nella definizione della figura usata dall'istanza. Il riquadro informativo
-  e il mirino di selezione di Cesium non sono mostrati.
-
-La selezione di un altro elemento nella scena non toglie il focus al campo
-di un **Controllo con maniglia**: il campo e la **Maniglia** passano al nuovo
-**Elemento selezionato**.
+  nella definizione della figura usata dall'istanza.

@@ -40,6 +40,10 @@ Oltre a quelli comuni a ogni **Controllo con maniglia**:
 - **Passo della quota**: incremento del **Controllo di quota**, espresso
   nella **Unità della quota**.
 
+- **Quota minima**: valore minimo della **Quota** del **Punto controllato**,
+  espresso nella **Unità della quota**.
+  Nel codice: `CartesianControl.minAltitude`.
+
 ## Pannello
 
 I nomi tra virgolette sono le etichette dei campi.
@@ -54,8 +58,8 @@ I nomi tra virgolette sono le etichette dei campi.
 
 - **Controllo di quota**: campo numerico ("Quota", seguito dalla
   **Unità della quota** tra parentesi quadre) che modifica la **Quota**
-  del **Punto controllato**. Intervallo limitato [0, +∞), passo pari al
-  **Passo della quota**.
+  del **Punto controllato**. Intervallo limitato [**Quota minima**, +∞),
+  passo pari al **Passo della quota**.
 
 Caso particolare: ai poli (**Latitudine** = ±90°) il
 **Controllo di longitudine** e la **Modalità longitudine** non sono
@@ -83,10 +87,12 @@ Per ogni **Modalità** sono indicate la figura, la
     **Terna di riferimento**.
   - Curva: cerchio con centro nel **Centro della Terra** che passa per il
     **Punto di incrocio** nella direzione dell'asse Y.
-  - Variazione: angolo percorso sul cerchio, positivo verso Nord. Il
-    **Punto controllato** segue il mouse in modo leggermente approssimato,
-    perché la **Latitudine** è geodetica e non coincide con l'angolo
-    misurato dal **Centro della Terra**.
+  - Variazione: la variazione della **Latitudine** è uguale all'angolo
+    percorso sul cerchio, positivo verso Nord. Poiché la **Latitudine** è
+    geodetica e non coincide con l'angolo misurato dal
+    **Centro della Terra**, il **Punto controllato** può non trovarsi
+    esattamente sotto il mouse: questo scarto non è un requisito e non ha
+    tolleranza.
 
 - **Modalità quota**: **Modalità** che modifica la **Quota**.
   - Figura: cilindro blu, parallelo all'asse Z della

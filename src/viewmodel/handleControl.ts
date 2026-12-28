@@ -15,7 +15,8 @@
 //
 // La sezione del pannello e le etichette dei campi sono scelte da
 // PanelView. Le sottoclassi aggiungono le singole coordinate della
-// grandezza e le loro unità.
+// grandezza e le loro unità e possono ridefinire constrained, per i limiti
+// propri dell'istanza.
 // ============================================================
 
 import type { ValidatedQuantity } from "../model/validatedQuantity.ts";
@@ -76,14 +77,28 @@ export class HandleControl<M extends string, C extends object> {
     }
 
     // Modifica una o più coordinate ("changes" come nel metodo change
-    // della grandezza controllata, che le valida). Senza maniglia è ignorata
-    // (la notifica riallinea comunque le viste).
+    // della grandezza controllata, che le valida), entro i limiti
+    // dell'istanza (vedi constrained). Senza maniglia è ignorata (la
+    // notifica riallinea comunque le viste).
     change(changes: Partial<C>): void {
         if (this.#handle === null) {
             this.#notify();
             return;
         }
-        this.#edit(() => this.#handle!.target.change(changes));
+        this.#edit(() => this.#apply(changes));
+    }
+
+    // Coordinate "changes" portate entro i limiti propri dell'istanza, che
+    // si aggiungono alle regole di validità della grandezza. Senza limiti
+    // propri restano come sono.
+    protected constrained(changes: Partial<C>): Partial<C> {
+        return changes;
+    }
+
+    // Applica alla grandezza controllata le coordinate "changes", entro i
+    // limiti dell'istanza.
+    #apply(changes: Partial<C>): void {
+        this.#handle!.target.change(this.constrained(changes));
     }
 
     // Vero se il campo della modalità "mode" è attivo.
@@ -140,8 +155,9 @@ export class HandleControl<M extends string, C extends object> {
     // Trascinamento: "offset" è lo spostamento dall'inizio nella modalità
     // attiva, in gradi sugli angoli e in metri sulle lunghezze.
     drag(offset: number): void {
-        if (this.#dragging) {
-            this.#edit(() => this.#handle!.drag(offset));
+        const changes = this.#handle?.dragChanges(offset);
+        if (changes !== undefined) {
+            this.#edit(() => this.#apply(changes as Partial<C>));
         }
     }
 

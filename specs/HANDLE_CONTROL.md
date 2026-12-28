@@ -6,6 +6,9 @@ controllo sono due, descritti in CARTESIAN_CONTROL.md (punto) e in
 SPHERICAL_CONTROL.md (vettore): ognuno aggiunge solo ciò che lo
 distingue. I termini in grassetto rimandano alla loro definizione, che
 può essere in questo file o altrove.
+Le definizioni della sezione 'Interfaccia' sono visibili all'esterno del
+file. Quelle delle sezioni 'Pannello' e 'Scena' sono visibili solo in
+CARTESIAN_CONTROL.md e SPHERICAL_CONTROL.md.
 
 ## Interfaccia
 
@@ -62,6 +65,9 @@ Il suo intervallo di valori può essere:
 
 Un valore che non è un numero finito è ignorato: la coordinata conserva il
 valore precedente.
+
+Ogni campo mostra il valore con al massimo 3 cifre decimali, senza zeri
+finali.
 
 ## Scena
 

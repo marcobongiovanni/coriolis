@@ -79,22 +79,26 @@ export class ControlHandle<M extends string, Q extends ValidatedQuantity<any>> {
     }
 
     // Inizia il trascinamento nella modalità attiva: memorizza le
-    // coordinate a cui si sommano gli spostamenti (vedi drag).
+    // coordinate a cui si sommano gli spostamenti (vedi dragChanges).
     beginDrag(): void {
         this.#dragStart = this.#mode === null ? undefined : this.target.coordinates;
     }
 
-    // Sposta la grandezza di "offset" dall'inizio del trascinamento nella
-    // modalità attiva: gradi sugli angoli, metri sulle lunghezze.
-    drag(offset: number): void {
-        if (this.dragging) {
-            const name = this.#coordinateNames[this.#mode!];
-            this.target.change({ [name]: this.#dragStart![name] + this.variation(offset) });
+    // Modifica della grandezza (come in ValidatedQuantity.change) che la
+    // sposta di "offset" dall'inizio del trascinamento nella modalità
+    // attiva: gradi sugli angoli, metri sulle lunghezze. Fuori da un
+    // trascinamento è undefined. Non modifica la grandezza: la modifica
+    // spetta al controllo (vedi HandleControl.drag).
+    dragChanges(offset: number): Record<string, number> | undefined {
+        if (!this.dragging) {
+            return undefined;
         }
+        const name = this.#coordinateNames[this.#mode!];
+        return { [name]: this.#dragStart![name] + this.variation(offset) };
     }
 
     // Variazione della coordinata della modalità attiva, nella sua unità,
-    // per uno spostamento "offset" (vedi drag).
+    // per uno spostamento "offset" (vedi dragChanges).
     variation(offset: number): number {
         return offset;
     }

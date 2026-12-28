@@ -76,11 +76,11 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/particleViewModel.ts` | ViewModel | `ParticleViewModel`: visibilità degli elementi di una particella e suo stato a ogni istante in coordinate ECEF. |
 | `src/viewmodel/observable.ts` | ViewModel | `Observable`: notifica di eventi con nome, usata da `SimulationViewModel`. |
 | `src/viewmodel/immutable.ts` | ViewModel | `deepFreeze`: rende in sola lettura lo stato dato alle viste. |
-| `src/viewmodel/listControl.ts` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (la selezione è suo stato), li salva in un file e li riapre (vedi `specs/LIST_CONTROL.md`). |
+| `src/viewmodel/listControl.ts` | ViewModel | `ListControl`: controllo a elenco generico, che aggiunge, toglie e seleziona gli elementi di un insieme (la selezione è suo stato, anche con il clic nella scena, salvo nei clic esclusi), li salva in un file e li riapre; i problemi sono mostrati con l'avviso scelto dall'istanza (vedi `specs/LIST_CONTROL.md`). |
 | `src/persistence/listFile.ts`, `fileData.ts`, `particleData.ts` | Persistence | File JSON di un controllo a elenco: formato comune, lettura controllata dei dati (`FileData`, `InvalidFileError`) e dati di una particella. |
-| `src/viewmodel/handleControl.ts` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, stato e trascinamento della maniglia (vedi `specs/HANDLE_CONTROL.md`). |
+| `src/viewmodel/handleControl.ts` | ViewModel | `HandleControl`: parte comune ai controlli con campi e maniglia: condizione di attivazione, effetto della modifica, limiti propri dell'istanza, stato e trascinamento della maniglia (vedi `specs/HANDLE_CONTROL.md`). |
 | `src/viewmodel/handleSlot.ts` | ViewModel | `HandleSlot`: maniglia a cui è collegato un controllo; solo chi crea il controllo può cambiarla. |
-| `src/viewmodel/cartesianControl.ts` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato (vedi `specs/CARTESIAN_CONTROL.md`). |
+| `src/viewmodel/cartesianControl.ts` | ViewModel | `CartesianControl`: controllo cartesiano generico di un punto controllato, con unità, passo e quota minima della quota (vedi `specs/CARTESIAN_CONTROL.md`). |
 | `src/viewmodel/sphericalControl.ts` | ViewModel | `SphericalControl`: controllo sferico generico di un vettore controllato (vedi `specs/SPHERICAL_CONTROL.md`). |
 | `src/viewmodel/controlHandle.ts` | ViewModel | `ControlHandle`: parte comune alle maniglie: posa della terna di riferimento, modalità, dimensione e trascinamento. |
 | `src/viewmodel/cartesianHandle.ts` | ViewModel | `CartesianHandle`: maniglia cartesiana, che modifica latitudine, longitudine o quota di un punto controllato. |

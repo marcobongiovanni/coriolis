@@ -75,4 +75,29 @@ describe("posizione di una nuova particella", function () {
         expect(new Set(items.map((particle) => particle.startPosition.latitudeDeg)).size).toBeGreaterThan(1);
         expect(minSpacing(simulation)).toBeGreaterThanOrEqual(2);
     });
+
+    // USER_PANEL.md, Regola di creazione delle particelle: il parallelo
+    // successivo è spostato di un arco la cui corda è di 3 raggi, verso Sud
+    // se la Latitudine è positiva, verso Nord se è nulla o negativa.
+    // Riempito il parallelo di partenza, la prima particella del successivo
+    // è sullo stesso meridiano della particella vicina, cioè l'ultima
+    // aggiunta sul parallelo di partenza, da cui parte la ricerca.
+    it.each([
+        [true, 60], [true, 30], [true, 0], [true, -45], [true, -75],
+        [false, 60], [false, 30], [false, 0], [false, -45], [false, -75]
+    ])("il parallelo successivo ha il centro a 3 raggi (Terra sferica: %s, latitudine %d°)", function (spherical, latitude) {
+        const simulation = createSimulation({ spherical, latitude, longitude: 20, altitudeKm: 0 });
+        // Riempie il parallelo di partenza con particelle una accanto all'altra.
+        let count = 0;
+        while (simulation.particles.items.at(-1)!.startPosition.latitudeDeg === latitude) {
+            addParticles(simulation, 1);
+            count++;
+            expect(count).toBeLessThan(400);
+        }
+        const [neighbor, next] = simulation.particles.items.slice(-2);
+        expect(Math.sign(next.startPosition.latitudeDeg - latitude)).toBe(latitude > 0 ? -1 : 1);
+        expect(next.startPosition.longitudeDeg).toBeCloseTo(neighbor.startPosition.longitudeDeg, 9);
+        expect(next.startPosition.altitude).toBe(0);
+        expect(spacing(simulation, neighbor, next)).toBeCloseTo(3, 6);
+    });
 });

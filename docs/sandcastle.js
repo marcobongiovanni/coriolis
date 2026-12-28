@@ -1729,7 +1729,7 @@ class PanelView {
         this.#bind(() => {
             setIcon(play, vm.running ? ICON_PAUSE : ICON_PLAY, vm.running ? "Pausa" : "Avvia");
             play.disabled = !vm.canTogglePlay;
-            stop.disabled = !vm.editable;
+            stop.disabled = !vm.canStop;
         });
 
         section.append(element("div", { className: "sim-buttons" }, [play, stop]));
@@ -3126,7 +3126,7 @@ class SceneView {
         for (const picked of this.#viewer.scene.drillPick(position, SPHERE_PICK_LIMIT)) {
             const [particle] = views.find(([, view]) => view.ownsSphere(picked)) ?? [];
             if (particle) {
-                this.#vm.particlesControl.select(particle.id);
+                this.#vm.particlesControl.selectFromScene(particle.id);
                 return;
             }
         }
@@ -3301,11 +3301,12 @@ class ControlHandle {
         this.#dragStart = this.#mode === null ? undefined : this.target.coordinates;
     }
 
-    drag(offset) {
-        if (this.dragging) {
-            const name = this.#coordinateNames[this.#mode];
-            this.target.change({ [name]: this.#dragStart[name] + this.variation(offset) });
+    dragChanges(offset) {
+        if (!this.dragging) {
+            return undefined;
         }
+        const name = this.#coordinateNames[this.#mode];
+        return { [name]: this.#dragStart[name] + this.variation(offset) };
     }
 
     variation(offset) {
@@ -3368,7 +3369,15 @@ class HandleControl {
             this.#notify();
             return;
         }
-        this.#edit(() => this.#handle.target.change(changes));
+        this.#edit(() => this.#apply(changes));
+    }
+
+    constrained(changes) {
+        return changes;
+    }
+
+    #apply(changes) {
+        this.#handle.target.change(this.constrained(changes));
     }
 
     isFieldActive(mode) {
@@ -3407,8 +3416,9 @@ class HandleControl {
     }
 
     drag(offset) {
-        if (this.#dragging) {
-            this.#edit(() => this.#handle.drag(offset));
+        const changes = this.#handle?.dragChanges(offset);
+        if (changes !== undefined) {
+            this.#edit(() => this.#apply(changes));
         }
     }
 
@@ -3424,11 +3434,16 @@ class HandleControl {
 class CartesianControl extends HandleControl {
     #altitudeUnit;
     #altitudeStep;
+    #minAltitude;
 
-    constructor(slot, { altitudeUnit, altitudeStep, ...options }) {
+    constructor(
+        slot,
+        { altitudeUnit, altitudeStep, minAltitude, ...options }
+    ) {
         super(slot, Object.keys(CARTESIAN_HANDLE_COORDINATES), options);
         this.#altitudeUnit = Object.freeze({ ...altitudeUnit });
         this.#altitudeStep = altitudeStep;
+        this.#minAltitude = minAltitude;
     }
 
     get altitudeUnit() {
@@ -3439,12 +3454,24 @@ class CartesianControl extends HandleControl {
         return this.#altitudeStep;
     }
 
+    get minAltitude() {
+        return this.#minAltitude;
+    }
+
     get limits() {
         return {
             latitude: POINT_LIMITS.latitudeDeg,
             longitude: POINT_LIMITS.longitudeDeg,
-            altitude: { min: POINT_LIMITS.altitude.min / this.altitudeUnit.meters }
+            altitude: { min: this.minAltitude }
         };
+    }
+
+    constrained(changes) {
+        if (changes.altitude === undefined) {
+            return changes;
+        }
+        const min = this.minAltitude * this.altitudeUnit.meters;
+        return { ...changes, altitude: limited(changes.altitude, { min }) };
     }
 
     get latitudeDeg() {
@@ -3630,11 +3657,13 @@ class ListControl {
     #edit;
     #onSelect;
     #notify;
+    #isClickExcluded;
+    #showNotice;
     #file;
 
     constructor(
         list,
-        { baseName, create, isActive, edit, onSelect, notify, file }
+        { baseName, create, isActive, edit, onSelect, notify, isClickExcluded, showNotice, file }
     ) {
         this.#list = list;
         this.#baseName = baseName;
@@ -3644,6 +3673,8 @@ class ListControl {
         this.#edit = edit;
         this.#onSelect = onSelect;
         this.#notify = notify;
+        this.#isClickExcluded = isClickExcluded;
+        this.#showNotice = showNotice;
         this.#file = file;
     }
 
@@ -3693,19 +3724,25 @@ class ListControl {
         this.#notify();
     }
 
+    selectFromScene(id) {
+        if (!this.#isClickExcluded()) {
+            this.select(id);
+        }
+    }
+
     async open() {
         if (!this.canEdit) {
             return;
         }
-        const { service, showError } = this.#file;
-        showError(undefined);
+        const { service } = this.#file;
+        this.#showNotice(undefined);
         try {
             const text = await service.open();
             if (text !== undefined) {
                 this.#replaceWithFile(text);
             }
         } catch (error) {
-            this.#showExpectedError(error, FileAccessError, "Non è stato possibile aprire il file.");
+            this.#noticeExpectedError(error, FileAccessError, "Non è stato possibile aprire il file.");
         }
     }
 
@@ -3713,16 +3750,16 @@ class ListControl {
         if (!this.canSave) {
             return;
         }
-        const { service, fileName, writeItem, showError } = this.#file;
+        const { service, fileName, writeItem } = this.#file;
         const text = formatListFile({
             entries: this.#list.entries.map(({ id, item }) => ({ id: id, data: writeItem(item) })),
             selectedId: this.selectedId
         });
-        showError(undefined);
+        this.#showNotice(undefined);
         try {
             await service.save(fileName, text);
         } catch (error) {
-            this.#showExpectedError(error, FileAccessError, "Non è stato possibile salvare il file.");
+            this.#noticeExpectedError(error, FileAccessError, "Non è stato possibile salvare il file.");
         }
     }
 
@@ -3735,7 +3772,7 @@ class ListControl {
             selectedId = content.selectedId;
             entries = content.entries.map(({ id, data }) => ({ id: id, item: readItem(data, id) }));
         } catch (error) {
-            this.#showExpectedError(error, InvalidFileError, `File non valido: ${(error).message}`);
+            this.#noticeExpectedError(error, InvalidFileError, `File non valido: ${(error).message}`);
             return;
         }
         this.#changeList(() => {
@@ -3744,11 +3781,11 @@ class ListControl {
         });
     }
 
-    #showExpectedError(error, expected, message) {
+    #noticeExpectedError(error, expected, message) {
         if (!(error instanceof expected)) {
             throw error;
         }
-        this.#file.showError(message);
+        this.#showNotice(message);
     }
 
     #changeList(change) {
@@ -3842,6 +3879,8 @@ class ParticleHandles {
 
 const PLACEMENT_SPACING = 3 * SPHERE_RADIUS;
 
+const LATITUDE_BISECTIONS = 64;
+
 function startSphereCenter({ latitudeDeg, longitudeDeg, altitude }, earthModel) {
     const surfacePoint = Cesium.Cartesian3.fromDegrees(longitudeDeg, latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
     const position = earthModel.pointAboveSurface(surfacePoint, altitude, new Cesium.Cartesian3());
@@ -3853,6 +3892,27 @@ function chordAngleDeg(chord, circleRadius) {
     return sine <= 1 ? Cesium.Math.toDegrees(2 * Math.asin(sine)) : undefined;
 }
 
+function nextParallelLatitude(point, direction, earthModel) {
+    const center = startSphereCenter(point, earthModel);
+    const chord = (deltaDeg) => Cesium.Cartesian3.distance(
+        startSphereCenter({ ...point, latitudeDeg: point.latitudeDeg + direction * deltaDeg }, earthModel), center
+    );
+    let lo = 0;
+    let hi = 90 - direction * point.latitudeDeg;
+    if (chord(hi) < PLACEMENT_SPACING) {
+        return undefined;
+    }
+    for (let i = 0; i < LATITUDE_BISECTIONS; i++) {
+        const mid = 0.5 * (lo + hi);
+        if (chord(mid) < PLACEMENT_SPACING) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return point.latitudeDeg + direction * hi;
+}
+
 function freePositionNear(neighbor, particles, earthModel) {
     const start = neighbor.startPosition.coordinates;
     const occupied = particles.map((particle) =>
@@ -3861,13 +3921,10 @@ function freePositionNear(neighbor, particles, earthModel) {
         Cesium.Cartesian3.distance(center, other) >= 2 * SPHERE_RADIUS);
 
     const towardsEquator = start.latitudeDeg > 0 ? -1 : 1;
-    const latitudeStep = chordAngleDeg(
-        PLACEMENT_SPACING, Cesium.Cartesian3.magnitude(startSphereCenter(start, earthModel))
-    );
     for (
         let latitudeDeg = start.latitudeDeg;
-        Math.abs(latitudeDeg) <= 90;
-        latitudeDeg += towardsEquator * latitudeStep
+        latitudeDeg !== undefined;
+        latitudeDeg = nextParallelLatitude({ ...start, latitudeDeg }, towardsEquator, earthModel)
     ) {
         const { x, y } = startSphereCenter({ ...start, latitudeDeg }, earthModel);
         const longitudeStep = chordAngleDeg(PLACEMENT_SPACING, Math.hypot(x, y));
@@ -4087,6 +4144,8 @@ class SimulationViewModel {
             create: () => this.#createParticle(),
             onSelect: () => this.#followSelection(),
             notify: () => this.#refreshFrame(),
+            isClickExcluded: () => this.pickMode,
+            showNotice: (message) => this.#events.emit("error", message),
             file: {
                 service: requireImplementation(files, FileService),
                 fileName: PARTICLES_FILE_NAME,
@@ -4096,12 +4155,12 @@ class SimulationViewModel {
                     velocity: particle.velocity.ecef.coordinates,
                     visibility: this.#particleViewModels.get(particle).visibility
                 }),
-                readItem: (data, id) => this.#readParticle(data, id),
-                showError: (message) => this.#events.emit("error", message)
+                readItem: (data, id) => this.#readParticle(data, id)
             }
         });
         this.#startPositionControl = new CartesianControl(this.#handleSlots.position, {
-            altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10, ...atStart
+            altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10,
+            minAltitude: POINT_LIMITS.altitude.min / METERS_PER_KM, ...atStart
         });
         this.#velocityControls = Object.freeze(bySystem((system) => new SphericalControl(this.#handleSlots.velocities[system], {
             magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
@@ -4145,6 +4204,10 @@ class SimulationViewModel {
 
     get editableAtStart() {
         return this.editable && this.#clock.isAtStart();
+    }
+
+    get canStop() {
+        return this.editable && !this.#clock.isAtStart();
     }
 
     get sphericalEarth() {
@@ -4237,6 +4300,10 @@ class SimulationViewModel {
     }
 
     stop() {
+        if (!this.canStop) {
+            this.#events.emit("change");
+            return;
+        }
         this.#editSetup(() => this.#hideError());
     }
 
@@ -4438,9 +4505,16 @@ const viewer = new Cesium.Viewer("cesiumContainer", {
     clockViewModel: new Cesium.ClockViewModel(clock),
     animation: false,
     timeline: false,
+    geocoder: false,
+    homeButton: false,
+    sceneModePicker: false,
+    baseLayerPicker: false,
+    fullscreenButton: false,
+    navigationHelpButton: false,
+    baseLayer: Cesium.ImageryLayer.fromWorldImagery({}),
+    terrainProvider: new Cesium.EllipsoidTerrainProvider({ ellipsoid: Cesium.Ellipsoid.WGS84 }),
     infoBox: false,
     selectionIndicator: false,
-    navigationHelpButton: false,
     orderIndependentTranslucency: false
 });
 

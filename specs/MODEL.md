@@ -13,8 +13,8 @@ Convenzioni del diagramma:
   `-->` riferimento (usa senza possedere);
 - `<<strategy>>`: oggetto che non è una classe (modelli di Terra);
 - i campi `eci`/`ecef` indicano una coppia di oggetti, uno per sistema
-  (vedi `bySystem`): assoluto (figlio di World) e relativo (figlio della
-  Terra).
+  (vedi `bySystem`): assoluto (figlio di World) e relativo (figlio del
+  Nodo Terra).
 
 ```mermaid
 classDiagram
@@ -182,16 +182,16 @@ classDiagram
 
 Relazioni padre-figlio costruite da `Simulation` con `SceneNode.addChild`.
 Ogni nodo ha la posa espressa nel sistema del padre: World è il sistema
-ECI, la Terra il sistema ECEF. I nodi con bordo doppio sono uno per ogni
+ECI, il Nodo Terra il sistema ECEF. I nodi con bordo doppio sono uno per ogni
 particella: sono aggiunti e tolti con lei (`Particle.sceneNodes`).
 
 ```mermaid
 flowchart TB
     world["World (SceneNode, ECI)"]
-    earth["Terra (Earth, ECEF)"]
+    earth["Nodo Terra (Earth, ECEF)"]
     world --> earth
-    world --> axis["Asse di rotazione (RotationAxis)"]
-    world --> particle[["Particella (Particle)"]]
+    world --> axis["Nodo Asse di rotazione (RotationAxis)"]
+    world --> particle[["Nodo Particella (Particle)"]]
     world --> frameAbs[["Terna locale assoluta (EnuFrame)"]]
     world --> trajAbs[["Traiettoria assoluta (Trajectory)"]]
     world --> arrowAbs[["Freccia della velocità assoluta (VectorQuantity)"]]

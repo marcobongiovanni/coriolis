@@ -135,6 +135,8 @@ export class SimulationViewModel {
             create: () => this.#createParticle(),
             onSelect: () => this.#followSelection(),
             notify: () => this.#refreshFrame(),
+            isClickExcluded: () => this.pickMode,
+            showNotice: (message) => this.#events.emit("error", message),
             file: {
                 service: requireImplementation(files, FileService),
                 fileName: PARTICLES_FILE_NAME,
@@ -144,12 +146,13 @@ export class SimulationViewModel {
                     velocity: particle.velocity.ecef.coordinates,
                     visibility: this.#particleViewModels.get(particle)!.visibility
                 }),
-                readItem: (data, id) => this.#readParticle(data, id),
-                showError: (message) => this.#events.emit("error", message)
+                readItem: (data, id) => this.#readParticle(data, id)
             }
         });
+        // Quota minima: quella della posizione iniziale nel modello (0 km).
         this.#startPositionControl = new CartesianControl(this.#handleSlots.position, {
-            altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10, ...atStart
+            altitudeUnit: { name: "km", meters: METERS_PER_KM }, altitudeStep: 10,
+            minAltitude: POINT_LIMITS.altitude.min / METERS_PER_KM, ...atStart
         });
         this.#velocityControls = Object.freeze(bySystem((system) => new SphericalControl(this.#handleSlots.velocities[system], {
             magnitudeUnit: { name: "km/h" }, magnitudeStep: 100, ...atStart
@@ -202,17 +205,27 @@ export class SimulationViewModel {
         return this.#clock.running;
     }
 
-    // Il modello di Terra si modifica solo a simulazione ferma o in
-    // pausa (le altre condizioni iniziali solo a t = 0, vedi
-    // editableAtStart).
+    // Stato della simulazione (SIMULATION.md): ferma a t = 0, in corso
+    // mentre il tempo simulato scorre, in pausa a t > 0 con il tempo fermo.
+
+    // Il modello di Terra si modifica solo a simulazione non in corso:
+    // ferma o in pausa (le altre condizioni iniziali solo a simulazione
+    // ferma, vedi editableAtStart).
     get editable(): boolean {
         return !this.running;
     }
 
     // L'insieme delle particelle e la loro posizione e velocità iniziale
-    // si modificano solo a simulazione ferma a t = 0: non in pausa né durante la simulazione.
+    // si modificano solo a simulazione ferma: non in pausa né durante la
+    // simulazione.
     get editableAtStart(): boolean {
         return this.editable && this.#clock.isAtStart();
+    }
+
+    // Vero se si può eseguire lo stop (Reset): solo in pausa, non a
+    // simulazione ferma né in corso.
+    get canStop(): boolean {
+        return this.editable && !this.#clock.isAtStart();
     }
 
     // Modello di Terra: sfera (true) o ellissoide (false).
@@ -343,8 +356,13 @@ export class SimulationViewModel {
     }
 
     // Stop = Reset: riporta la simulazione a t = 0 con le condizioni
-    // iniziali correnti.
+    // iniziali correnti. Solo in pausa (vedi canStop); altrimenti è
+    // ignorato (la notifica riallinea comunque le viste).
     stop(): void {
+        if (!this.canStop) {
+            this.#events.emit("change");
+            return;
+        }
         this.#editSetup(() => this.#hideError());
     }
 

@@ -32,9 +32,8 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
 
 - **Nodo Terra**: **Nodo di scena** che rappresenta la **Terra**. Il suo
   sistema di coordinate è **ECEF**, quindi ruota rispetto a **World**
-  attorno all'**Asse di rotazione**. È raffigurato dal globo di Cesium,
-  che ha sempre la forma dell'**Ellissoide WGS84**, anche con la
-  **Terra sferica**. Figlio di **World**. Figli,
+  attorno all'**Asse di rotazione**. È raffigurato dal **Globo**. Figlio di
+  **World**. Figli,
   per ogni elemento dell'**Insieme delle particelle**:
   **Terna locale relativa**,
   **Traiettoria relativa**, **Freccia della velocità relativa**,
@@ -58,21 +57,26 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
 
 - **Sfera**: forma geometrica con cui la **Particella** è disegnata
   nella scena. Il termine indica sempre la forma disegnata, mai
-  l'oggetto fisico. Ha raggio fisso, che non entra nella dinamica, ed è
-  appoggiata sulla **Particella** lungo la **Normale locale**. È arancione,
+  l'oggetto fisico. Ha raggio fisso di 125 km, uguale per tutte le
+  particelle, che non entra nella dinamica, ed è
+  appoggiata sulla **Particella** lungo la **Normale locale**, verso
+  l'esterno. È arancione,
   con opacità 0.85 per la **Particella selezionata** e 0.4 per le altre.
   Nel codice: `SPHERE_RADIUS`, `ParticleViewModel.radius` (la **Sfera**
   appartiene al ViewModel, non al **Nodo Particella**).
 
 - **Centro della sfera**: punto che rappresenta il centro della **Sfera**.
   Si trova ad un raggio di distanza dalla **Particella** lungo la
-  **Normale locale**. Sono disegnate rispetto a questo punto ogni
+  **Normale locale**, verso l'esterno. Sono disegnate rispetto a questo punto ogni
   **Freccia**, ogni **Traiettoria**, la **Terna locale assoluta** e la
   **Terna locale relativa**, i cui **Nodi di scena** sono riferiti alla
   **Particella**. Vi si riferisce anche l'**Inquadratura iniziale**.
   Nel codice: `sphereCenterAt`, `placedAtSphereCenter`.
 
 ## Elementi della scena
+
+- **Globo**: rappresentazione della **Terra**, disegnata da Cesium, con la
+  forma dell'**Ellissoide WGS84** anche per la **Terra sferica**.
 
 - **Freccia**: rappresentazione a forma di freccia di una grandezza
   vettoriale della **Particella**. E' disegnata lungo la direzione
@@ -97,7 +101,9 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   sua proiezione sul piano perpendicolare alla **Normale locale** nella
   **Particella**. La sua lunghezza è proporzionale al modulo di questa
   componente: 8000 km per ogni m/s². Con **Velocità relativa** orizzontale il
-  modulo vale 2·`OMEGA`·v·sin φ, con φ la latitudine: ai poli la freccia è
+  modulo vale 2·`OMEGA`·v·sin φ, con φ l'angolo tra la **Normale locale** e
+  il **Piano equatoriale** (uguale alla **Latitudine** per la
+  **Terra ellissoidale**): ai poli la freccia è
   lunga circa il doppio della **Freccia della velocità relativa**,
   all'equatore è nulla. E' nascosta per valori inferiori a 10⁻⁴ m/s². Figlia
   del **Nodo Terra**.
@@ -130,8 +136,21 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   Nel codice: `particle.trajectories.ecef`.
 
 - **Linea dell'asse di rotazione**: rappresentazione
-  dell'**Asse di rotazione** (viola). È formata da due tratti, che vanno da
-  ciascun polo dell'**Ellissoide WGS84** verso lo spazio fino a 9000 km
-  dal **Centro della Terra**: la parte interna al globo non è disegnata.
+  dell'**Asse di rotazione** (viola). È formata da due tratti, che vanno dai
+  due punti in cui l'**Asse di rotazione** attraversa
+  l'**Ellissoide WGS84** verso lo spazio fino a 9000 km dal
+  **Centro della Terra**: la parte interna al **Globo** non è disegnata.
   Nel codice: `SceneView.#addRotationAxis` (disegna il
   **Nodo Asse di rotazione**).
+
+## Elementi di Cesium non mostrati
+
+Della scena di Cesium non sono mostrati:
+- il riquadro informativo e il mirino di selezione;
+- il pannello di aiuto "?", che descrive i comandi predefiniti della
+  telecamera (disattivati, vedi CAMERA.md).
+
+Con il token predefinito di Cesium ion la scena mostra l'avviso di Cesium
+sul token.
+
+Nel codice: opzioni del `Viewer` in `main.ts`.

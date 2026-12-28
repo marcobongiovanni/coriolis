@@ -163,7 +163,9 @@ const SLIDING_CASES: ReferenceCase[] = [
         { latitude: -44.248, longitude: 199.412, altitude: 0, relativeSpeed: 36 }]
 ];
 
-// Velocità assolute appena sotto e appena sopra la soglia del distacco.
+// Velocità assolute sotto e sopra la soglia del distacco, di circa lo 0.1%
+// (i casi entro la tolleranza di ±2 km/h sono più avanti, in "soglia del
+// distacco").
 const DETACHMENT_CASES: ReferenceCase[] = [
     ["sfera, sotto la soglia", SPHERE, 0, absolute(28446.7), 2720.6, { altitude: 0 }],
     ["sfera, sopra la soglia", SPHERE, 0, absolute(28503.7), 2720.6, { altitude: 25.2 }],
@@ -550,5 +552,114 @@ describe("orologio di test: casi di riferimento", function () {
             latitude: latitudeDeg, longitude: longitudeDeg, altitude: altitudeKm,
             relativeSpeed: speedEcefKmh, absoluteSpeed: speedEciKmh
         }, { angle: 0.005, altitude: 0.05, speed: 0.5 });
+    });
+});
+
+// --------------------------------------------------
+// Soglia del distacco (SIMULATION.md, "Distacco" e "Soglia del distacco")
+// --------------------------------------------------
+
+// Tolleranza della Soglia del distacco [km/h].
+const DETACHMENT_THRESHOLD_TOLERANCE = 2;
+
+// Soglia del distacco con la Terra sferica [km/h]: non dipende dal punto
+// né dalla direzione.
+const SPHERE_DETACHMENT_THRESHOLD = 28475;
+
+// Soglia del distacco con la Terra ellissoidale [km/h], dalla tabella di
+// SIMULATION.md: Latitudine [°], verso Est o Ovest, verso Nord o Sud.
+const ELLIPSOID_DETACHMENT_THRESHOLDS: [latitude: number, eastWest: number, northSouth: number][] = [
+    [0, 28482.5, 28387.0],
+    [30, 28500.9, 28429.1],
+    [45, 28519.3, 28471.4],
+    [60, 28537.9, 28513.8],
+    [90, 28556.4, 28556.4]
+];
+
+// Durata dopo la quale si guarda se la particella si è staccata [s]: due
+// passi di integrazione, abbastanza pochi perché sull'ellissoide la
+// velocità e la soglia non cambino in modo apprezzabile.
+const DETACHMENT_CHECK_SECONDS = 4;
+
+describe("soglia del distacco: Velocità assoluta orizzontale sulla superficie", function () {
+    const WEST = 270;
+    const SOUTH = 180;
+    // [nome, Terra sferica, latitudine, azimuth della Velocità assoluta, soglia]
+    const CASES: [string, boolean, number, number, number][] = [
+        ...[0, 45, -60, 90].flatMap((latitude) => [NORTH, EAST].map((azimuth): [string, boolean, number, number, number] => [
+            `sfera, ${latitude}°, azimuth ${azimuth}°`, SPHERE, latitude, azimuth, SPHERE_DETACHMENT_THRESHOLD
+        ])),
+        ...ELLIPSOID_DETACHMENT_THRESHOLDS.flatMap(([latitude, eastWest, northSouth]) => [
+            [EAST, eastWest], [WEST, eastWest], [NORTH, northSouth], [SOUTH, northSouth]
+        ].map(([azimuth, threshold]): [string, boolean, number, number, number] => [
+            `ellissoide, ${latitude}°, azimuth ${azimuth}°`, ELLIPSOID, latitude, azimuth, threshold
+        ]))
+    ];
+
+    it.each(CASES)("%s: sotto la soglia scivola, sopra si stacca", function (name, spherical, latitude, azimuth, threshold) {
+        const below = createGrounded(spherical, latitude, absolute(threshold - DETACHMENT_THRESHOLD_TOLERANCE, azimuth));
+        advance(below, DETACHMENT_CHECK_SECONDS);
+        expect(below.particles.items[0].state.altitude).toBeLessThanOrEqual(ZERO_ALTITUDE_ROUNDING);
+
+        const above = createGrounded(spherical, latitude, absolute(threshold + DETACHMENT_THRESHOLD_TOLERANCE, azimuth));
+        advance(above, DETACHMENT_CHECK_SECONDS);
+        expect(above.particles.items[0].state.altitude).toBeGreaterThan(ZERO_ALTITUDE_ROUNDING);
+    });
+
+    // SIMULATION.md, Scivolamento: il Riquadro di stato mostra Quota 0.0 km.
+    it.each([
+        ["sfera, ferma rispetto alla Terra a 45°", SPHERE, 45, relative(0)],
+        ["sfera, sotto la soglia verso Est sull'equatore", SPHERE, 0, absolute(SPHERE_DETACHMENT_THRESHOLD - 2, EAST)],
+        ["ellissoide, 1000 km/h verso Nord a 45°", ELLIPSOID, 45, relative(1000)],
+        ["ellissoide, sotto la soglia verso Nord sull'equatore", ELLIPSOID, 0, absolute(28387.0 - 2)]
+    ] as [string, boolean, number, SimulationOptions][])("%s: durante lo scivolamento la quota mostrata è 0.0 km", function (
+        name, spherical, latitude, velocity
+    ) {
+        const simulation = createGrounded(spherical, latitude, velocity);
+        // Mostrata con 1 cifra decimale, senza segno se è zero (vedi
+        // PanelView): "0.0" per ogni valore entro mezza cifra da zero.
+        advance(simulation, 2700, () => {
+            expectWithin(statusOf(simulation).altitudeKm, 0, 0.05, `quota a ${simulation.time} s`);
+        });
+    });
+});
+
+// Casi misurati dal certificatore nell'app con l'orologio di test, con le
+// quote calcolate da un'integrazione indipendente. Una particella a
+// Longitudine 0° e Quota 0 km, con Velocità assoluta di Elevazione 0°.
+describe("soglia del distacco: casi della certificazione con l'orologio di test", function () {
+    // Il valore misurato concordava con quello atteso all'ultima cifra
+    // mostrata (0.1 km): scarto ammesso di mezza cifra.
+    const ALTITUDE_DIGIT_TOLERANCE = 0.05; // [km]
+    const TIMES = [300, 600, 1000, 2530];  // [s]
+
+    // [Terra sferica, Latitudine, Azimuth della Velocità assoluta, modulo
+    // della Velocità assoluta [km/h], quote attese [km] agli istanti TIMES]
+    const CASES: [boolean, number, number, number, number[]][] = [
+        [SPHERE, 0, EAST, 28473.2, [0.0, 0.0, 0.0, 0.0]],
+        [SPHERE, 0, EAST, 28477.2, [0.06, 0.24, 0.61, 1.79]],
+        [SPHERE, 45, NORTH, 28473.2, [0.0, 0.0, 0.0, 0.0]],
+        [SPHERE, 45, NORTH, 28477.2, [0.06, 0.24, 0.61, 1.79]],
+        [ELLIPSOID, 0, EAST, 28480.5, [0.0, 0.0, 0.0, 0.0]],
+        [ELLIPSOID, 0, EAST, 28484.5, [0.06, 0.24, 0.61, 1.80]],
+        [ELLIPSOID, 45, EAST, 28517.3, [0.01, 0.46, 3.60, 34.10]],
+        [ELLIPSOID, 45, EAST, 28521.3, [0.10, 0.87, 4.71, 37.69]]
+    ];
+
+    it.each(CASES)("Terra sferica: %s, Lat %d°, Az %d°, v ECI %d km/h", function (spherical, latitude, azimuth, speed, altitudes) {
+        const { vm } = createViewModel(new TestSimulationClock(), {
+            spherical, latitude, longitude: 0, altitudeKm: 0, ...absolute(speed, azimuth)
+        });
+        TIMES.forEach((seconds, i) => {
+            const { altitudeKm } = advanceTestClock(vm, seconds);
+            expectWithin(altitudeKm!, altitudes[i], ALTITUDE_DIGIT_TOLERANCE, `quota a ${seconds} s`);
+        });
+    });
+
+    it("ellissoide, Lat 45°, Az 90°, v ECI 28521.3 km/h: Velocità ECI a 2530 s", function () {
+        const { vm } = createViewModel(new TestSimulationClock(), {
+            spherical: ELLIPSOID, latitude: 45, longitude: 0, altitudeKm: 0, ...absolute(28521.3, EAST)
+        });
+        expectWithin(advanceTestClock(vm, 2530).speedEciKmh!, 28353.6, SPEED_TOLERANCE, "velocità assoluta");
     });
 });

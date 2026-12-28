@@ -22,12 +22,14 @@ describe("controllo a elenco generico", function () {
     let files: FakeFiles;
     let errors: (string | undefined)[];
     let savable: boolean;
+    let clicksExcluded: boolean;
 
     beforeEach(function () {
         context = createControlContext();
         files = new FakeFiles();
         errors = [];
         savable = true;
+        clicksExcluded = false;
         selections = [];
         fill();
     });
@@ -42,14 +44,15 @@ describe("controllo a elenco generico", function () {
             baseName: "Elemento",
             create: () => `elemento ${++created} dopo ${control.selectedId}`,
             onSelect: () => selections.push(control.selectedId),
+            isClickExcluded: () => clicksExcluded,
+            showNotice: (message) => errors.push(message),
             // Gli elementi sono testi: nel file c'è la loro lunghezza.
             file: {
                 service: files,
                 fileName: "elementi.json",
                 isSavable: () => savable,
                 writeItem: (item) => ({ size: item.length }),
-                readItem: (data, id) => `${id}: ${data.number("size", { min: 1 })}`,
-                showError: (message) => errors.push(message)
+                readItem: (data, id) => `${id}: ${data.number("size", { min: 1 })}`
             }
         });
     }
@@ -108,6 +111,19 @@ describe("controllo a elenco generico", function () {
         expect([context.edits, context.notifications]).toEqual([2, 1]);
     });
 
+    it("il clic nella scena seleziona l'elemento, salvo nei clic esclusi", function () {
+        fill("a", "b");
+        control.selectFromScene(1);
+        expect(control.selectedId).toBe(1);
+        clicksExcluded = true;
+        control.selectFromScene(2);
+        expect(control.selectedId).toBe(1);
+        expect(selections).toEqual([1]);
+        clicksExcluded = false;
+        control.selectFromScene(2);
+        expect(control.selectedId).toBe(2);
+    });
+
     it("salva gli elementi, i numeri e la selezione", async function () {
         expect(control.canSave).toBe(false); // Insieme vuoto
         fill("a", "bb", "ccc");
@@ -152,28 +168,29 @@ describe("controllo a elenco generico", function () {
         expect(context.edits).toBe(0);
     });
 
+    // LIST_CONTROL.md, File non valido: testo "File non valido: " seguito
+    // dal motivo.
     it.each([
-        ["{", /JSON/],
-        ["[]", /contenuto.*parentesi graffe/],
-        ["null", /contenuto/],
-        [fileText({ version: 2 }), /versione/],
-        [fileText({ version: undefined }), /manca "version"/],
-        [fileText({ elements: {} }), /"elements".*parentesi quadre/],
-        [fileText({ elements: [] }), /non contiene elementi/],
-        [fileText({ elements: [7] }), /"elements\[0\]"/],
-        [fileText({ elements: [{ number: 1 }] }), /manca "elements\[0\]\.size"/],
-        [fileText({ elements: [{ number: 1, size: 0 }] }), /"elements\[0\]\.size".*maggiore o uguale a 1/],
-        [fileText({ elements: [{ number: 1, size: "3" }] }), /"elements\[0\]\.size"/],
-        [fileText({ elements: [{ number: 1.5, size: 1 }] }), /"elements\[0\]\.number".*intero/],
-        [fileText({ elements: [{ number: 0, size: 1 }] }), /"elements\[0\]\.number".*intero/],
-        [fileText({ elements: [{ number: 1, size: 1 }, { number: 1, size: 1 }] }), /stesso "number"/],
-        [fileText({ selected: 2 }), /"selected"/]
-    ])("file non valido %s: mostra il motivo e non cambia nulla", async function (text, reason) {
+        ["{", "il testo non è in formato JSON."],
+        ["[]", "il contenuto deve essere un gruppo di dati tra parentesi graffe."],
+        ["null", "il contenuto deve essere un gruppo di dati tra parentesi graffe."],
+        [fileText({ version: 2 }), "la versione del formato è sconosciuta."],
+        [fileText({ version: undefined }), 'manca "version".'],
+        [fileText({ elements: {} }), '"elements" deve essere un elenco tra parentesi quadre.'],
+        [fileText({ elements: [] }), "non contiene elementi."],
+        [fileText({ elements: [7] }), '"elements[0]" deve essere un gruppo di dati tra parentesi graffe.'],
+        [fileText({ elements: [{ number: 1 }] }), 'manca "elements[0].size".'],
+        [fileText({ elements: [{ number: 1, size: 0 }] }), '"elements[0].size" deve essere un numero maggiore o uguale a 1.'],
+        [fileText({ elements: [{ number: 1, size: "3" }] }), '"elements[0].size" deve essere un numero maggiore o uguale a 1.'],
+        [fileText({ elements: [{ number: 1.5, size: 1 }] }), '"elements[0].number" deve essere un numero intero maggiore di 0.'],
+        [fileText({ elements: [{ number: 0, size: 1 }] }), '"elements[0].number" deve essere un numero intero maggiore di 0.'],
+        [fileText({ elements: [{ number: 1, size: 1 }, { number: 1, size: 1 }] }), 'due elementi hanno lo stesso "number".'],
+        [fileText({ selected: 2 }), '"selected" non è il numero di un elemento.']
+    ])("file non valido %s: mostra l'avviso con il motivo e non cambia nulla", async function (text, reason) {
         fill("a");
         files.content = text;
         await control.open();
-        expect(errors.at(-1)).toMatch(/^File non valido: /);
-        expect(errors.at(-1)).toMatch(reason);
+        expect(errors.at(-1)).toBe(`File non valido: ${reason}`);
         expect(list.items).toEqual(["a"]);
         expect(context.edits).toBe(0);
     });

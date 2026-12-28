@@ -17,10 +17,11 @@ let context: ControlContext;
 let point: GeographicPoint;
 let control: CartesianControl;
 
-// Istanza del controllo sul punto "target".
-function createControl(target: GeographicPoint): CartesianControl {
+// Istanza del controllo sul punto "target", con quota minima
+// "minAltitude" [km].
+function createControl(target: GeographicPoint, minAltitude = 0): CartesianControl {
     return new CartesianControl(new HandleSlot(new CartesianHandle(target, new EnuFrame(), 500)), {
-        altitudeUnit: ALTITUDE_UNIT, altitudeStep: 5, ...context.options
+        altitudeUnit: ALTITUDE_UNIT, altitudeStep: 5, minAltitude: minAltitude, ...context.options
     });
 }
 
@@ -53,6 +54,24 @@ describe("controllo cartesiano generico", function () {
 
     it("dà i limiti dei campi nelle loro unità", function () {
         expect(control.limits).toEqual({ latitude: { min: -90, max: 90 }, longitude: {}, altitude: { min: 0 } });
+    });
+
+    // CARTESIAN_CONTROL.md, Controllo di quota: intervallo limitato
+    // [Quota minima, +∞).
+    it("la quota non scende sotto la quota minima dell'istanza, dal campo e con la maniglia", function () {
+        const limitedControl = createControl(point, 2);
+        expect(limitedControl.minAltitude).toBe(2);
+        expect(limitedControl.limits.altitude).toEqual({ min: 2 });
+        limitedControl.setAltitude(-3);
+        expect(point.altitude).toBe(2000);
+        limitedControl.setAltitude(7);
+        expect(point.altitude).toBe(7000);
+        limitedControl.setHandleMode("altitude");
+        expect(limitedControl.beginDrag()).toBe(true);
+        limitedControl.drag(-6000);
+        expect(point.altitude).toBe(2000);
+        limitedControl.drag(-4000);
+        expect(point.altitude).toBe(3000);
     });
 
     it("le modalità hanno l'ordine delle figure rossa, verde e blu", function () {

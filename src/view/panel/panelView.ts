@@ -405,7 +405,7 @@ export class PanelView {
         this.#bind(() => {
             setIcon(play, vm.running ? ICON_PAUSE : ICON_PLAY, vm.running ? "Pausa" : "Avvia");
             play.disabled = !vm.canTogglePlay;
-            stop.disabled = !vm.editable;
+            stop.disabled = !vm.canStop;
         });
 
         section.append(element("div", { className: "sim-buttons" }, [play, stop]));

@@ -6,7 +6,7 @@
 // ============================================================
 
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import type { Cartesian3, PositionProperty } from "cesium";
+import type { Cartesian3, Credit, PositionProperty } from "cesium";
 import type { ReferenceSystem } from "../src/geometry/referenceFrames.ts";
 import type { VectorCoordinates } from "../src/model/localVector.ts";
 
@@ -90,7 +90,11 @@ async function expectNoErrors(page: Page, errors: string[]): Promise<void> {
 
 const playButton = (page: Page) => page.getByRole("button", { name: /^(Avvia|Pausa)$/ });
 const stopButton = (page: Page) => page.getByRole("button", { name: "Stop (reset)" });
-const pickButton = (page: Page) => page.locator("#simPanel .sim-text-button");
+// Pulsante della scelta del punto sul globo ("Posizione iniziale" o
+// "Annulla"), nella sezione "Posizione iniziale".
+const pickButton = (page: Page) => page.locator("#simPanel .sim-section", {
+    has: page.getByRole("heading", { name: "Posizione iniziale" })
+}).locator(".sim-text-button");
 const addButton = (page: Page) => page.getByRole("button", { name: "Aggiungi" });
 const removeButton = (page: Page) => page.getByRole("button", { name: "Rimuovi" });
 const particleList = (page: Page) => page.getByRole("listbox", { name: "Particelle" });
@@ -307,6 +311,8 @@ test.describe("con la posizione geografica consentita", () => {
 
 test("play/pausa: durante la simulazione i controlli sono disattivati", async ({ page }) => {
     const errors = await openApp(page);
+    // A simulazione ferma lo stop non è attivo.
+    await expect(stopButton(page)).toBeDisabled();
 
     await playButton(page).click();
     await expect(playButton(page)).toHaveAccessibleName("Pausa");
@@ -668,15 +674,70 @@ test("i comandi predefiniti di Cesium e il loro aiuto non ci sono", async ({ pag
         }
     }
 
-    // Anche dopo il volo del pulsante della vista iniziale, al termine del
-    // quale Cesium riattiva i propri comandi.
-    await page.locator(".cesium-home-button").click();
+    // Anche dopo un volo della telecamera verso la vista iniziale di
+    // Cesium, al termine del quale Cesium riattiva i propri comandi. Il
+    // pulsante che lo avvia non c'è più: il volo è avviato direttamente.
+    await page.evaluate(() => window.__coriolis.viewer.camera.flyHome());
     await page.waitForTimeout(4500);
     const home = await cameraPose(page);
     expect(distance(home.position, before.position)).toBeGreaterThan(1000);
     await drag(page, center, to, { button: "right" });
     await page.waitForTimeout(200);
     expectSamePose(await cameraPose(page), home);
+    await expectNoErrors(page, errors);
+});
+
+// CAMERA.md, Comandi: "Non ci sono altri comandi". Nella scena non ci sono
+// i widget di Cesium (ricerca, vista iniziale, 3D/2D/Columbus, mappa di
+// base, aiuto, schermo intero, realtà virtuale); l'attribuzione dei dati
+// resta. SCENE.md, "Elementi di Cesium non mostrati": con il token
+// predefinito di Cesium ion la scena mostra l'avviso di Cesium sul token.
+test("nella scena non ci sono i widget di Cesium e c'è il suo avviso sul token", async ({ page }) => {
+    const errors = await openApp(page);
+    const viewer = page.locator(".cesium-viewer");
+    for (const widget of [
+        ".cesium-viewer-geocoderContainer",
+        ".cesium-home-button",
+        ".cesium-sceneModePicker-wrapper",
+        ".cesium-projectionPicker-wrapper",
+        ".cesium-baseLayerPicker-selected",
+        ".cesium-navigationHelpButton-wrapper",
+        ".cesium-viewer-fullscreenContainer",
+        ".cesium-viewer-vrContainer",
+        ".cesium-viewer-animationContainer",
+        ".cesium-viewer-timelineContainer"
+    ]) {
+        await expect(viewer.locator(widget), widget).toHaveCount(0);
+    }
+    // La barra dei comandi di Cesium non contiene niente che riceva il
+    // focus con il tasto Tab.
+    await expect(viewer.locator(
+        ".cesium-viewer-toolbar :is(button, input, select, a, [tabindex])"
+    )).toHaveCount(0);
+
+    // I test bloccano la rete, quindi le mappe di Cesium ion non arrivano
+    // e con esse i loro crediti. Si aggiungono a ogni frame, durante il
+    // disegno come fanno i livelli della mappa, l'avviso sul token
+    // predefinito (una copia, come fa Cesium) e due crediti di prova dei
+    // dati, uno nella scena e uno nel riquadro.
+    await page.evaluate(() => {
+        const { viewer } = window.__coriolis;
+        // Funzione di Cesium che non è nei suoi tipi.
+        const ion = Cesium.Ion as unknown as { getDefaultTokenCredit(token: string): Credit };
+        const notice = ion.getDefaultTokenCredit(Cesium.Ion.defaultAccessToken);
+        const credits = [
+            Cesium.Credit.clone(notice),
+            new Cesium.Credit("Credito di prova nella scena", true),
+            new Cesium.Credit("Credito di prova nel riquadro", false)
+        ];
+        viewer.scene.postRender.addEventListener(() => {
+            credits.forEach((credit) => viewer.creditDisplay.addCreditToNextFrame(credit));
+        });
+    });
+    await expect(page.locator(".cesium-viewer-bottom")).toContainText("Credito di prova nella scena");
+    await expect(page.locator(".cesium-viewer-bottom")).toContainText("default ion access token");
+    await page.locator(".cesium-credit-expand-link").click();
+    await expect(page.locator(".cesium-credit-lightbox")).toContainText("Credito di prova nel riquadro");
     await expectNoErrors(page, errors);
 });
 
@@ -978,9 +1039,21 @@ test("con ?clock=test il tempo avanza solo con il comando di avanzamento", async
         expect(await statusValue(page, "Tempo")).toBe(25.3);
     }
 
-    // Stop esegue il Reset.
+    // Stop esegue il Reset; poi, a simulazione ferma, non è più attivo.
     await stopButton(page).click();
     expect(await statusValue(page, "Tempo")).toBe(0);
+    await expect(stopButton(page)).toBeDisabled();
+    await expectNoErrors(page, errors);
+});
+
+test("con ?clock=test l'avanzamento annulla la scelta del punto sul globo", async ({ page }) => {
+    const errors = await openApp(page, { query: "?clock=test" });
+    await pickButton(page).click();
+    await expect(pickButton(page)).toHaveText("Annulla");
+    await advanceButton(page).click();
+    await expect.poll(() => statusValue(page, "Tempo")).toBe(10);
+    await expect(pickButton(page)).toHaveText("Posizione iniziale");
+    await expect.poll(() => page.evaluate(() => window.__coriolis.viewer.canvas.style.cursor)).toBe("");
     await expectNoErrors(page, errors);
 });
 

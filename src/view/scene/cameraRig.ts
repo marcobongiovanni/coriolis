@@ -6,9 +6,9 @@
 // La posa da mostrare arriva dal ViewModel (telecamera attiva, in
 // ECEF) ed è applicata a ogni frame con apply(). Tra un frame e il
 // successivo la telecamera di Cesium può essere mossa dai comandi del
-// mouse o dai pulsanti di Cesium (vista iniziale, ricerca di un luogo):
-// takeUserMove() riconosce lo spostamento e lo restituisce, così che il
-// ViewModel lo registri nella telecamera che era mostrata.
+// mouse o da un volo della telecamera di Cesium: takeUserMove() riconosce
+// lo spostamento e lo restituisce, così che il ViewModel lo registri nella
+// telecamera che era mostrata.
 // ============================================================
 
 import * as Cesium from "cesium";
@@ -29,7 +29,9 @@ const WHEEL_STEP_PIXELS = 100;
 // "deltaMode": pixel, righe o pagine.
 const WHEEL_PIXELS_PER_UNIT = [1, 40, 120];
 
-// Raggio della Terra usato per la velocità di rotazione della scena.
+// Raggio della Terra usato per la velocità di rotazione della scena: il
+// raggio equatoriale dell'ellissoide WGS84 (EQUATORIAL_RADIUS nel modello,
+// che la vista non importa).
 const ROTATION_RADIUS = Cesium.Ellipsoid.WGS84.maximumRadius; // [m]
 
 // Inerzia delle rotazioni. La velocità al rilascio è la media negli
@@ -49,7 +51,7 @@ function realSeconds(): number {
 // Disattiva i comandi della telecamera predefiniti di Cesium.
 //
 // Non basta "enableInputs = false": Cesium lo rimette a true alla fine di
-// ogni volo della telecamera (pulsante della vista iniziale).
+// ogni volo della telecamera (es. camera.flyHome).
 function disableCesiumControls(controller: Cesium.ScreenSpaceCameraController): void {
     controller.enableRotate = false;
     controller.enableTranslate = false;

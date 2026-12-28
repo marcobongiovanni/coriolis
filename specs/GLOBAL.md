@@ -13,6 +13,8 @@ salvo per definizioni di costanti.
 - **Punto geografico**: punto definito nello spazio attraverso una terna di
   valori di **Latitudine**, **Longitudine** e **Quota**.
 
+# Grandezze locali
+
 - **Normale locale**: vettore di modulo unitario, riferito a un punto dato,
   perpendicolare alla **Superficie terrestre** e diretto verso l'esterno
   della superficie, lungo la retta che passa per il punto. La normale è
@@ -52,9 +54,9 @@ salvo per definizioni di costanti.
 - **Centro della Terra**: centro di massa della **Terra**. E' l'origine
   comune dei due sistemi di riferimento **ECI** ed **ECEF**.
 
-- **Asse polare**: **Asse di rotazione** orientato nel verso della
-  **Velocità angolare terrestre**, cioè dal **Polo sud** verso il
-  **Polo nord**.
+- **Asse polare**: **Asse di rotazione** orientato come l'asse Z dello
+  standard WGS84, cioè verso il polo nord geografico. La
+  **Velocità angolare terrestre** ha questo verso.
 
 - **Polo nord**: punto in cui l'**Asse polare** esce dalla
   **Superficie terrestre**. Ha **Latitudine** = +90° e **Quota** = 0.
@@ -96,8 +98,7 @@ salvo per definizioni di costanti.
 - **ECEF**: sistema di riferimento solidale con la **Terra**, con origine
   nel **Centro della Terra**, asse Z lungo l'**Asse polare** e asse X
   nell'intersezione tra il **Piano equatoriale** ed il **Meridiano zero**.
-  Ruota rispetto a **ECI** con la **Velocità angolare terrestre**. A t = 0
-  coincide con **ECI**.
+  Ruota rispetto a **ECI** con la **Velocità angolare terrestre**.
 
 ## Terra
 
@@ -111,14 +112,16 @@ salvo per definizioni di costanti.
 - **Ellissoide WGS84**: ellissoide di rotazione dello standard WGS84,
   centrato nel **Centro della Terra**, con asse di simmetria lungo
   l'**Asse di rotazione** e schiacciato ai poli. E' il riferimento per la
-  **Latitudine**.
+  **Latitudine**. Le costanti dello standard WGS84 sono:
+  - a = `EQUATORIAL_RADIUS` = 6378137 m, semiasse maggiore (raggio
+    equatoriale);
+  - f = 1/298.257223563, schiacciamento;
+  - e² = f·(2 − f), quadrato dell'eccentricità.
 
 - **Terra**: corpo fisico rappresentato da un campo di gravità e da una
   **Superficie terrestre** sulla quale una **Particella** può rimbalzare, con
-  un urto elastico e senza attrito, lungo la **Normale locale**. Il globo
-  disegnato da Cesium è sempre l'**Ellissoide WGS84**, anche con la
-  **Terra sferica**. Può essere di tipo **Terra sferica** o di tipo
-  **Terra ellissoidale**.
+  un urto elastico e senza attrito, lungo la **Normale locale**. Ne
+  esistono due modelli: **Terra sferica** e **Terra ellissoidale**.
 
 - **Terra sferica**: modello di **Terra** con **Superficie terrestre** di
   forma sferica di raggio medio `EARTH_RADIUS` = 6371008.8 m e
@@ -167,8 +170,7 @@ salvo per definizioni di costanti.
   Le costanti sono:
   - `J2` = 1.08262668·10⁻³, coefficiente zonale di grado 2;
   - `J4` = -2.37091222·10⁻⁶, coefficiente zonale di grado 4;
-  - Rₑ = `EQUATORIAL_RADIUS` = 6378137 m, raggio equatoriale
-    dell'**Ellissoide WGS84**.
+  - Rₑ = a, raggio equatoriale dell'**Ellissoide WGS84**.
 
 - **Asse di rotazione**: retta passante per il **Centro della Terra**
   attorno alla quale ruota la **Terra**. Corrisponde all'asse Z comune a
@@ -176,14 +178,13 @@ salvo per definizioni di costanti.
 
 - **Velocità angolare terrestre**: vettore *ω* della rotazione della
   **Terra** rispetto a **ECI**. E' costante, ha modulo
-  `OMEGA` = 7.292115·10⁻⁵ rad/s, direzione dell'**Asse di rotazione** e verso
-  dato dalla regola della mano destra.
+  `OMEGA` = 7.292115·10⁻⁵ rad/s, direzione e verso dell'**Asse polare**.
 
 ## Particella
 
 - **Particella**: oggetto fisico simulato, cioè un punto materiale
-  soggetto alla gravità della **Terra** e in grado di rimbalzare
-  elasticamente sulla **Superficie terrestre**. Il termine indica sempre
+  soggetto alla gravità della **Terra** e in grado di rimbalzare sulla
+  **Superficie terrestre** (vedi **Terra**). Il termine indica sempre
   l'oggetto fisico (un punto nello spazio) e mai la sua rappresentazione.
   Posizione, velocità, **Quota** e urti si riferiscono a questo punto.
   Quando la **Quota** = 0, la **Particella** si trova sulla

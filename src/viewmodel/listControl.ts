@@ -14,6 +14,8 @@
 //   nome del file                   -> fileName
 //   dati dell'elemento              -> writeItem(item), readItem(data)
 //   condizione di salvataggio       -> isSavable()
+//   clic esclusi                    -> isClickExcluded()
+//   avviso                          -> showNotice(message)
 // L'elemento selezionato è stato del controllo: se l'insieme non è vuoto è
 // sempre selezionato un solo elemento. L'insieme va quindi modificato solo
 // con il controllo.
@@ -34,7 +36,6 @@ interface ListFileOptions<T> {
     isSavable: () => boolean;
     writeItem: (item: T) => object;
     readItem: (data: FileData, id: number) => T;
-    showError: (message: string | undefined) => void;
 }
 
 // Parametri di un'istanza (vedi il costruttore).
@@ -45,6 +46,8 @@ interface ListControlOptions<T> {
     edit: (change: () => void) => void;
     onSelect: () => void;
     notify: () => void;
+    isClickExcluded: () => boolean;
+    showNotice: (message: string | undefined) => void;
     file: ListFileOptions<T>;
 }
 
@@ -58,6 +61,8 @@ export class ListControl<T> {
     #edit: (change: () => void) => void;
     #onSelect: () => void;
     #notify: () => void;
+    #isClickExcluded: () => boolean;
+    #showNotice: (message: string | undefined) => void;
     #file: ListFileOptions<T>;
 
     // "list": insieme controllato (NumberedList); all'inizio è
@@ -70,17 +75,20 @@ export class ListControl<T> {
     //   sull'applicazione, oppure la ignora se non è permessa;
     // "onSelect()": chiamata dopo ogni cambio dell'elemento selezionato;
     // "notify()": avvisa le viste che la selezione è cambiata;
+    // "isClickExcluded()": vero se un clic nella scena non deve cambiare la
+    //   selezione (clic esclusi);
+    // "showNotice(message)": mostra all'utente un problema del controllo
+    //   (avviso; undefined = nascondi);
     // "file": parametri del file dell'elenco:
     //   "service": finestre di apertura e salvataggio (FileService);
     //   "fileName": nome proposto;
     //   "isSavable()": vero se si può salvare un insieme non vuoto;
     //   "writeItem(item)": dati di un elemento da scrivere;
     //   "readItem(data, id)": nuovo elemento, con numero "id", creato dai
-    //     suoi dati (FileData);
-    //   "showError(message)": mostra un errore (undefined = nascondi).
+    //     suoi dati (FileData).
     constructor(
         list: NumberedList<T>,
-        { baseName, create, isActive, edit, onSelect, notify, file }: ListControlOptions<T>
+        { baseName, create, isActive, edit, onSelect, notify, isClickExcluded, showNotice, file }: ListControlOptions<T>
     ) {
         this.#list = list;
         this.#baseName = baseName;
@@ -90,6 +98,8 @@ export class ListControl<T> {
         this.#edit = edit;
         this.#onSelect = onSelect;
         this.#notify = notify;
+        this.#isClickExcluded = isClickExcluded;
+        this.#showNotice = showNotice;
         this.#file = file;
     }
 
@@ -149,21 +159,30 @@ export class ListControl<T> {
         this.#notify();
     }
 
+    // Clic nella scena sulla figura dell'elemento con numero "id": lo
+    // seleziona come select(), salvo nei clic esclusi, in cui non ha
+    // effetto.
+    selectFromScene(id: number): void {
+        if (!this.#isClickExcluded()) {
+            this.select(id);
+        }
+    }
+
     // Sostituisce gli elementi con quelli di un file scelto dall'utente. Se
     // il file non si può leggere o non è valido l'insieme non cambia.
     async open(): Promise<void> {
         if (!this.canEdit) {
             return;
         }
-        const { service, showError } = this.#file;
-        showError(undefined);
+        const { service } = this.#file;
+        this.#showNotice(undefined);
         try {
             const text = await service.open();
             if (text !== undefined) {
                 this.#replaceWithFile(text);
             }
         } catch (error) {
-            this.#showExpectedError(error, FileAccessError, "Non è stato possibile aprire il file.");
+            this.#noticeExpectedError(error, FileAccessError, "Non è stato possibile aprire il file.");
         }
     }
 
@@ -172,16 +191,16 @@ export class ListControl<T> {
         if (!this.canSave) {
             return;
         }
-        const { service, fileName, writeItem, showError } = this.#file;
+        const { service, fileName, writeItem } = this.#file;
         const text = formatListFile({
             entries: this.#list.entries.map(({ id, item }) => ({ id: id, data: writeItem(item) })),
             selectedId: this.selectedId
         });
-        showError(undefined);
+        this.#showNotice(undefined);
         try {
             await service.save(fileName, text);
         } catch (error) {
-            this.#showExpectedError(error, FileAccessError, "Non è stato possibile salvare il file.");
+            this.#noticeExpectedError(error, FileAccessError, "Non è stato possibile salvare il file.");
         }
     }
 
@@ -195,7 +214,7 @@ export class ListControl<T> {
             selectedId = content.selectedId;
             entries = content.entries.map(({ id, data }) => ({ id: id, item: readItem(data, id) }));
         } catch (error) {
-            this.#showExpectedError(error, InvalidFileError, `File non valido: ${(error as Error).message}`);
+            this.#noticeExpectedError(error, InvalidFileError, `File non valido: ${(error as Error).message}`);
             return;
         }
         this.#changeList(() => {
@@ -204,13 +223,13 @@ export class ListControl<T> {
         });
     }
 
-    // Mostra "message" se "error" è del tipo previsto "expected"; un errore
-    // imprevisto è rilanciato.
-    #showExpectedError(error: unknown, expected: new (message?: string) => Error, message: string): void {
+    // Mostra l'avviso "message" se "error" è del tipo previsto "expected";
+    // un errore imprevisto è rilanciato.
+    #noticeExpectedError(error: unknown, expected: new (message?: string) => Error, message: string): void {
         if (!(error instanceof expected)) {
             throw error;
         }
-        this.#file.showError(message);
+        this.#showNotice(message);
     }
 
     // Modifica dell'insieme, che cambia anche l'elemento selezionato.

@@ -20,9 +20,11 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   attivo: il tempo avanza con il **Comando di avanzamento**.
   Nel codice: `viewModel.togglePlay`, `PanelView.#buildSimulationSection`.
 
-- **Pulsante di stop**: esegue il **Reset**. Non è attivo mentre la
+- **Pulsante di stop**: pulsante con icona e descrizione "Stop (reset)" che
+  esegue il **Reset**. Non è attivo a simulazione ferma né mentre la
   simulazione è in corso: bisogna prima metterla in pausa.
-  Nel codice: `viewModel.stop`, `PanelView.#buildSimulationSection`.
+  Nel codice: `viewModel.stop`, `viewModel.canStop`,
+  `PanelView.#buildSimulationSection`.
 
 - **Comando di avanzamento**: campo "Avanza di" [s] e pulsante "Avanza",
   sotto i pulsanti della simulazione, presenti solo con l'**Orologio di
@@ -33,16 +35,19 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   limiti, quindi 2.36 diventa 2.4 e 0.04 diventa 0. Un valore fuori dai
   limiti, o un campo vuoto, non fa avanzare il tempo e mostra il
   **Messaggio di errore** "L'avanzamento deve essere tra 0.1 e 10000 s.".
-  Il campo mostra il valore scritto, anche se arrotondato. Il campo è sempre
+  Il campo continua a mostrare il valore scritto (per esempio 2.36), anche
+  se il tempo avanza del valore arrotondato (2.4 s). Il campo è sempre
   modificabile; il pulsante non è attivo se
-  l'**Insieme delle particelle** è vuoto. Le altre regole sono quelle della
-  pausa: il **Pulsante di stop** esegue il **Reset**, e il modello di
-  **Terra** si può cambiare con un **Reset**.
+  l'**Insieme delle particelle** è vuoto. Come l'avvio, l'avanzamento
+  annulla la **Scelta del punto sul globo**. Dopo l'avanzamento valgono le
+  regole della pausa (vedi **Condizioni iniziali** e **Pulsante di stop**).
   Nel codice: `viewModel.advance`, `viewModel.advanceAvailable`,
   `viewModel.canAdvance`, `ADVANCE_FIELD`, `PanelView.#buildAdvanceCommand`.
 
-- **Messaggio di errore**: avviso mostrato sotto i pulsanti quando un
-  comando non è permesso o non riesce. Scompare dopo 4 s.
+- **Messaggio di errore**: avviso mostrato nel pannello sotto il
+  **Pulsante di avvio e pausa** e il **Pulsante di stop**, preceduto dal
+  simbolo "⚠", quando un comando non è permesso o non riesce. Scompare dopo
+  4 s. Un nuovo messaggio sostituisce quello mostrato e i 4 s ripartono.
   Nel codice: evento `"error"`, `PanelView.#showError`.
 
 ## Particelle
@@ -55,9 +60,8 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   - la **Regola di creazione** è la
     **Regola di creazione delle particelle**;
   - la **Figura dell'elemento** è la **Sfera**;
-  - la **Sezione dell'elenco** è "Particelle";
-  - la **Condizione di modifica dell'insieme** è la simulazione ferma a
-    t = 0 (non in pausa);
+  - la **Sezione del pannello** è "Particelle";
+  - la **Condizione di modifica dell'insieme** è la simulazione ferma;
   - l'**Effetto della modifica dell'insieme** è il ritorno della
     simulazione a t = 0 (**Reset**);
   - l'**Effetto della selezione** è l'aggiornamento dei controlli della
@@ -67,8 +71,10 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
     t = 0;
   - il **Nome del file** è "particelle.json";
   - i **Dati dell'elemento** sono i **Dati della particella**;
-  - la **Condizione di salvataggio** è la simulazione non in corso: ferma a
-    t = 0 o in pausa.
+  - la **Condizione di salvataggio** è la simulazione non in corso: ferma o
+    in pausa;
+  - i **Clic esclusi** sono quelli durante la **Scelta del punto sul globo**;
+  - l'**Avviso** è un **Messaggio di errore**.
 
   Nel codice: `viewModel.particlesControl` (`ListControl`),
   `simulation.particles` (`NumberedList`),
@@ -78,16 +84,27 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   **Velocità relativa** nulla e tutte le **Caselle di visibilità**
   selezionate. La sua **Posizione iniziale** è:
   - la **Posizione predefinita**, se l'**Insieme delle particelle** è vuoto;
-  - altrimenti un punto a Est della **Particella selezionata**, con la stessa
-    **Latitudine** e la stessa **Quota**. La **Longitudine** è maggiore, in
-    modo che il suo **Centro della sfera** disti 3 raggi da quello della
-    **Particella selezionata**. Se lì la nuova **Sfera** si
-    sovrappone a un'altra, la **Longitudine** aumenta ancora dello stesso
-    passo, fino al primo posto libero.
+  - altrimenti il primo posto libero a Est della **Particella selezionata**,
+    con la stessa **Quota**, cercato come descritto sotto.
 
-  Se il parallelo è tutto occupato, o troppo corto perché vicino a un polo
-  (oltre circa 88°), la **Latitudine** si sposta di 3 raggi verso l'equatore
-  e la ricerca ricomincia.
+  Tutte le distanze sono in raggi della **Sfera** e sono misurate tra
+  **Centri della sfera**. Un posto è libero se il suo **Centro della sfera**
+  dista almeno 2 raggi da quello di ogni altra **Particella**. La ricerca
+  parte dalla **Longitudine** della **Particella selezionata** e procede
+  verso Est lungo il suo parallelo, a passi di **Longitudine** tali che i
+  **Centri della sfera** di due posti vicini distino 3 raggi in linea retta.
+
+  Il parallelo è troppo corto quando il cerchio descritto dal
+  **Centro della sfera** attorno all'**Asse di rotazione** ha un diametro
+  minore di 3 raggi. Se il parallelo è tutto occupato o troppo corto, la
+  ricerca passa al parallelo spostato di un arco la cui corda è di 3 raggi,
+  sul cerchio con centro nel **Centro della Terra** che passa per il
+  **Centro della sfera**. Il verso dipende dalla **Latitudine** della
+  **Particella selezionata**: verso Sud se è positiva, verso Nord se è nulla
+  o negativa. Il verso non cambia: superato l'equatore, la ricerca prosegue
+  nell'altro emisfero. Se non c'è nessun posto libero, la nuova
+  **Particella** prende la **Posizione iniziale** della
+  **Particella selezionata** e le due **Sfere** si sovrappongono.
   Nel codice: `simulation.createParticle`, `freePositionNear`
   (`src/viewmodel/particlePlacement.ts`).
 
@@ -137,12 +154,13 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
 
 - **Scelta del punto sul globo**: modo di assegnare **Latitudine** e
   **Longitudine** della **Posizione iniziale** della
-  **Particella selezionata** con un clic sinistro sul globo; la **Quota** non
-  cambia. Si attiva con il pulsante "Posizione iniziale", che diventa
+  **Particella selezionata** con un clic sinistro sul **Globo**; la **Quota**
+  non cambia. Si attiva con il pulsante "Posizione iniziale", che diventa
   "Annulla" finché il punto non è scelto. Il cursore diventa una croce, un
   clic nello spazio è ignorato e il trascinamento muove la telecamera come
-  sempre. È permessa solo a t = 0: in pausa il pulsante mostra un
-  **Messaggio di errore**; durante la simulazione e se
+  sempre. È permessa solo a simulazione ferma: in pausa il pulsante mostra il
+  **Messaggio di errore** "Per selezionare un nuovo punto premi prima il
+  pulsante Stop."; durante la simulazione e se
   l'**Insieme delle particelle** è vuoto non è attivo.
   Nel codice: `viewModel.togglePickMode`, `viewModel.pickStartPosition`.
 
@@ -150,7 +168,9 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
 
 Questi controlli agiscono sulla **Particella selezionata**: quando cambia,
 mostrano i valori della nuova. La **Maniglia** di ogni altra **Particella**
-non si vede.
+non si vede. La selezione di un'altra **Particella** nella scena non toglie
+il focus al campo di un **Controllo con maniglia**: il campo e la
+**Maniglia** passano alla nuova **Particella selezionata**.
 
 - **Controllo della posizione iniziale**: istanza del
   **Controllo cartesiano** che modifica la **Posizione iniziale**.
@@ -160,17 +180,18 @@ non si vede.
   - la **Terna di riferimento** è la **Terna locale relativa**,
     con l'origine nel **Centro della sfera**;
   - la **Unità della quota** è km e il **Passo della quota** è 10 km;
+  - la **Quota minima** è 0 km;
   - la **Dimensione della maniglia** è il raggio della **Sfera**;
   - la **Sezione del pannello** è "Posizione iniziale";
   - le **Etichette dei campi** sono mostrate;
-  - la **Condizione di attivazione** è la simulazione ferma a t = 0 (non
-    in pausa), con almeno una **Particella**;
+  - la **Condizione di attivazione** è la simulazione ferma, con almeno una
+    **Particella**;
   - l'**Effetto della modifica** è il ritorno della simulazione a t = 0
     (**Reset**).
 
   **Latitudine** e **Longitudine** cambiano anche con la
-  **Scelta del punto sul globo** e con l'arrivo della posizione geografica
-  del PC (vedi **Posizione predefinita**).
+  **Scelta del punto sul globo** e con l'arrivo della **Posizione del PC**
+  (vedi **Posizione predefinita**).
   Nel codice: `viewModel.startPositionControl` (`CartesianControl`),
   `particle.startPosition` (`GeographicPoint`), `ParticleHandles.position`
   (`CartesianHandle`), `viewModel.editableAtStart`,
@@ -184,14 +205,14 @@ non si vede.
   - la **Terna di riferimento** è la **Terna locale relativa**,
     con l'origine nel **Centro della sfera**;
   - la **Unità del modulo** è km/h e il **Passo del modulo** è 100 km/h;
-  - la **Scala del vettore** è la distanza percorsa in 600 s a 1 km/h,
-    come per la **Freccia della velocità relativa**;
+  - la **Scala del vettore** è quella della
+    **Freccia della velocità relativa**;
   - la **Dimensione della maniglia** è il raggio della **Sfera**;
   - la **Sezione del pannello** è "Velocità iniziale", colonna "Relativa
     (ECEF)";
   - le **Etichette dei campi** sono mostrate;
-  - la **Condizione di attivazione** è la simulazione ferma a t = 0 (non
-    in pausa), con almeno una **Particella**;
+  - la **Condizione di attivazione** è la simulazione ferma, con almeno una
+    **Particella**;
   - l'**Effetto della modifica** è il ritorno della simulazione a t = 0
     (**Reset**) e il ricalcolo della **Velocità assoluta**.
 
@@ -221,8 +242,9 @@ non si vede.
 ## Modello
 
 - **Scelta del modello di Terra**: scelta tra **Terra sferica** ("Sfera",
-  predefinita) e **Terra ellissoidale** ("Ellissoide"). Non è attiva
-  durante la simulazione; in pausa la modifica provoca un **Reset**.
+  predefinita) e **Terra ellissoidale** ("Ellissoide"). È attiva quando le
+  **Condizioni iniziali** permettono di cambiare il modello di **Terra**,
+  quindi non durante la simulazione.
   Nel codice: `viewModel.setSphericalEarth`,
   `PanelView.#buildModelSection`.
 
@@ -255,13 +277,13 @@ non si vede.
 
 - **Riquadro di stato**: valori della **Particella selezionata** all'istante
   corrente, aggiornati durante la simulazione:
-  - "Posizione": **Latitudine** e **Longitudine** [°];
-  - "Tempo": **Tempo simulato** [s];
-  - "Quota": **Quota** [km];
+  - "Posizione": **Latitudine** e **Longitudine** [°], con 2 cifre decimali;
+  - "Tempo": **Tempo simulato** [s], con 1 cifra decimale;
+  - "Quota": **Quota** [km], con 1 cifra decimale;
   - "Velocità ECEF" e "Velocità ECI": modulo della **Velocità relativa** e
-    della **Velocità assoluta** [km/h];
+    della **Velocità assoluta** [km/h], senza cifre decimali;
   - "Coriolis ECEF": modulo della componente orizzontale
-    dell'**Accelerazione di Coriolis** [m/s²].
+    dell'**Accelerazione di Coriolis** [m/s²], con 4 cifre decimali.
 
   Se l'**Insieme delle particelle** è vuoto, tutte le voci tranne "Tempo"
   mostrano "-".

@@ -16,9 +16,9 @@
 
 ## Glossary
 - For the terms used in the project and in our conversations refer to the files listed below and to specs/GLOBAL.md.
-- For the scene (node hierarchy, drawn elements) refer to the file specs/SCENE.md.
-- For the simulation (simulated time, set of particles, initial conditions, reset) refer to the file specs/SIMULATION.md.
-- For the user panel (commands, controls and their scene handles, status, legend) refer to the file specs/USER_PANEL.md.
+- For the scene (node hierarchy, drawn elements, Cesium elements not shown) refer to the file specs/SCENE.md.
+- For the simulation (simulated time and clocks, simulation state, set of particles, initial conditions, reset, sliding and detachment, flight precision) refer to the file specs/SIMULATION.md.
+- For the user panel (simulation commands, advance command, error message, controls and their scene handles, particle file data, model and camera choice, status, legend) refer to the file specs/USER_PANEL.md.
 - For the cameras (definitions, initial framing, mouse commands) refer to the file specs/CAMERA.md.
 - For the generic list control (creation, removal and selection of the elements of a given set, from the panel and from the scene, and their file format) refer to the file specs/LIST_CONTROL.md.
 - For what is common to the generic controls with a scene handle refer to the file specs/HANDLE_CONTROL.md.

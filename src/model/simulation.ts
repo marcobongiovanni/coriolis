@@ -24,7 +24,8 @@
 // - Integrazione Velocity Verlet a passo variabile (<= MAX_PHYSICS_STEP)
 //   con ricerca dell'istante esatto di contatto.
 // - Scivolamento senza attrito di una particella appoggiata alla
-//   superficie, finché non è così veloce da staccarsi.
+//   superficie, finché la sua velocità non supera la soglia del distacco
+//   √(g_n·ρ) (vedi #step).
 // - Urto elastico e senza attrito lungo la normale della superficie del
 //   modello di Terra scelto (vedi earth.ts).
 // ============================================================
@@ -213,7 +214,11 @@ export class Simulation {
     // Un passo di moto libero di durata "h", corretto se a fine passo c'è
     // compenetrazione:
     // - una particella che era appoggiata alla superficie scivola (se
-    //   invece il moto libero la porta fuori, si è staccata);
+    //   invece il moto libero la porta fuori, si è staccata). In un passo
+    //   la particella libera scende di ½·g_n·h² lungo la normale, mentre la
+    //   superficie, nella direzione del moto, scende di ½·(v²/ρ)·h²: il
+    //   moto libero la porta fuori solo se v > √(g_n·ρ), la soglia del
+    //   distacco nel punto e nella direzione del moto correnti;
     // - le altre urtano: si cerca l'istante del contatto, si integra fino a
     //   lì, si riflette la velocità lungo la normale e si riprende dal punto
     //   di contatto per il tempo che avanza. Si ripete per ogni urto

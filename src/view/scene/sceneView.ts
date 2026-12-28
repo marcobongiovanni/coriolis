@@ -200,6 +200,8 @@ export class SceneView {
         });
         const handler = new Cesium.ScreenSpaceEventHandler(this.#viewer.canvas);
         handler.setInputAction(({ position }: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
+            // Durante la scelta del punto sul globo il clic sceglie il punto;
+            // per il controllo a elenco è uno dei clic esclusi.
             if (this.#vm.pickMode) {
                 this.#pickStartPosition(position);
             } else {
@@ -227,13 +229,14 @@ export class SceneView {
     }
 
     // Seleziona la particella la cui sfera è in "position" (pixel nel
-    // canvas), la prima se sono più d'una. Altrove la selezione non cambia.
+    // canvas), la prima se sono più d'una. Altrove, o se il controllo a
+    // elenco esclude il clic, la selezione non cambia.
     #selectParticle(position: Cesium.Cartesian2): void {
         const views = [...this.#particleViews];
         for (const picked of this.#viewer.scene.drillPick(position, SPHERE_PICK_LIMIT)) {
             const [particle] = views.find(([, view]) => view.ownsSphere(picked)) ?? [];
             if (particle) {
-                this.#vm.particlesControl.select(particle.id);
+                this.#vm.particlesControl.selectFromScene(particle.id);
                 return;
             }
         }
