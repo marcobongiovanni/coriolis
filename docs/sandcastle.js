@@ -356,17 +356,14 @@ function isPoleLatitude(latitudeDeg) {
 
 class GeographicPoint extends ValidatedQuantity {
     constructor(coordinates = {}, onChange) {
-        const longitudeDeg = Number.isFinite(coordinates.longitudeDeg)
-            ? normalizeDegrees(coordinates.longitudeDeg)
-            : 0;
-        super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
+        super({ latitudeDeg: 0, longitudeDeg: 0, altitude: 0 }, coordinates, onChange);
     }
 
     validated({ latitudeDeg, longitudeDeg, altitude }) {
         const latitude = limited(latitudeDeg, POINT_LIMITS.latitudeDeg);
         return {
             latitudeDeg: latitude,
-            longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
+            longitudeDeg: this.atPole && isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
             altitude: limited(altitude, POINT_LIMITS.altitude)
         };
     }
@@ -389,6 +386,10 @@ class GeographicPoint extends ValidatedQuantity {
 
     get surfacePointECEF() {
         return Cesium.Cartesian3.fromDegrees(this.longitudeDeg, this.latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
+    }
+
+    positionOn(earthModel, result = new Cesium.Cartesian3()) {
+        return earthModel.pointAboveSurface(this.surfacePointECEF, this.altitude, result);
     }
 }
 
@@ -416,6 +417,10 @@ class NumberedList {
 
     get items() {
         return this.#entries.map(({ item }) => item);
+    }
+
+    itemWithId(id) {
+        return this.#entries.find((entry) => entry.id === id)?.item;
     }
 
     get isEmpty() {
@@ -643,7 +648,7 @@ class Particle extends SceneNode {
         const initial = this.initial;
 
         const start = this.startPosition;
-        earthModel.pointAboveSurface(start.surfacePointECEF, start.altitude, initial.position);
+        start.positionOn(earthModel, initial.position);
         C3.clone(initial.position, this.state.position);
         this.updateDerivedState(earthModel);
 
@@ -967,6 +972,10 @@ class SimulationClock {
         notImplemented("SimulationClock.onTick()");
     }
 
+    onInterrupted(listener) {
+        notImplemented("SimulationClock.onInterrupted()");
+    }
+
     reset() {
         notImplemented("SimulationClock.reset()");
     }
@@ -987,6 +996,12 @@ class SimulationClock {
 class GeolocationService {
     getCurrentPosition() {
         return notImplemented("GeolocationService.getCurrentPosition()");
+    }
+}
+
+class PageVisibilityService {
+    onHidden(listener) {
+        notImplemented("PageVisibilityService.onHidden()");
     }
 }
 
@@ -1134,8 +1149,17 @@ class BrowserGeolocationService extends GeolocationService {
     }
 }
 
+const MAX_INTERRUPTION = 5000;
+
+function realTimes() {
+    return [performance.now(), Date.now()];
+}
+
 class CesiumSimulationClock extends SimulationClock {
     #clock;
+    #lastTimes = realTimes();
+    #lastTime;
+    #interruptionListeners = [];
 
     constructor(cesiumClock, timeScale) {
         super();
@@ -1147,6 +1171,8 @@ class CesiumSimulationClock extends SimulationClock {
         cesiumClock.multiplier = timeScale;
         cesiumClock.shouldAnimate = false;
         this.#clock = cesiumClock;
+        this.#lastTime = start.clone();
+        cesiumClock.onTick.addEventListener(() => this.#checkInterruption());
     }
 
     get running() {
@@ -1154,6 +1180,9 @@ class CesiumSimulationClock extends SimulationClock {
     }
 
     set running(value) {
+        if (value && !this.running) {
+            this.#clock.tick();
+        }
         this.#clock.shouldAnimate = value;
     }
 
@@ -1165,8 +1194,42 @@ class CesiumSimulationClock extends SimulationClock {
         this.#clock.onTick.addEventListener(() => listener());
     }
 
+    onInterrupted(listener) {
+        this.#interruptionListeners.push(listener);
+    }
+
+    #checkInterruption() {
+        const clock = this.#clock;
+        const times = realTimes();
+        const elapsed = Math.max(...times.map((time, i) => time - this.#lastTimes[i]));
+        this.#lastTimes = times;
+        if (this.running && elapsed > MAX_INTERRUPTION) {
+            Cesium.JulianDate.clone(this.#lastTime, clock.currentTime);
+            this.running = false;
+            this.#interruptionListeners.forEach((listener) => listener());
+        }
+        Cesium.JulianDate.clone(clock.currentTime, this.#lastTime);
+    }
+
     reset() {
         this.#clock.currentTime = this.#clock.startTime.clone();
+    }
+}
+
+class BrowserPageVisibilityService extends PageVisibilityService {
+    #document;
+
+    constructor(document) {
+        super();
+        this.#document = document;
+    }
+
+    onHidden(listener) {
+        this.#document.addEventListener("visibilitychange", () => {
+            if (this.#document.visibilityState === "hidden") {
+                listener();
+            }
+        });
     }
 }
 
@@ -1198,6 +1261,8 @@ class TestSimulationClock extends SimulationClock {
         this.#listeners.push(listener);
     }
 
+    onInterrupted() {}
+
     reset() {
         this.#seconds = 0;
     }
@@ -1225,13 +1290,13 @@ function element(
 
 function askFileName(defaultName) {
     return new Promise((resolve) => {
-        const input = element("input", { type: "text", value: defaultName, required: true });
+        const input = element("input", { type: "text", value: defaultName });
         const form = element("form", { method: "dialog" }, [
             element("label", {}, ["Nome del file", input]),
             element("p", { textContent: "Il file sarà salvato nella cartella dei download." }),
             element("div", { className: "sim-dialog-buttons" }, [
                 element("button", { value: "save", textContent: "Salva" }),
-                element("button", { value: "", textContent: "Annulla", formNoValidate: true })
+                element("button", { value: "", textContent: "Annulla" })
             ])
         ]);
         const dialog = element("dialog", { className: "sim-dialog" }, [form]);
@@ -1460,6 +1525,7 @@ const ICON_PAUSE = '<svg viewBox="0 0 16 16"><path d="M3 1.5h3.5v13H3zM9.5 1.5H1
 const ICON_STOP = '<svg viewBox="0 0 16 16"><path d="M2.5 2.5h11v11h-11z"/></svg>';
 
 const ERROR_DURATION_MS = 4000;
+const FIELD_DECIMALS = 3;
 const LIST_ROWS = 5;
 const STATUS_LABEL_WIDTH = 16;
 
@@ -1491,10 +1557,6 @@ function setIcon(button, svg, label) {
     button.setAttribute("aria-label", label);
 }
 
-function formatNumber(x) {
-    return x === undefined ? "" : String(Number(x.toFixed(3)));
-}
-
 function rounded(x, digits) {
     return Number(x.toFixed(digits)) + 0;
 }
@@ -1503,12 +1565,23 @@ function formatStatus(x, digits, unit) {
     return x === undefined ? "-" : rounded(x, digits).toFixed(digits) + unit;
 }
 
-function formatCircularStatus(deg, digits) {
-    return formatStatus(deg === undefined ? undefined : normalizeDegrees(rounded(deg, digits)), digits, "°");
+function roundedCircular(deg, digits) {
+    return normalizeDegrees(rounded(deg, digits));
 }
 
-function showNumber(input, value, force) {
-    const text = formatNumber(value);
+function formatCircularStatus(deg, digits) {
+    return formatStatus(deg === undefined ? undefined : roundedCircular(deg, digits), digits, "°");
+}
+
+function formatField(x, circular) {
+    if (x === undefined) {
+        return "";
+    }
+    return String(circular ? roundedCircular(x, FIELD_DECIMALS) : rounded(x, FIELD_DECIMALS));
+}
+
+function showNumber(input, value, circular, force) {
+    const text = formatField(value, circular);
     if (input.value === text || (!force && parseFloat(input.value) === value)) {
         return;
     }
@@ -1537,7 +1610,7 @@ function cartesianFields(control) {
         },
         longitude: {
             label: "Longitudine [°]",
-            ...limits.longitude, step: 1,
+            ...limits.longitude, step: 1, circular: true,
             read: () => control.longitudeDeg,
             write: (value) => control.setLongitude(value)
         },
@@ -1561,7 +1634,7 @@ function sphericalFields(control) {
         },
         azimuth: {
             label: "Azimuth [°]",
-            ...limits.azimuth, step: 1,
+            ...limits.azimuth, step: 1, circular: true,
             read: () => control.azimuthDeg,
             write: (value) => control.setAzimuth(value)
         },
@@ -1640,7 +1713,9 @@ class PanelView {
         return button;
     }
 
-    #numberInput({ min, max, step, ariaLabel, read, write, enabled }) {
+    #numberInput(
+        { min, max, step, circular = false, ariaLabel, read, write, enabled }
+    ) {
         const input = element("input", { type: "number", step: String(step) });
         if (min !== undefined) {
             input.min = String(min);
@@ -1657,10 +1732,10 @@ class PanelView {
                 write(value);
             }
         });
-        input.addEventListener("change", () => showNumber(input, read(), true));
+        input.addEventListener("change", () => showNumber(input, read(), circular, true));
         this.#bind(() => {
             input.disabled = !enabled();
-            showNumber(input, read(), false);
+            showNumber(input, read(), circular, false);
         });
         return input;
     }
@@ -3881,10 +3956,8 @@ const PLACEMENT_SPACING = 3 * SPHERE_RADIUS;
 
 const LATITUDE_BISECTIONS = 64;
 
-function startSphereCenter({ latitudeDeg, longitudeDeg, altitude }, earthModel) {
-    const surfacePoint = Cesium.Cartesian3.fromDegrees(longitudeDeg, latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
-    const position = earthModel.pointAboveSurface(surfacePoint, altitude, new Cesium.Cartesian3());
-    return sphereCenterAt(position, earthModel);
+function startSphereCenter(point, earthModel) {
+    return sphereCenterAt(new GeographicPoint(point).positionOn(earthModel), earthModel);
 }
 
 function chordAngleDeg(chord, circleRadius) {
@@ -3894,17 +3967,17 @@ function chordAngleDeg(chord, circleRadius) {
 
 function nextParallelLatitude(point, direction, earthModel) {
     const center = startSphereCenter(point, earthModel);
-    const chord = (deltaDeg) => Cesium.Cartesian3.distance(
+    const distance = (deltaDeg) => Cesium.Cartesian3.distance(
         startSphereCenter({ ...point, latitudeDeg: point.latitudeDeg + direction * deltaDeg }, earthModel), center
     );
     let lo = 0;
     let hi = 90 - direction * point.latitudeDeg;
-    if (chord(hi) < PLACEMENT_SPACING) {
+    if (distance(hi) < PLACEMENT_SPACING) {
         return undefined;
     }
     for (let i = 0; i < LATITUDE_BISECTIONS; i++) {
         const mid = 0.5 * (lo + hi);
-        if (chord(mid) < PLACEMENT_SPACING) {
+        if (distance(mid) < PLACEMENT_SPACING) {
             lo = mid;
         } else {
             hi = mid;
@@ -4100,6 +4173,11 @@ const PICK_REQUIRES_RESET_MESSAGE =
 
 const ADVANCE_FIELD = Object.freeze({ min: 0.1, max: 10000, decimals: 1, initial: 10 });
 
+function roundedHalfUp(x, decimals) {
+    const [digits, exponent = "0"] = String(x).split("e");
+    return Math.round(Number(`${digits}e${Number(exponent) + decimals}`)) / 10 ** decimals;
+}
+
 const ADVANCE_LIMITS_MESSAGE =
     `L'avanzamento deve essere tra ${ADVANCE_FIELD.min} e ${ADVANCE_FIELD.max} s.`;
 
@@ -4127,7 +4205,8 @@ class SimulationViewModel {
     #frame;
 
     constructor(
-        simulation, clock, geolocation, files
+        simulation, clock, geolocation, files,
+        pageVisibility
     ) {
         this.#simulation = simulation;
         this.#cameras = { eci: new Camera(simulation.world), ecef: new Camera(simulation.earth) };
@@ -4168,6 +4247,8 @@ class SimulationViewModel {
         this.#followSelection();
         this.#restarted();
         this.#clock.onTick(() => this.#followClock());
+        this.#clock.onInterrupted(() => this.#events.emit("change"));
+        requireImplementation(pageVisibility, PageVisibilityService).onHidden(() => this.#pause());
     }
 
     on(event, listener) {
@@ -4288,7 +4369,7 @@ class SimulationViewModel {
             return;
         }
         const { min, max, decimals } = ADVANCE_FIELD;
-        const rounded = Number(seconds.toFixed(decimals));
+        const rounded = roundedHalfUp(seconds, decimals);
         if (!(rounded >= min && rounded <= max)) {
             this.#events.emit("error", ADVANCE_LIMITS_MESSAGE);
             return;
@@ -4404,6 +4485,13 @@ class SimulationViewModel {
         this.#events.emit("frame", this.#frame);
     }
 
+    #pause() {
+        if (this.running) {
+            this.#clock.running = false;
+            this.#events.emit("change");
+        }
+    }
+
     #editSetup(change) {
         if (this.running) {
             this.#events.emit("change");
@@ -4425,8 +4513,7 @@ class SimulationViewModel {
     }
 
     get #selectedModel() {
-        const { selectedId } = this.particlesControl;
-        return this.#simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
+        return this.#simulation.particles.itemWithId(this.particlesControl.selectedId);
     }
 
     #createParticle() {
@@ -4498,7 +4585,8 @@ const viewModel = new SimulationViewModel(
     simulation,
     useTestClock ? new TestSimulationClock() : new CesiumSimulationClock(clock, TIME_SCALE),
     new BrowserGeolocationService(navigator.geolocation),
-    new BrowserFileService(askFileName)
+    new BrowserFileService(askFileName),
+    new BrowserPageVisibilityService(document)
 );
 
 const viewer = new Cesium.Viewer("cesiumContainer", {
@@ -4528,8 +4616,7 @@ window.__coriolis = {
     simulation: simulation,
     viewModel: viewModel,
     get particle() {
-        const { selectedId } = viewModel.particlesControl;
-        return simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
+        return simulation.particles.itemWithId(viewModel.particlesControl.selectedId);
     },
     get sceneObjects() {
         return sceneView.testObjects;
