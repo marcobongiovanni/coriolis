@@ -155,6 +155,9 @@ defined in SIMULATION_GLOSSARY.md or in COMMON_GLOSSARY.md.
   end the **Sliding** (**Detachment**).
 - **SIM-066** (ubiquitous) — The system SHALL respect the
   **Detachment threshold** with a tolerance of ±2 km/h.
+- **SIM-067** (complex) — WHILE a **Particle** is not in **Sliding**, WHEN it
+  hits the **Earth surface**, the system SHALL compute the bounce as an elastic
+  and frictionless impact along the **Local normal**.
 
 ## Precision
 

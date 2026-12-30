@@ -32,15 +32,13 @@ Per ogni area:
 - `<AREA>_REQUIREMENTS.md`: i requisiti, cioè ciò che l'app fa;
 - `<AREA>_GLOSSARY.md`: definizioni, formule e tabelle, senza requisiti.
 
-Le definizioni generali restano in `specs/GLOBAL.md`.
+Le definizioni comuni a più aree sono in `COMMON_GLOSSARY.md`.
 
 ## Lingua
 
 - I requisiti e i glossari sono in inglese.
 - Una definizione in inglese riporta tra parentesi il termine italiano del
-  testo di partenza, se c'è: "- **Altitude** (Quota): ...". I
-  termini comuni a più aree sono in `COMMON_GLOSSARY.md`, che per il significato
-  rimanda a `specs/GLOBAL.md` senza ripeterlo.
+  testo di partenza, se c'è: "- **Altitude** (Quota): ...".
 - I testi dell'interfaccia restano in italiano, tra virgolette: "Avvia".
 
 ## Sintassi

@@ -94,7 +94,7 @@ function filesOfKind(documents: Documents, suffix: string): [string, string][] {
 }
 
 // Termini definiti in "text", nella forma "- **Termine**: ...".
-export function definedTerms(text: string): string[] {
+function definedTerms(text: string): string[] {
     return [...text.matchAll(DEFINITION)].map((match) => singleLine(match[1]));
 }
 
@@ -191,12 +191,11 @@ function termProblems(documents: Documents, terms: Set<string>): Problem[] {
 }
 
 // Problemi dei documenti EARS, in ordine di file e di riga.
-// "externalTerms": termini definiti nelle altre specifiche.
-export function checkEars(documents: Documents, externalTerms: string[] = []): Problem[] {
+export function checkEars(documents: Documents): Problem[] {
     const parsed = filesOfKind(documents, "_REQUIREMENTS.md").map(([file, text]) => parseRequirements(file, text));
     const requirements = parsed.flatMap((result) => result.requirements);
     const glossaries = filesOfKind(documents, "_GLOSSARY.md");
-    const terms = new Set([...externalTerms, ...glossaries.flatMap(([, text]) => definedTerms(text))]);
+    const terms = new Set(glossaries.flatMap(([, text]) => definedTerms(text)));
 
     return [
         ...parsed.flatMap((result) => result.problems),
@@ -209,18 +208,17 @@ export function checkEars(documents: Documents, externalTerms: string[] = []): P
     ].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
 }
 
-// File .md della cartella "directory" del progetto.
-function readDocuments(directory: string): Documents {
-    const folder = path.join(ROOT, directory);
+// File .md in specs-ears/.
+function readDocuments(): Documents {
+    const folder = path.join(ROOT, "specs-ears");
     return Object.fromEntries(fs.readdirSync(folder)
         .filter((name) => name.endsWith(".md"))
         .map((name) => [name, fs.readFileSync(path.join(folder, name), "utf8").replaceAll("\r\n", "\n")]));
 }
 
-// Problemi dei file in specs-ears/, con i termini definiti anche in specs/.
+// Problemi dei file in specs-ears/.
 export function checkProject(): Problem[] {
-    const externalTerms = Object.values(readDocuments("specs")).flatMap(definedTerms);
-    return checkEars(readDocuments("specs-ears"), externalTerms);
+    return checkEars(readDocuments());
 }
 
 // Mostra i problemi; se ce ne sono il comando termina con un errore.

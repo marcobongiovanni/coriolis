@@ -7,9 +7,13 @@ import { describe, it, expect } from "vitest";
 import { checkEars, checkProject, type Documents } from "../scripts/ears.ts";
 
 // Messaggi per un file di requisiti con le righe "lines", più eventuali
-// altri file. Il termine "Reset" è definito altrove.
+// altri file. Il termine "Reset" è definito nel glossario comune.
 function messages(lines: string[], others: Documents = {}): string[] {
-    return checkEars({ "A_REQUIREMENTS.md": lines.join("\n"), ...others }, ["Reset"]).map(({ message }) => message);
+    return checkEars({
+        "A_REQUIREMENTS.md": lines.join("\n"),
+        "COMMON_GLOSSARY.md": "- **Reset**: return to t = 0.",
+        ...others
+    }).map(({ message }) => message);
 }
 
 describe("forma dei requisiti EARS", function () {
