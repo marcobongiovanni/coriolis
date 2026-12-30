@@ -16,7 +16,13 @@ import { Simulation } from "../src/model/simulation.ts";
 import { TestSimulationClock } from "../src/services/testClock.ts";
 import { ParticleViewModel, type ParticleStatus } from "../src/viewmodel/particleViewModel.ts";
 import { SimulationViewModel } from "../src/viewmodel/simulationViewModel.ts";
-import { FakeClock, FakeFiles, FakeGeolocation, createSimulation, type SimulationOptions } from "./helpers.ts";
+import {
+    CERTIFIED_BOUNCES, CERTIFIED_DETACHMENTS, CERTIFIED_FALLS, CERTIFIED_FLIGHTS, CERTIFIED_SLIDES
+} from "./certifiedMotions.ts";
+import {
+    FakeClock, FakeFiles, FakeGeolocation, FakePageVisibility, ZERO_ALTITUDE_ROUNDING, createSimulation,
+    type SimulationOptions
+} from "./helpers.ts";
 
 const START_LONGITUDE = 10; // [°]
 
@@ -29,10 +35,6 @@ const SPEED_TOLERANCE = 2;      // [km/h]
 const ENERGY_TOLERANCE = 1600;             // [J/kg]
 const ANGULAR_MOMENTUM_TOLERANCE = 3.0e7;  // [m²/s]
 const CONSERVATION_DURATION = 62000;       // [s]
-
-// Scarto numerico ammesso su una quota nulla [m]: è quello con cui la
-// simulazione considera la particella appoggiata alla superficie.
-const ZERO_ALTITUDE_ROUNDING = 1e-3;
 
 const SPHERE = true;
 const ELLIPSOID = false;
@@ -155,8 +157,8 @@ const SLIDING_CASES: ReferenceCase[] = [
     ["ellissoide, 100 km/h verso Nord a 45°", ELLIPSOID, 45, relative(100), 62033,
         { latitude: 45.23, longitude: 9.56, altitude: 0, relativeSpeed: 100 }],
     // Oscillazione inerziale di raggio v/f, oraria nell'emisfero nord e
-    // antioraria in quello sud. Per lo scivolamento la specifica non dà
-    // tolleranze di posizione: il confronto della posizione è indicativo.
+    // antioraria in quello sud. Oltre 2700 s la Precisione del volo non
+    // fissa scarti: il confronto della posizione è indicativo.
     ["ellissoide, 36 km/h verso Est a 45° e 160°", ELLIPSOID, 45, { longitude: 160, ...relative(36, EAST) }, 10000,
         { latitude: 44.571, longitude: 161.048, altitude: 0, relativeSpeed: 36, absoluteSpeed: 1213.3 }],
     ["ellissoide, 36 km/h verso Nord a -45° e 200°", ELLIPSOID, -45, { longitude: 200, ...relative(36) }, 10000,
@@ -203,6 +205,83 @@ describe.each([
         const simulation = createGrounded(spherical, latitude, velocity);
         advance(simulation, seconds);
         expectStatus(simulation, expected);
+    });
+});
+
+// Precisione del volo fino a 2700 s, anche durante lo scivolamento e dopo il
+// distacco.
+describe.each([
+    ["caduta", CERTIFIED_FALLS],
+    ["rimbalzi", CERTIFIED_BOUNCES],
+    ["volo senza urti", CERTIFIED_FLIGHTS],
+    ["scivolamento", CERTIFIED_SLIDES],
+    ["distacco", CERTIFIED_DETACHMENTS]
+])("casi di riferimento fino a 2700 s: %s", function (title, cases) {
+    it.each(cases)("Terra sferica: %s, posizione %j, velocità %s %j", function (
+        spherical, [latitude, longitude, altitudeKm], system, [magnitude, azimuthDeg, elevationDeg], at1000, at2700
+    ) {
+        const simulation = createSimulation({
+            spherical, latitude, longitude, altitudeKm, [system]: { magnitude, azimuthDeg, elevationDeg }
+        });
+        ([[1000, at1000], [2700, at2700]] as const).forEach(([seconds, expected]) => {
+            advance(simulation, seconds);
+            const [latitude, longitude, altitude, relativeSpeed, absoluteSpeed] = expected;
+            expectStatus(simulation, { latitude, longitude, altitude, relativeSpeed, absoluteSpeed });
+        });
+    });
+});
+
+// Letture del certificatore con l'orologio di test.
+describe("casi di riferimento: distacco durante il moto ed emisferi", function () {
+    // La soglia scende verso l'equatore: la particella scivola, con quota
+    // mostrata 0.0 km, fino all'istante indicato [s], poi si stacca.
+    it.each([
+        [60, 0, 28480, 180, 237, 20.7],
+        [-50, 20, 28470, 0, 109, 19.5],
+        [-75, 20, 28545, 90, 195, 61.4]
+    ])("ellissoide, %d°, %d°, %d km/h assoluta, azimuth %d°: distacco non prima di %d s, quota massima %d km", function (
+        latitude, longitude, speed, azimuth, detachment, maxAltitude
+    ) {
+        const simulation = createGrounded(ELLIPSOID, latitude, { longitude, ...absolute(speed, azimuth) });
+        const { state } = simulation.particles.items[0];
+        let max = 0;
+        for (let t = 1; t <= 2700; t++) {
+            simulation.advanceTo(t);
+            max = Math.max(max, state.altitude / 1000);
+            if (t <= detachment) {
+                expectWithin(state.altitude / 1000, 0, 0.05, `quota a ${t} s`);
+            }
+        }
+        expectWithin(max, maxAltitude, TEST_CLOCK_TOLERANCES.altitude, "quota massima");
+    });
+
+    it.each([[30, 60], [-30, 120]])("sfera, 9000 km/h da %d°, azimuth %d°: moto speculare nei due emisferi", function (latitude, azimuthDeg) {
+        const simulation = createSimulation({
+            spherical: SPHERE, latitude, longitude: 20, altitudeKm: 0,
+            ecef: { magnitude: 9000, azimuthDeg, elevationDeg: 45 }
+        });
+        advance(simulation, FLIGHT_PRECISION_DURATION);
+        expectStatusValues(statusOf(simulation), {
+            latitude: Math.sign(latitude) * 36.81, longitude: 68.62, altitude: 142.7,
+            relativeSpeed: 6726, absoluteSpeed: 7973
+        }, TEST_CLOCK_TOLERANCES);
+    });
+});
+
+// Cerchi inerziali sull'ellissoide, 100 km/h verso Nord. Oltre 2700 s la
+// Precisione del volo non fissa scarti: la tolleranza è quella indicata dal
+// certificatore.
+describe("casi di riferimento: cerchi inerziali", function () {
+    const INERTIAL_TOLERANCES: StatusTolerances = { ...FLIGHT_TOLERANCES, angle: 0.05 };
+
+    it.each([
+        ["dal polo nord, dopo un periodo torna al polo", 90, 43082, { latitude: 89.99 }],
+        ["da 45°", 45, 14000, { latitude: 47.323, longitude: 3.142 }],
+        ["da -45°", -45, 14000, { latitude: -42.520, longitude: 357.167 }]
+    ] as [string, number, number, ExpectedStatus][])("%s", function (name, latitude, seconds, expected) {
+        const simulation = createGrounded(ELLIPSOID, latitude, { longitude: 0, ...relative(100) });
+        advance(simulation, seconds);
+        expectStatusValues(statusOf(simulation), expected, INERTIAL_TOLERANCES);
     });
 });
 
@@ -304,6 +383,118 @@ describe("casi di riferimento: rimbalzi piccoli e frequenti", function () {
         expect(minAltitude).toBeGreaterThanOrEqual(-ZERO_ALTITUDE_ROUNDING);
     });
 
+    // Caduta da "height" [m] con rimbalzi verticali uniformi: ferma rispetto
+    // alla Terra sull'ellissoide, ferma nello spazio (Velocità assoluta
+    // nulla) sulla sfera.
+    interface SmallBounces {
+        spherical: boolean;
+        latitude: number; // [°]
+        height: number;   // [m]
+    }
+
+    // Moduli attesi della velocità [km/h]. Le componenti orizzontali sono
+    // costanti; quella verticale va da 0 a "impact", valore all'urto.
+    interface BounceSpeeds {
+        vertical: number;
+        impact: number;
+        horizontalRelative: number;
+        horizontalAbsolute: number;
+    }
+
+    // Raggio del parallelo [m] e gravità lungo la verticale [m/s²] a terra.
+    // Ellissoide: gravità apparente di Somigliana, come nella formula della
+    // certificazione. Sfera: gravità centrale GM / R², con la latitudine
+    // geocentrica ψ data da tan ψ = (1 - e²)·tan φ.
+    function groundAt({ spherical, latitude }: Omit<SmallBounces, "height">): { parallelRadius: number; gravity: number } {
+        const { x: a, z: b } = Cesium.Ellipsoid.WGS84.radii;
+        const flattening = (b * b) / (a * a); // 1 - e²
+        const phi = Cesium.Math.toRadians(latitude);
+        if (spherical) {
+            const psi = Math.atan(flattening * Math.tan(phi));
+            return { parallelRadius: EARTH_RADIUS * Math.cos(psi), gravity: 3.986004418e14 / EARTH_RADIUS ** 2 };
+        }
+        const sin2 = Math.sin(phi) ** 2;
+        const root = Math.sqrt(1 - (1 - flattening) * sin2);
+        return {
+            parallelRadius: a * Math.cos(phi) / root,
+            gravity: 9.7803253359 * (1 + 0.00193185265241 * sin2) / root
+        };
+    }
+
+    // Da 2690 a 2700 s legge lo stato ogni 0.1 s, più volte per rimbalzo.
+    // Verifica posizione e quota e chiama check(status, speeds).
+    function checkSmallBounces(
+        bounces: SmallBounces, check: (status: ParticleStatus, speeds: BounceSpeeds) => void
+    ): void {
+        const { spherical, latitude, height } = bounces;
+        const { parallelRadius, gravity } = groundAt(bounces);
+        const period = 2 * Math.sqrt(2 * height / gravity);
+        const impact = gravity * period / 2 * 3.6;
+        const drag = OMEGA * parallelRadius * 3.6;
+
+        const simulation = createSimulation({
+            spherical, latitude, longitude: START_LONGITUDE, altitudeKm: height / 1000,
+            ...(spherical ? absolute(0) : relative(0))
+        });
+        advance(simulation, 2690);
+        for (let tenths = 26900; tenths <= FLIGHT_PRECISION_DURATION * 10; tenths++) {
+            const seconds = tenths / 10;
+            simulation.advanceTo(seconds);
+            // Ferma nello spazio, la particella resta indietro rispetto alla
+            // Terra che ruota.
+            const longitude = START_LONGITUDE - (spherical ? Cesium.Math.toDegrees(OMEGA * seconds) : 0);
+            const status = statusOf(simulation);
+            expectStatusValues(status, { latitude, longitude, altitude: height / 1000 }, FLIGHT_TOLERANCES);
+            check(status, {
+                vertical: Math.abs(impact - gravity * ((seconds + period / 2) % period) * 3.6),
+                impact,
+                horizontalRelative: spherical ? drag : 0,
+                horizontalAbsolute: spherical ? 0 : drag
+            });
+        }
+    }
+
+    // Verifica che "speed" stia tra il modulo con componente verticale nulla
+    // e quello con la componente dell'urto, con la tolleranza ammessa.
+    function expectBetweenRestAndImpact(speed: number, horizontal: number, impact: number, name: string): void {
+        expect(speed, name).toBeGreaterThanOrEqual(horizontal - SPEED_TOLERANCE);
+        expect(speed, name).toBeLessThanOrEqual(Math.hypot(horizontal, impact) + SPEED_TOLERANCE);
+    }
+
+    // Precisione del volo: sotto 10 m la componente verticale può avere
+    // qualsiasi valore tra 0 e quello dell'urto. Questo limite è usato solo
+    // dove serve: nei rimbalzi di pochi centimetri, qui, e in quelli con
+    // periodo vicino al passo di integrazione, più avanti.
+    it.each([
+        [ELLIPSOID, 90, 0.05], [ELLIPSOID, -90, 0.05], [ELLIPSOID, 89.9, 0.05], [ELLIPSOID, 89, 0.05],
+        [ELLIPSOID, 85, 0.05], [ELLIPSOID, 80, 0.05], [ELLIPSOID, 80, 0.08], [ELLIPSOID, -75, 0.06],
+        [ELLIPSOID, 45, 0.03], [ELLIPSOID, 45, 0.05], [ELLIPSOID, -30, 0.05], [ELLIPSOID, 20, 0.04],
+        [ELLIPSOID, 0, 0.05], [SPHERE, 45, 0.05]
+    ])("caduta da pochi centimetri: componente verticale tra 0 e quella dell'urto (Terra sferica: %s, %d°, %d m)", function (
+        spherical, latitude, height
+    ) {
+        checkSmallBounces({ spherical, latitude, height }, (status, { impact, horizontalRelative, horizontalAbsolute }) => {
+            expectBetweenRestAndImpact(status.speedEcefKmh, horizontalRelative, impact, "velocità relativa");
+            expectBetweenRestAndImpact(status.speedEciKmh, horizontalAbsolute, impact, "velocità assoluta");
+        });
+    });
+
+    // Fino a 10 m il limite di ±2 km/h è più stretto di quello della
+    // specifica: serve a rilevare regressioni. Da 10 m in su è quello
+    // richiesto; la caduta da 19.66 m ha un periodo di circa 4 s, il doppio
+    // del passo di integrazione.
+    it.each([
+        [90, 0.1], [89, 0.1], [45, 0.1], [0, 0.1], [-30, 0.1], [-60, 0.15], [30, 0.2],
+        [45, 10.1], [90, 19.66], [45, 19.61], [0, 19.56]
+    ])("ellissoide, caduta a %d° da %d m: velocità entro ±2 km/h", function (latitude, height) {
+        checkSmallBounces({ spherical: ELLIPSOID, latitude, height }, (status, speeds) => {
+            expectStatusValues(status, {
+                relativeSpeed: Math.hypot(speeds.horizontalRelative, speeds.vertical),
+                absoluteSpeed: Math.hypot(speeds.horizontalAbsolute, speeds.vertical)
+            }, FLIGHT_TOLERANCES);
+        });
+    });
+
     // Sfera: con gravità centrale e urti radiali il moto in ECI è una serie
     // di archi identici lungo un cerchio massimo, come lo scivolamento da
     // fermo.
@@ -329,6 +520,82 @@ describe("casi di riferimento: rimbalzi piccoli e frequenti", function () {
         });
         advance(simulation, FLIGHT_PRECISION_DURATION);
         expectStatus(simulation, { latitude: 45, longitude: START_LONGITUDE });
+    });
+
+    // Lanci verticali con periodo vicino al passo di integrazione (2 s) o
+    // alla sua metà. Valori della certificazione.
+    //
+    // Scarto noto e accettato dall'utente: se il passo è di 2 s, urti e
+    // passi restano allineati, gli errori di Velocity Verlet sull'energia si
+    // sommano a ogni rimbalzo e ne spostano la fase. Con gli avanzamenti
+    // "in fase" si verifica quindi solo che la componente verticale stia tra
+    // 0 e quella dell'urto (Precisione del volo, sotto 10 m). Ogni 7 s il
+    // passo è di 1.75 s e vale il limite di ±2 km/h.
+    describe.each([
+        ["in una volta", FLIGHT_PRECISION_DURATION, true], ["ogni 10 s", 10, true], ["ogni 7 s", 7, false]
+    ] as [string, number, boolean][])("rimbalzi con periodo vicino al passo, avanzamenti %s", function (
+        name, frame, inPhase
+    ) {
+        // Confronta lo stato di un lancio verticale di modulo "impact", che
+        // ricade sul posto, con quello atteso.
+        function expectLaunch(
+            simulation: Simulation, spherical: boolean, impact: number,
+            expected: ExpectedStatus & { latitude: number; relativeSpeed: number }
+        ): void {
+            const { latitude, longitude, relativeSpeed, absoluteSpeed } = expected;
+            expectStatus(simulation, { latitude, longitude, altitude: 0 });
+            if (!inPhase) {
+                expectStatus(simulation, { relativeSpeed, absoluteSpeed });
+                return;
+            }
+            const status = statusOf(simulation);
+            const drag = OMEGA * groundAt({ spherical, latitude }).parallelRadius * 3.6;
+            expectBetweenRestAndImpact(status.speedEcefKmh, 0, impact, "velocità relativa");
+            expectBetweenRestAndImpact(status.speedEciKmh, drag, impact, "velocità assoluta");
+        }
+
+        // Avanza fino a "seconds" con fotogrammi di "frame" secondi.
+        function advanceByFrames(simulation: Simulation, seconds: number): void {
+            while (simulation.time < seconds) {
+                simulation.advanceTo(Math.min(simulation.time + frame, seconds));
+            }
+        }
+
+        it.each([
+            [SPHERE, 90, 35.374, [[300, 29.0], [900, 16.3], [1500, 3.5], [2100, 9.2], [2700, 21.95]]],
+            [SPHERE, 90, 35.332, [[2700, 20.75]]],
+            [ELLIPSOID, 90, 35.417, [[2700, 21.74]]],
+            [ELLIPSOID, 20, 35.252, [[2700, 21.74, 1574.15]]],
+            [SPHERE, -90, 17.677, [[2700, 14.45]]]
+        ] as [boolean, number, number, [seconds: number, relativeSpeed: number, absoluteSpeed?: number][]][])(
+            "Terra sferica: %s, %d°, %d km/h verso l'alto",
+            function (spherical, latitude, magnitude, states) {
+                states.forEach(([seconds, relativeSpeed, absoluteSpeed]) => {
+                    // Riparte da t = 0: l'avanzamento unico arriva a "seconds".
+                    const simulation = createSimulation({
+                        spherical, latitude, longitude: 7.1, altitudeKm: 0, ecef: { magnitude, elevationDeg: 90 }
+                    });
+                    advanceByFrames(simulation, seconds);
+                    expectLaunch(simulation, spherical, magnitude, {
+                        latitude, longitude: 7.1, relativeSpeed, absoluteSpeed
+                    });
+                });
+            }
+        );
+
+        it("ellissoide, 35.243835 km/h verso l'alto a 20°: velocità a 2697.2 s e 2.8 s dopo", function () {
+            const latitude = 20;
+            const longitude = 182.740452681;
+            const magnitude = 35.243835;
+            const simulation = createSimulation({
+                spherical: ELLIPSOID, latitude, longitude, altitudeKm: 0,
+                ecef: { magnitude, azimuthDeg: 256.98, elevationDeg: 90 }
+            });
+            [[2697.2, 27.9], [2700, 0.3]].forEach(([seconds, relativeSpeed]) => {
+                advanceByFrames(simulation, seconds);
+                expectLaunch(simulation, ELLIPSOID, magnitude, { latitude, longitude, relativeSpeed });
+            });
+        });
     });
 
     // Energia e momento angolare lungo l'Asse polare restano quelli iniziali
@@ -409,7 +676,7 @@ const TEST_CLOCK_TOLERANCES: StatusTolerances = {
 // iniziali "options" (quota in km, velocità come in SimulationOptions).
 function createViewModel(clock: TestSimulationClock | FakeClock, options: SimulationOptions) {
     const simulation = new Simulation();
-    const vm = new SimulationViewModel(simulation, clock, new FakeGeolocation(), new FakeFiles());
+    const vm = new SimulationViewModel(simulation, clock, new FakeGeolocation(), new FakeFiles(), new FakePageVisibility());
     vm.setSphericalEarth(options.spherical ?? true);
     vm.particlesControl.add();
     vm.startPositionControl.change({

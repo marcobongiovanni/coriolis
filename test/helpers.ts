@@ -11,9 +11,13 @@ import { RotationAxis } from "../src/model/rotationAxis.ts";
 import { SceneNode } from "../src/model/sceneNode.ts";
 import { Simulation } from "../src/model/simulation.ts";
 import {
-    FileService, GeolocationService, SimulationClock, type GeographicPosition
+    FileService, GeolocationService, PageVisibilityService, SimulationClock, type GeographicPosition
 } from "../src/services/interfaces.ts";
 import type { HandleControlOptions } from "../src/viewmodel/handleControl.ts";
+
+// Scarto numerico ammesso su una quota nulla [m]: è quello con cui la
+// simulazione considera la particella appoggiata alla superficie.
+export const ZERO_ALTITUDE_ROUNDING = 1e-3;
 
 // Condizioni iniziali della particella di prova e modello di Terra.
 export interface SimulationOptions {
@@ -114,6 +118,7 @@ export class FakeClock extends SimulationClock {
     #running = false;
     #seconds = 0;
     #listeners: (() => void)[] = [];
+    #interruptionListeners: (() => void)[] = [];
 
     override get running(): boolean {
         return this.#running;
@@ -133,6 +138,16 @@ export class FakeClock extends SimulationClock {
 
     override onTick(listener: () => void): void {
         this.#listeners.push(listener);
+    }
+
+    override onInterrupted(listener: () => void): void {
+        this.#interruptionListeners.push(listener);
+    }
+
+    // Sospensione del computer: l'orologio si ferma e avvisa.
+    interrupt(): void {
+        this.#running = false;
+        this.#interruptionListeners.forEach((listener) => listener());
     }
 
     override reset(): void {
@@ -158,6 +173,19 @@ export class FakeGeolocation extends GeolocationService {
 
     override getCurrentPosition(): Promise<GeographicPosition | undefined> {
         return Promise.resolve(this.position);
+    }
+}
+
+// PageVisibilityService finto: la pagina è nascosta con "hide()".
+export class FakePageVisibility extends PageVisibilityService {
+    #listeners: (() => void)[] = [];
+
+    override onHidden(listener: () => void): void {
+        this.#listeners.push(listener);
+    }
+
+    hide(): void {
+        this.#listeners.forEach((listener) => listener());
     }
 }
 

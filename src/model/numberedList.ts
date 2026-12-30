@@ -51,6 +51,12 @@ export class NumberedList<T> {
         return this.#entries.map(({ item }) => item);
     }
 
+    // Elemento con numero "id"; undefined se non esiste (null: nessun
+    // numero).
+    itemWithId(id: number | null): T | undefined {
+        return this.#entries.find((entry) => entry.id === id)?.item;
+    }
+
     // Vero se non ci sono elementi.
     get isEmpty(): boolean {
         return this.#entries.length === 0;

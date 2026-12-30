@@ -2,9 +2,9 @@
 // simulationViewModel.ts — Stato e comandi dell'interfaccia.
 //
 // Collega le viste al modello (Simulation). Non conosce componenti
-// dell'interfaccia: riceve il tempo, la posizione geografica e i file
-// tramite le interfacce SimulationClock, GeolocationService e
-// FileService.
+// dell'interfaccia: riceve il tempo, la posizione geografica, i file e la
+// visibilità della pagina tramite le interfacce SimulationClock,
+// GeolocationService, FileService e PageVisibilityService.
 //
 // Ogni elemento della scena corrisponde a un nodo della gerarchia del
 // modello (SceneNode, vedi Simulation):
@@ -37,7 +37,7 @@ import type { Simulation } from "../model/simulation.ts";
 import type { FileData } from "../persistence/fileData.ts";
 import { readParticleData, writeParticleData } from "../persistence/particleData.ts";
 import {
-    FileService, GeolocationService, SimulationClock, requireImplementation
+    FileService, GeolocationService, PageVisibilityService, SimulationClock, requireImplementation
 } from "../services/interfaces.ts";
 import { Camera } from "./camera.ts";
 import type { CameraPose } from "./cameraFraming.ts";
@@ -65,6 +65,15 @@ export const PICK_REQUIRES_RESET_MESSAGE =
 // Campo "Avanza di" del comando di avanzamento [s]: limiti, cifre decimali
 // e valore iniziale.
 export const ADVANCE_FIELD = Object.freeze({ min: 0.1, max: 10000, decimals: 1, initial: 10 });
+
+// Valore "x" (maggiore o uguale a 0) arrotondato a "decimals" cifre
+// decimali; a metà si arrotonda per eccesso. La virgola è spostata nel testo
+// del numero: 1.45 in binario è poco meno di 1.45, quindi toFixed darebbe
+// 1.4. Un valore non finito dà NaN.
+function roundedHalfUp(x: number, decimals: number): number {
+    const [digits, exponent = "0"] = String(x).split("e");
+    return Math.round(Number(`${digits}e${Number(exponent) + decimals}`)) / 10 ** decimals;
+}
 
 export const ADVANCE_LIMITS_MESSAGE =
     `L'avanzamento deve essere tra ${ADVANCE_FIELD.min} e ${ADVANCE_FIELD.max} s.`;
@@ -113,10 +122,12 @@ export class SimulationViewModel {
     #geolocation: GeolocationService;
     #frame!: SceneFrame; // Calcolato alla fine del costruttore
 
-    // "clock", "geolocation" e "files" devono implementare
-    // SimulationClock, GeolocationService e FileService. Parte da t = 0.
+    // "clock", "geolocation", "files" e "pageVisibility" devono implementare
+    // SimulationClock, GeolocationService, FileService e
+    // PageVisibilityService. Parte da t = 0.
     constructor(
-        simulation: Simulation, clock: SimulationClock, geolocation: GeolocationService, files: FileService
+        simulation: Simulation, clock: SimulationClock, geolocation: GeolocationService, files: FileService,
+        pageVisibility: PageVisibilityService
     ) {
         this.#simulation = simulation;
         this.#cameras = { eci: new Camera(simulation.world), ecef: new Camera(simulation.earth) };
@@ -160,6 +171,9 @@ export class SimulationViewModel {
         this.#followSelection();
         this.#restarted();
         this.#clock.onTick(() => this.#followClock());
+        // Dopo un'interruzione l'orologio si è già fermato.
+        this.#clock.onInterrupted(() => this.#events.emit("change"));
+        requireImplementation(pageVisibility, PageVisibilityService).onHidden(() => this.#pause());
     }
 
     // Registra "listener", chiamato a ogni emissione di "event" (vedi
@@ -335,8 +349,8 @@ export class SimulationViewModel {
     }
 
     // Comando di avanzamento: fa avanzare il tempo simulato di "seconds"
-    // [s], arrotondati a ADVANCE_FIELD.decimals cifre decimali, e lascia la
-    // simulazione in pausa. Come l'avvio, chiude la selezione del punto e
+    // [s], arrotondati a ADVANCE_FIELD.decimals cifre decimali (a metà, per
+    // eccesso), e lascia la simulazione in pausa. Come l'avvio, chiude la selezione del punto e
     // disattiva le maniglie. Un valore fuori dai limiti di ADVANCE_FIELD
     // (o non numerico) mostra un messaggio di errore e non fa avanzare.
     advance(seconds: number): void {
@@ -344,7 +358,7 @@ export class SimulationViewModel {
             return;
         }
         const { min, max, decimals } = ADVANCE_FIELD;
-        const rounded = Number(seconds.toFixed(decimals));
+        const rounded = roundedHalfUp(seconds, decimals);
         if (!(rounded >= min && rounded <= max)) {
             this.#events.emit("error", ADVANCE_LIMITS_MESSAGE);
             return;
@@ -493,6 +507,14 @@ export class SimulationViewModel {
     // INTERNI
     // --------------------------------------------------
 
+    // Mette in pausa la simulazione in corso; altrimenti non ha effetto.
+    #pause(): void {
+        if (this.running) {
+            this.#clock.running = false;
+            this.#events.emit("change");
+        }
+    }
+
     // Modifica delle condizioni iniziali: ignorata durante la simulazione
     // (la notifica riallinea comunque le viste), altrimenti la
     // simulazione riparte da t = 0 con le nuove condizioni.
@@ -521,8 +543,7 @@ export class SimulationViewModel {
 
     // Particella selezionata nel modello; undefined se non ce ne sono.
     get #selectedModel(): Particle | undefined {
-        const { selectedId } = this.particlesControl;
-        return this.#simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
+        return this.#simulation.particles.itemWithId(this.particlesControl.selectedId);
     }
 
     // Nuova particella accanto a quella selezionata o, se non ce ne sono,

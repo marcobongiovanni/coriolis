@@ -1,6 +1,6 @@
 // ============================================================
 // Test unitari dei servizi: orologio di Cesium, orologio di test,
-// geolocalizzazione e file del browser, con oggetti finti al posto di
+// geolocalizzazione, file e visibilità della pagina del browser, con oggetti finti al posto di
 // quelli del browser.
 // ============================================================
 
@@ -10,6 +10,7 @@ import { BrowserFileService } from "../src/services/browserFiles.ts";
 import { BrowserGeolocationService } from "../src/services/browserGeolocation.ts";
 import { CesiumSimulationClock } from "../src/services/cesiumClock.ts";
 import { FileAccessError, SimulationClock } from "../src/services/interfaces.ts";
+import { BrowserPageVisibilityService } from "../src/services/pageVisibility.ts";
 import { TestSimulationClock } from "../src/services/testClock.ts";
 
 // Elemento della pagina finta, con le sole proprietà usate dai servizi.
@@ -68,6 +69,117 @@ describe("orologio di Cesium", function () {
         cesiumClock.tick();
         expect(listener).toHaveBeenCalledTimes(2);
     });
+
+    // SIMULATION.md, Orologio utente: con la pagina nascosta Cesium non fa
+    // scatti; il tempo reale trascorso non viene recuperato.
+    it("il tempo trascorso senza scatti a tempo fermo non è recuperato dopo l'avvio", function () {
+        vi.useFakeTimers();
+        const wait = (seconds: number) => vi.advanceTimersByTime(seconds * 1000);
+        clock.running = true;
+        wait(1);
+        cesiumClock.tick();
+        expect(clock.seconds).toBeCloseTo(600, 6);
+
+        clock.running = false;
+        wait(3600);
+        clock.running = true;
+        expect(clock.seconds).toBeCloseTo(600, 6);
+        wait(1);
+        cesiumClock.tick();
+        expect(clock.seconds).toBeCloseTo(1200, 6);
+    });
+});
+
+// SIMULATION.md, Orologio utente: un'interruzione più lunga di 5 s di tempo
+// reale vale come sospensione del computer.
+describe("orologio di Cesium: interruzioni", function () {
+    let cesiumClock: Cesium.Clock;
+    let clock: CesiumSimulationClock;
+    let interrupted: Mock<() => void>;
+    let ticks: number[]; // Istanti visti dagli ascoltatori degli scatti
+
+    beforeEach(function () {
+        vi.useFakeTimers();
+        cesiumClock = new Cesium.Clock();
+        clock = new CesiumSimulationClock(cesiumClock, 600);
+        interrupted = vi.fn();
+        ticks = [];
+        clock.onInterrupted(interrupted);
+        clock.onTick(() => ticks.push(Math.round(clock.seconds)));
+        clock.running = true;
+        wait(1000);
+        ticks.length = 0;
+    });
+
+    // Attende "milliseconds" di tempo reale e fa uno scatto. Restituisce
+    // l'istante con cui Cesium disegna il frame [s simulati].
+    function wait(milliseconds: number): number {
+        vi.advanceTimersByTime(milliseconds);
+        return Math.round(Cesium.JulianDate.secondsDifference(cesiumClock.tick(), cesiumClock.startTime));
+    }
+
+    it.each([4900, 5000])("%d ms sono recuperati", function (milliseconds) {
+        const expected = 600 + milliseconds * 0.6;
+        expect(wait(milliseconds)).toBe(expected);
+        expect(ticks).toEqual([expected]);
+        expect(clock.running).toBe(true);
+        expect(interrupted).not.toHaveBeenCalled();
+    });
+
+    it.each([5001, 5200, 3600000])("dopo %d ms si ferma nell'istante già raggiunto, anche dopo un nuovo avvio", function (milliseconds) {
+        expect(wait(milliseconds)).toBe(600);
+        expect(ticks).toEqual([600]);
+        expect(clock.running).toBe(false);
+        expect(interrupted).toHaveBeenCalledOnce();
+
+        expect(wait(100)).toBe(600);
+        clock.running = true;
+        expect(wait(1000)).toBe(1200);
+        expect(clock.running).toBe(true);
+        expect(interrupted).toHaveBeenCalledOnce();
+    });
+
+    // In alcuni sistemi performance.now(), usato da Cesium, non conta il
+    // tempo della sospensione.
+    it("riconosce la sospensione dall'orologio del computer se quello di Cesium è rimasto fermo", function () {
+        vi.setSystemTime(Date.now() + 3600000);
+        expect(wait(16)).toBe(600);
+        expect(clock.running).toBe(false);
+        expect(interrupted).toHaveBeenCalledOnce();
+    });
+
+    it("a tempo fermo un'interruzione non ha effetto", function () {
+        clock.running = false;
+        wait(3600000);
+        expect(interrupted).not.toHaveBeenCalled();
+        expect(clock.seconds).toBeCloseTo(600, 6);
+    });
+
+    it("dopo il reset riparte da t = 0", function () {
+        clock.running = false;
+        clock.reset();
+        clock.running = true;
+        expect(wait(6000)).toBe(0);
+        expect(clock.isAtStart()).toBe(true);
+    });
+});
+
+describe("visibilità della pagina del browser", function () {
+    it("avvisa quando la pagina smette di essere visibile, non quando torna visibile", function () {
+        const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+        const listener = vi.fn();
+        new BrowserPageVisibilityService(page as unknown as Document).onHidden(listener);
+        const show = (visibilityState: string) => {
+            page.visibilityState = visibilityState;
+            page.dispatchEvent(new Event("visibilitychange"));
+        };
+        show("hidden");
+        expect(listener).toHaveBeenCalledTimes(1);
+        show("visible");
+        expect(listener).toHaveBeenCalledTimes(1);
+        show("hidden");
+        expect(listener).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe("orologio di test", function () {
@@ -123,6 +235,18 @@ describe("orologio di test", function () {
     it.each([0, -1, NaN, Infinity])("un avanzamento di %d s è un errore", function (seconds) {
         expect(() => clock.advance(seconds)).toThrow(RangeError);
         expect(ticks).toEqual([]);
+    });
+
+    // SIMULATION.md: la sospensione riguarda solo l'orologio utente.
+    it("il tempo reale trascorso non conta", function () {
+        vi.useFakeTimers();
+        const interrupted = vi.fn<() => void>();
+        (clock as SimulationClock).onInterrupted(interrupted);
+        clock.advance(10);
+        vi.advanceTimersByTime(3600000);
+        clock.advance(10);
+        expect(ticks).toEqual([10, 20]);
+        expect(interrupted).not.toHaveBeenCalled();
     });
 
     it("l'orologio utente non avanza a comando", function () {

@@ -9,7 +9,8 @@
 //   Servizi      CesiumSimulationClock o    (src/services)
 //                TestSimulationClock,
 //                BrowserGeolocationService,
-//                BrowserFileService
+//                BrowserFileService,
+//                BrowserPageVisibilityService
 //   ViewModel    SimulationViewModel        (src/viewmodel)
 //   Viste        PanelView, SceneView       (src/view)
 // ============================================================
@@ -19,6 +20,7 @@ import { Simulation } from "./model/simulation.ts";
 import { BrowserFileService } from "./services/browserFiles.ts";
 import { BrowserGeolocationService } from "./services/browserGeolocation.ts";
 import { CesiumSimulationClock } from "./services/cesiumClock.ts";
+import { BrowserPageVisibilityService } from "./services/pageVisibility.ts";
 import { TestSimulationClock } from "./services/testClock.ts";
 import { askFileName } from "./view/panel/fileNameDialog.ts";
 import { PanelView } from "./view/panel/panelView.ts";
@@ -41,7 +43,8 @@ const viewModel = new SimulationViewModel(
     simulation,
     useTestClock ? new TestSimulationClock() : new CesiumSimulationClock(clock, TIME_SCALE),
     new BrowserGeolocationService(navigator.geolocation),
-    new BrowserFileService(askFileName)
+    new BrowserFileService(askFileName),
+    new BrowserPageVisibilityService(document)
 );
 
 const viewer = new Cesium.Viewer("cesiumContainer", {
@@ -91,8 +94,7 @@ window.__coriolis = {
     viewModel: viewModel,
     // Letti al momento, perché cambiano durante l'uso.
     get particle() {
-        const { selectedId } = viewModel.particlesControl;
-        return simulation.particles.entries.find(({ id }) => id === selectedId)?.item;
+        return simulation.particles.itemWithId(viewModel.particlesControl.selectedId);
     },
     get sceneObjects() {
         return sceneView.testObjects;

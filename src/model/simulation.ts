@@ -115,7 +115,7 @@ export class Simulation {
         return new Particle(this.rotationAxis, position);
     }
 
-    // Terna locale, con origine nel baricentro, di una particella nella
+    // Terna locale, con origine nella particella, di una particella nella
     // posizione predefinita a t = 0 (in quell'istante le sue coordinate ECI
     // ed ECEF coincidono). Non dipende dalle particelle presenti.
     defaultStartFrame(): EnuFrame {

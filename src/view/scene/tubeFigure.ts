@@ -5,9 +5,8 @@
 // di toro.
 //
 // Cesium non ha una geometria per il toro: i triangoli sono calcolati
-// qui, direttamente in ECEF (senza modelMatrix, che Cesium applica solo
-// nella vista 3D e non in quelle 2D). La geometria è ricostruita solo
-// quando la figura cambia.
+// qui, direttamente in ECEF. La geometria è ricostruita solo quando la
+// figura cambia.
 // ============================================================
 
 import * as Cesium from "cesium";
@@ -67,6 +66,7 @@ export class TubeFigure {
         return picked.id === this;
     }
 
+    // Mostra o nasconde la figura già disegnata.
     #setShow(show: boolean): void {
         this.#show = show;
         if (this.#primitive) {

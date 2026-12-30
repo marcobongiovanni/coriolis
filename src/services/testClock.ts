@@ -43,6 +43,9 @@ export class TestSimulationClock extends SimulationClock {
         this.#listeners.push(listener);
     }
 
+    // Non si interrompe mai: il tempo non scorre da solo.
+    onInterrupted(): void {}
+
     // Riporta il tempo a t = 0, senza avvisare gli ascoltatori.
     reset(): void {
         this.#seconds = 0;

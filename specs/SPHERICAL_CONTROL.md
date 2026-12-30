@@ -31,8 +31,9 @@ Oltre a quelli comuni a ogni **Controllo con maniglia**:
 - **Vettore controllato**: vettore modificato da un
   **Controllo sferico**, che ne legge e ne modifica modulo, **Azimuth** ed
   **Elevazione** rispetto alla **Terna di riferimento**. L'origine della
-  **Terna di riferimento** è il punto della scena da cui il vettore è
-  rappresentato.
+  **Terna di riferimento** è il punto della scena in cui il vettore è
+  applicato per la **Maniglia sferica**. Un'altra figura che rappresenta il
+  vettore può partire da un punto diverso.
   Nel codice: `LocalVector`.
 
 - **Unità del modulo**: unità di misura in cui è espresso il modulo del

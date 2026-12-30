@@ -43,7 +43,8 @@ codice.
   della larghezza della vista. Il **Centro della sfera** è a metà altezza.
   Non dipende dalle particelle presenti nella scena.
   Si applica solo alle telecamere non ancora spostate dall'utente, anche
-  quando arriva la **Posizione del PC**.
+  quando arriva la **Posizione del PC**. Non si ricalcola quando cambiano il
+  modello di **Terra** o la dimensione della finestra.
   Nel codice: `startPositionFraming`, `Camera.frameStartPosition`.
 
 ## Comandi

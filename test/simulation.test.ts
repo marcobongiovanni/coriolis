@@ -19,7 +19,7 @@ import {
     SPHERICAL_EARTH
 } from "../src/model/earth.ts";
 import { Simulation } from "../src/model/simulation.ts";
-import { createSimulation, eciToEcef, type SimulationOptions } from "./helpers.ts";
+import { ZERO_ALTITUDE_ROUNDING, createSimulation, eciToEcef, type SimulationOptions } from "./helpers.ts";
 
 // Latitudine geodetica [°] della particella all'istante t (s).
 function latitudeAt(simulation: Simulation, t: number): number {
@@ -103,7 +103,7 @@ describe("gravità", function () {
         const { position, vector } = particle.coriolisQuantity.expressedIn(earth, t);
         expect(C3.distance(vector, expected)).toBeLessThan(1e-12);
         // Orizzontale (perpendicolare alla normale), non nulla, applicata
-        // nel baricentro.
+        // nella particella.
         expect(C3.dot(vector, normal)).toBeCloseTo(0, 12);
         expect(C3.magnitude(vector)).toBeGreaterThan(1e-3);
         expect(C3.distance(position, particle.pointTo(earth, t, particle.state.position))).toBeLessThan(1e-6);
@@ -275,7 +275,9 @@ describe("dinamica", function () {
             previousRadialSpeed = radial;
         }
         expect(bounces).toBeGreaterThan(10);
-        expect(minAltitude).toBeGreaterThan(-1); // tolleranza: 1 m
+        // SIMULATION.md, Precisione del volo: la quota non è mai negativa (a
+        // meno dell'arrotondamento numerico).
+        expect(minAltitude).toBeGreaterThanOrEqual(-ZERO_ALTITUDE_ROUNDING);
     });
 
     it.each([true, false])("conserva l'energia meccanica (Terra sferica: %s)", function (spherical) {
@@ -318,9 +320,9 @@ describe("dinamica", function () {
     it.each([0, 30, 45, 60, 80])(
         "ferma rispetto alla Terra sulla superficie dell'ellissoide (latitudine %d°): resta ferma",
         function (latitude) {
-            // Baricentro sulla superficie WGS84, equipotenziale a meno
+            // Particella sulla superficie WGS84, equipotenziale a meno
             // dei termini oltre J4: dopo 2 ore lo spostamento è di pochi
-            // metri (senza J4 erano centinaia di metri, con il baricentro
+            // metri (senza J4 erano centinaia di metri, con la particella
             // al centro della sfera decine di chilometri).
             const simulation = createSimulation({ spherical: false, altitudeKm: 0, latitude });
             const particle = simulation.particles.items[0];

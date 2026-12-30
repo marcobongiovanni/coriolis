@@ -50,7 +50,8 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
             └──────── eventi "change", ─────┘──▶ interfacce dei servizi
                       "frame", ...                (SimulationClock,
                                                    GeolocationService,
-                                                   FileService)
+                                                   FileService,
+                                                   PageVisibilityService)
 ```
 
 | Percorso | Livello | Contenuto |
@@ -61,17 +62,18 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/model/sceneNode.ts` | Model | `SceneNode`: nodo della gerarchia della scena (padre-figlio), da cui discendono tutti gli elementi del modello che corrispondono a oggetti della scena; posa di ogni nodo (origine e assi nel sistema del padre) e trasformazioni tra i sistemi dei nodi. |
 | `src/model/earth.ts` | Model | `Earth`: nodo "Terra" (sistema ECEF) con il modello di Terra attivo; modelli di Terra (sfera, ellissoide WGS84 con J2 e J4): gravità, potenziale, superficie. |
 | `src/model/rotationAxis.ts` | Model | `RotationAxis`: asse di rotazione terrestre e velocità angolare (unica definizione della rotazione terrestre), velocità di trascinamento e relativa, accelerazione di Coriolis. |
-| `src/model/particle.ts` | Model | `Particle`: punto materiale (baricentro nel punto di contatto); condizioni iniziali (le regole di validità sono in `GeographicPoint` e `LocalVector`), stato iniziale e corrente, frecce della velocità, terne, traiettorie. |
-| `src/model/vectorQuantity.ts` | Model | `VectorQuantity`: grandezza vettoriale della particella, applicata nel suo baricentro e raffigurata da una freccia (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
-| `src/model/enuFrame.ts` | Model | `EnuFrame`: terna Est-Nord-Su con origine in un punto (per le terne locali il baricentro della particella a t = 0), ferma nel sistema del padre (World o Terra); conversioni dei vettori tra componenti ENU e coordinate cartesiane. |
+| `src/model/particle.ts` | Model | `Particle`: punto materiale; condizioni iniziali (le regole di validità sono in `GeographicPoint` e `LocalVector`), stato iniziale e corrente, frecce della velocità, terne, traiettorie. |
+| `src/model/vectorQuantity.ts` | Model | `VectorQuantity`: grandezza vettoriale della particella, applicata nel punto in cui si trova e raffigurata da una freccia (oggi la velocità assoluta, quella relativa e la componente orizzontale dell'accelerazione di Coriolis). |
+| `src/model/enuFrame.ts` | Model | `EnuFrame`: terna Est-Nord-Su con origine in un punto (per le terne locali la posizione della particella a t = 0), ferma nel sistema del padre (World o Terra); conversioni dei vettori tra componenti ENU e coordinate cartesiane. |
 | `src/model/validatedQuantity.ts` | Model | `ValidatedQuantity`: parte comune a `GeographicPoint` e `LocalVector`: coordinate sempre valide e loro modifica. |
 | `src/model/geographicPoint.ts` | Model | `GeographicPoint`: punto geografico (latitudine, longitudine, quota) e regole di validità delle coordinate. |
 | `src/model/localVector.ts` | Model | `LocalVector`: vettore in una terna Est-Nord-Su (modulo, azimuth, elevazione), regole di validità e conversioni da e verso le componenti ENU. |
-| `src/model/trajectory.ts` | Model | `Trajectory`: posizioni del baricentro della particella, nel sistema del padre (World o Terra). |
+| `src/model/trajectory.ts` | Model | `Trajectory`: posizioni della particella, nel sistema del padre (World o Terra). |
 | `src/model/numberedList.ts` | Model | `NumberedList`: insieme ordinato di elementi con numero progressivo. |
 | `src/model/simulation.ts` | Model | `Simulation`: gerarchia della scena, insieme delle particelle, tempo, integrazione, urti e scivolamento. |
-| `src/services/interfaces.ts` | servizi | Interfacce `SimulationClock`, `GeolocationService` e `FileService`. |
-| `src/services/cesiumClock.ts`, `browserGeolocation.ts`, `browserFiles.ts` | servizi | Implementazioni con l'orologio di Cesium, la Geolocation API e le finestre di apertura e salvataggio del browser. |
+| `src/services/interfaces.ts` | servizi | Interfacce `SimulationClock`, `GeolocationService`, `FileService` e `PageVisibilityService`. |
+| `src/services/cesiumClock.ts`, `browserGeolocation.ts`, `browserFiles.ts`, `pageVisibility.ts` | servizi | Implementazioni con l'orologio di Cesium, la Geolocation API, le finestre di apertura e salvataggio e la Page Visibility API del browser. |
+| `src/services/testClock.ts` | servizi | `TestSimulationClock`: orologio di test, che avanza solo a comando (parametro `?clock=test`). |
 | `src/viewmodel/simulationViewModel.ts` | ViewModel | Stato mostrato, comandi, regole dell'interfaccia (es. controlli bloccati durante la simulazione), collegamento dei controlli alla particella selezionata. |
 | `src/viewmodel/particleViewModel.ts` | ViewModel | `ParticleViewModel`: visibilità degli elementi di una particella e suo stato a ogni istante in coordinate ECEF. |
 | `src/viewmodel/observable.ts` | ViewModel | `Observable`: notifica di eventi con nome, usata da `SimulationViewModel`. |
@@ -88,7 +90,7 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `src/viewmodel/camera.ts`, `cameraFraming.ts` | ViewModel | `Camera`: telecamera ferma nel sistema di un nodo della scena (World o Terra), con la sua posa e l'inquadratura iniziale. |
 | `src/viewmodel/particleHandles.ts` | ViewModel | `ParticleHandles`: maniglie della posizione e della velocità iniziale di una particella. |
 | `src/viewmodel/vectorScales.ts` | ViewModel | Scale con cui velocità e accelerazione di Coriolis sono rappresentate nella scena. |
-| `src/viewmodel/particleSphere.ts` | ViewModel | Sfera con cui è disegnata una particella: raggio, centro e spostamento nel centro di ciò che nel modello è riferito al baricentro (frecce, terne, traiettorie, maniglie). |
+| `src/viewmodel/particleSphere.ts` | ViewModel | Sfera con cui è disegnata una particella: raggio, centro e spostamento nel centro di ciò che nel modello è riferito alla posizione della particella (frecce, terne, traiettorie, maniglie). |
 | `src/viewmodel/particlePlacement.ts` | ViewModel | Posizione iniziale di una nuova particella accanto a una già presente, nel primo posto libero per la sua sfera. |
 | `src/view/panel/` | View | Pannello dei controlli (DOM), suo stile e finestra che chiede il nome del file. |
 | `src/view/scene/` | View | Scena Cesium: particelle (`ParticleView`), tracce, selezione con il clic, presentazione della telecamera attiva, comandi del mouse (`CameraRig`), maniglie (`HandleView`: disegno e trascinamento, `handleShapes.ts`: forme, `TubeFigure`: cilindri e tori). |
@@ -119,7 +121,7 @@ che discende da `SceneNode`:
 | Terne locali assoluta e relativa | `EnuFrame` (`particle.startFrames`) |
 | Asse di rotazione | `RotationAxis` (`simulation.rotationAxis`) |
 
-Nel modello questi elementi sono riferiti al baricentro della particella;
+Nel modello questi elementi sono riferiti alla posizione della particella;
 il ViewModel li sposta nel centro della sfera (`particleSphere.ts`), che
 esiste solo nel disegno.
 
@@ -357,14 +359,20 @@ software.
 
 ## Sviluppo con gli agenti
 
-In Claude Code, `/feature <descrizione>` sviluppa una modifica con due agenti:
+Gli agenti di Claude Code sono quattro (`.claude/agents/`).
+`/feature <descrizione>` sviluppa una modifica con i primi due:
 
 - `developer` (`.claude/agents/developer.md`) scrive il codice e i test. Ha
   competenze di architettura e sviluppo del software, algebra lineare e
   vettoriale, geometria differenziale;
 - `certifier` (`.claude/agents/certifier.md`) verifica i requisiti usando
   l'app nel browser, senza leggere il codice. Ha competenze di fisica
-  generale e dell'atmosfera.
+  generale e dell'atmosfera;
+- `designer` (`.claude/agents/designer.md`) valuta l'aspetto e l'usabilità
+  dell'interfaccia usando l'app nel browser e propone le modifiche alle
+  specifiche;
+- `spec-reviewer` (`.claude/agents/spec-reviewer.md`) controlla la forma
+  delle specifiche: struttura, termini, duplicazioni e riferimenti.
 
 I requisiti in `specs/` si approvano prima dello sviluppo. Se a un agente manca
 un'informazione o ha un dubbio sul metodo di verifica, lo chiede all'utente,

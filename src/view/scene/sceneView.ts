@@ -48,6 +48,8 @@ export class SceneView {
     #positionHandle: HandleView<CartesianMode>;
     #velocityHandles: BySystem<HandleView<SphericalMode>>;
 
+    // Disegna lo stato di "viewModel" nella scena di "viewer", vi installa i
+    // comandi del mouse e mostra l'inquadratura iniziale.
     constructor(viewer: Cesium.Viewer, viewModel: SimulationViewModel) {
         this.#viewer = viewer;
         this.#vm = viewModel;
@@ -186,10 +188,10 @@ export class SceneView {
     // CLIC NELLA SCENA
     // --------------------------------------------------
     //
-    // Il clic è una pressione seguita dal rilascio nello stesso punto: il
-    // trascinamento continua a muovere la vista. Una pressione su una
-    // figura di una maniglia è intercettata da HandleView e non arriva
-    // qui.
+    // Il clic è una pressione seguita dal rilascio a meno di 5 pixel dallo
+    // stesso punto (tolleranza di Cesium): il trascinamento continua a
+    // muovere la vista. Una pressione su una figura di una maniglia è
+    // intercettata da HandleView e non arriva qui.
 
     // Registra il gestore del clic sinistro, al posto della selezione
     // delle entità di Cesium (clic e doppio clic).

@@ -24,16 +24,26 @@ corrispondente nel codice.
 
 - **Orologio utente**: orologio predefinito del **Tempo simulato**, che
   scorre 600 volte più veloce del tempo reale mentre la simulazione è in
-  corso.
-  Nel codice: `CesiumSimulationClock`, `TIME_SCALE`.
+  corso. Se la pagina smette di essere visibile (scheda nascosta o finestra
+  ridotta a icona) la simulazione in corso va in pausa. Quando la pagina
+  torna visibile la simulazione resta in pausa: il tempo trascorso non viene
+  recuperato e si riparte con il **Pulsante di avvio e pausa**. Lo stesso
+  vale se il computer va in sospensione con la simulazione in corso, anche se
+  la pagina è visibile: al risveglio la simulazione è in pausa, con il
+  **Tempo simulato** raggiunto prima della sospensione. Vale come sospensione
+  ogni interruzione dell'aggiornamento della scena più lunga di 5 s di tempo
+  reale.
+  Nel codice: `CesiumSimulationClock`, `MAX_INTERRUPTION`, `TIME_SCALE`,
+  `BrowserPageVisibilityService`, `SimulationViewModel.#pause`.
 
 - **Orologio di test**: orologio del **Tempo simulato** per la
   certificazione. Si sceglie aprendo l'app con "?clock=test" in fondo
   all'indirizzo; senza, vale l'**Orologio utente**. Il **Tempo simulato**
   non scorre da solo: avanza solo con il **Comando di avanzamento**, a
   scatti di 10 s (**Scatto di test**); se l'avanzamento non è un multiplo di
-  10 s, l'ultimo scatto copre il resto. A ogni scatto la **Traiettoria**
-  riceve un punto e la scena e il **Riquadro di stato** mostrano lo stato
+  10 s, l'ultimo scatto copre il resto. A ogni scatto la posizione raggiunta
+  è registrata nella **Traiettoria**, con la distanza minima indicata nella
+  sua definizione, e la scena e il **Riquadro di stato** mostrano lo stato
   raggiunto alla fine dello scatto, come con l'**Orologio utente**. Il moto
   rispetta la stessa **Precisione del volo** dell'**Orologio utente**.
   Nel codice: `TestSimulationClock`, scelto in `main.ts`.
@@ -97,8 +107,8 @@ corrispondente nel codice.
   **Quota** = 0 e **Latitudine** e **Longitudine** della **Posizione del PC**;
   finché questa non è disponibile valgono 45° e 7.1°. Se arriva dopo
   l'aggiunta della prima **Particella**, anche questa viene spostata,
-  purché sia l'unica, non provenga da un file, l'utente non ne abbia
-  cambiato la **Posizione iniziale** e la simulazione sia ferma.
+  purché sia l'unica, non provenga da un file, si trovi ancora nella
+  **Posizione predefinita** e la simulazione sia ferma.
   Nel codice: `simulation.defaultPosition`,
   `viewModel.locateStartPosition`.
 
@@ -110,7 +120,8 @@ corrispondente nel codice.
   la sua velocità resta orizzontale. Non c'è attrito: della gravità agisce
   solo la componente tangente alla **Superficie terrestre**. Durante lo
   scivolamento il **Riquadro di stato** mostra **Quota** = 0.0 km. Lo
-  scivolamento termina con il **Distacco**.
+  scivolamento termina con il **Distacco**. Lo scarto ammesso è quello della
+  **Precisione del volo**.
   Nel codice: `Simulation.#isResting`, `Simulation.#slideStep`.
 
 - **Distacco**: fine dello **Scivolamento**. Avviene quando la
@@ -160,18 +171,25 @@ corrispondente nel codice.
   Nel codice: `Simulation.#step`.
 
 - **Precisione del volo**: scarto ammesso tra il moto di una **Particella**
-  che non è in **Scivolamento** e quello previsto dalla sola gravità, con i
-  rimbalzi, per quanto piccoli e frequenti:
+  e quello previsto dalla sola gravità, con i rimbalzi, per quanto piccoli e
+  frequenti. Vale anche durante lo **Scivolamento**, dove il moto previsto è
+  quello descritto nella sua definizione, e dopo il **Distacco**:
   - fino a 2700 s di **Tempo simulato** (circa mezza orbita radente):
     ±0.02° in **Latitudine**, ±0.02° in **Longitudine** moltiplicata per il
     coseno della **Latitudine**, ±0.2 km in **Quota** e ±2 km/h nei moduli
-    della **Velocità assoluta** e della **Velocità relativa**;
+    della **Velocità assoluta** e della **Velocità relativa**. Nei rimbalzi
+    alti meno di 10 m la componente verticale della velocità può avere in
+    modulo qualsiasi valore tra 0 e quello dell'urto: i moduli della
+    **Velocità assoluta** e della **Velocità relativa** possono variare di
+    conseguenza, con la stessa tolleranza. Lo stesso vale per i rimbalzi di
+    qualsiasi altezza se, con il **Comando di avanzamento**, si ripete una
+    sequenza di durate diverse;
   - oltre, posizione e velocità non hanno un limite di scarto, perché un moto
-    radente amplifica errori di pochi metri. Restano però costanti, entro
-    l'arrotondamento dei valori del **Riquadro di stato**, l'energia
-    meccanica e la componente del momento angolare lungo l'**Asse polare**,
-    entrambe in **ECI**, e la **Quota** non è mai negativa. L'energia
-    meccanica e il momento angolare non sono mostrati dall'app: questa
+    radente amplifica errori di pochi metri. Restano però costanti, per unità
+    di massa e in **ECI**, l'energia meccanica, con uno scarto massimo di
+    1600 J/kg, e la componente del momento angolare lungo l'**Asse polare**,
+    con uno scarto massimo di 3·10⁷ m²/s. La **Quota** non è mai negativa.
+    L'energia meccanica e il momento angolare non sono mostrati dall'app: questa
     condizione si verifica solo con i test automatici e il certificatore non
     la verifica dall'esterno. La **Quota** non negativa si verifica invece
     nel **Riquadro di stato**.

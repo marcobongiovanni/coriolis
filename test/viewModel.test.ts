@@ -2,14 +2,16 @@
 // Test unitari del ViewModel (Vitest, in Node).
 //
 // Il ViewModel non dipende dall'interfaccia: si prova senza browser,
-// con implementazioni finte di SimulationClock, GeolocationService e
-// FileService.
+// con implementazioni finte di SimulationClock, GeolocationService,
+// FileService e PageVisibilityService.
 // ============================================================
 
 import { describe, it, expect, beforeEach } from "vitest";
 import * as Cesium from "cesium";
 import { Simulation } from "../src/model/simulation.ts";
-import { FileService, GeolocationService, SimulationClock, type GeographicPosition } from "../src/services/interfaces.ts";
+import {
+    FileService, GeolocationService, PageVisibilityService, SimulationClock, type GeographicPosition
+} from "../src/services/interfaces.ts";
 import { TestSimulationClock } from "../src/services/testClock.ts";
 import type { CameraPose } from "../src/viewmodel/cameraFraming.ts";
 import { sphereCenterAt } from "../src/viewmodel/particleSphere.ts";
@@ -18,7 +20,7 @@ import {
     PICK_REQUIRES_RESET_MESSAGE,
     SimulationViewModel
 } from "../src/viewmodel/simulationViewModel.ts";
-import { FakeClock, FakeFiles, FakeGeolocation, eciToEcef } from "./helpers.ts";
+import { FakeClock, FakeFiles, FakeGeolocation, FakePageVisibility, eciToEcef } from "./helpers.ts";
 
 // --------------------------------------------------
 // Strumenti
@@ -26,6 +28,7 @@ import { FakeClock, FakeFiles, FakeGeolocation, eciToEcef } from "./helpers.ts";
 
 let clock: FakeClock;
 let files: FakeFiles;
+let pageVisibility: FakePageVisibility;
 let simulation: Simulation;
 let vm: SimulationViewModel;
 let events: unknown[]; // Eventi emessi: nome, oppure [nome, argomento]
@@ -34,8 +37,9 @@ let events: unknown[]; // Eventi emessi: nome, oppure [nome, argomento]
 function createViewModel(position?: GeographicPosition, particles = 1): void {
     clock = new FakeClock();
     files = new FakeFiles();
+    pageVisibility = new FakePageVisibility();
     simulation = new Simulation();
-    vm = new SimulationViewModel(simulation, clock, new FakeGeolocation(position), files);
+    vm = new SimulationViewModel(simulation, clock, new FakeGeolocation(position), files, pageVisibility);
     for (let i = 0; i < particles; i++) {
         vm.particlesControl.add();
     }
@@ -65,17 +69,19 @@ describe("dipendenze", function () {
         const geolocation = new FakeGeolocation();
         // Accetta servizi qualsiasi, anche quelli che il controllo dei tipi rifiuterebbe.
         const create = (...services: object[]) => () => new SimulationViewModel(
-            new Simulation(), ...services as [SimulationClock, GeolocationService, FileService]
+            new Simulation(), ...services as [SimulationClock, GeolocationService, FileService, PageVisibilityService]
         );
-        expect(create({}, geolocation, files)).toThrow(TypeError);
-        expect(create(new FakeClock(), {}, files)).toThrow(TypeError);
-        expect(create(new FakeClock(), geolocation, {})).toThrow(TypeError);
+        expect(create({}, geolocation, files, pageVisibility)).toThrow(TypeError);
+        expect(create(new FakeClock(), {}, files, pageVisibility)).toThrow(TypeError);
+        expect(create(new FakeClock(), geolocation, {}, pageVisibility)).toThrow(TypeError);
+        expect(create(new FakeClock(), geolocation, files, {})).toThrow(TypeError);
     });
 
     it("le interfacce non implementate segnalano l'errore", function () {
         expect(() => new SimulationClock().reset()).toThrow(/non implementato/);
         expect(() => new GeolocationService().getCurrentPosition()).toThrow(/non implementato/);
         expect(() => new FileService().open()).toThrow(/non implementato/);
+        expect(() => new PageVisibilityService().onHidden(() => {})).toThrow(/non implementato/);
         expect(() => new FileService().save("a.json", "")).toThrow(/non implementato/);
     });
 });
@@ -131,6 +137,47 @@ describe("avvio e arresto", function () {
     });
 });
 
+// SIMULATION.md, Orologio utente.
+describe("pagina nascosta", function () {
+    it("mette in pausa la simulazione in corso, che riparte solo con Avvia", function () {
+        vm.togglePlay();
+        clock.tick(100);
+        events.length = 0;
+        pageVisibility.hide();
+        expect([vm.running, clock.running, vm.canStop]).toEqual([false, false, true]);
+        expect(vm.frame.seconds).toBe(100);
+        expect(events).toEqual(["change"]);
+
+        vm.togglePlay();
+        expect(vm.running).toBe(true);
+        expect(vm.frame.seconds).toBe(100);
+    });
+
+    it("non ha effetto a simulazione ferma o in pausa", function () {
+        vm.startPositionControl.setHandleMode("latitude");
+        events.length = 0;
+        pageVisibility.hide();
+        expect([vm.editableAtStart, vm.startPositionControl.handleMode]).toEqual([true, "latitude"]);
+        runAndPause();
+        events.length = 0;
+        pageVisibility.hide();
+        expect([vm.running, vm.canStop, vm.frame.seconds]).toEqual([false, true, 100]);
+        expect(events).toEqual([]);
+    });
+});
+
+// SIMULATION.md, Orologio utente.
+describe("sospensione del computer", function () {
+    it("la simulazione è in pausa e le viste sono avvisate", function () {
+        vm.togglePlay();
+        clock.tick(100);
+        events.length = 0;
+        clock.interrupt();
+        expect([vm.running, vm.canStop, vm.frame.seconds]).toEqual([false, true, 100]);
+        expect(events).toEqual(["change"]);
+    });
+});
+
 describe("comando di avanzamento", function () {
     let testClock: TestSimulationClock;
     let frames: number[]; // Istanti degli stati calcolati
@@ -139,7 +186,7 @@ describe("comando di avanzamento", function () {
     function createWithTestClock(particles = 1): void {
         testClock = new TestSimulationClock();
         simulation = new Simulation();
-        vm = new SimulationViewModel(simulation, testClock, new FakeGeolocation(), new FakeFiles());
+        vm = new SimulationViewModel(simulation, testClock, new FakeGeolocation(), new FakeFiles(), pageVisibility);
         for (let i = 0; i < particles; i++) {
             vm.particlesControl.add();
         }
@@ -180,6 +227,15 @@ describe("comando di avanzamento", function () {
         vm.advance(2.36);
         expect(simulation.time).toBe(2.4);
         expect(frames).toEqual([2.4]);
+    });
+
+    // USER_PANEL.md, Comando di avanzamento: a metà si arrotonda per eccesso.
+    it.each([
+        [0.05, 0.1], [0.15, 0.2], [0.25, 0.3], [0.35, 0.4], [1.45, 1.5], [2.35, 2.4], [1.44, 1.4], [1.449, 1.4]
+    ])("un valore a metà si arrotonda per eccesso: %d s diventa %d s", function (seconds, expected) {
+        createWithTestClock();
+        vm.advance(seconds);
+        expect(simulation.time).toBe(expected);
     });
 
     it("il messaggio di errore indica i limiti", function () {
@@ -228,8 +284,8 @@ describe("comando di avanzamento", function () {
         expect(events).toEqual([["error", undefined]]);
     });
 
-    // 0.04 s si arrotonda a 0 s, fuori dai limiti.
-    it.each([0, 0.04, -5, 10000.1, NaN])("con %d s mostra un messaggio di errore e non avanza", function (seconds) {
+    // 0.04 s si arrotonda a 0 s e 10000.05 s a 10000.1 s, fuori dai limiti.
+    it.each([0, 0.04, -5, 10000.1, 10000.05, NaN, Infinity, 1e-7])("con %d s mostra un messaggio di errore e non avanza", function (seconds) {
         createWithTestClock();
         vm.advance(seconds);
         expect(testClock.isAtStart()).toBe(true);
@@ -305,7 +361,7 @@ describe("condizioni iniziali", function () {
     it("lo stato riporta il modulo della componente orizzontale di Coriolis: 2ω·v·sin φ", function () {
         // Particella lanciata verso Est (velocità relativa orizzontale) su
         // Terra sferica: la normale è radiale e φ è la latitudine
-        // geocentrica del baricentro.
+        // geocentrica della particella.
         vm.velocityControls.ecef.setAzimuth(90);
         vm.velocityControls.ecef.setMagnitude(3600);
         const position = simulation.particles.items[0].state.position;
@@ -340,6 +396,12 @@ describe("scelta della posizione iniziale sul globo", function () {
         expect(vm.startPositionControl.longitudeDeg).toBeCloseTo(340, 12);
     });
 
+    it("un punto scelto a un polo dà anche la longitudine", function () {
+        vm.togglePickMode();
+        vm.pickStartPosition(90, 20);
+        expect(vm.startPositionControl.coordinates).toEqual({ latitudeDeg: 90, longitudeDeg: 20, altitude: 0 });
+    });
+
     it("fuori dalla modalità selezione il punto è ignorato", function () {
         expect(vm.pickStartPosition(10, 20)).toBe(false);
         expect(vm.startPositionControl.latitudeDeg).toBe(45);
@@ -348,6 +410,32 @@ describe("scelta della posizione iniziale sul globo", function () {
     it("l'avvio della simulazione chiude la selezione", function () {
         vm.togglePickMode();
         vm.togglePlay();
+        expect(vm.pickMode).toBe(false);
+    });
+
+    // USER_PANEL.md, Scelta del punto sul globo.
+    it("se cambia la particella selezionata continua e il punto vale per la nuova", function () {
+        vm.particlesControl.add();
+        const longitude = vm.startPositionControl.longitudeDeg;
+        vm.togglePickMode();
+        vm.particlesControl.select(1);
+        expect(vm.pickMode).toBe(true);
+        expect(vm.pickStartPosition(10, 20)).toBe(true);
+        expect(vm.startPositionControl.coordinates).toEqual({ latitudeDeg: 10, longitudeDeg: 20, altitude: 0 });
+        vm.particlesControl.select(2);
+        expect(vm.startPositionControl.coordinates).toEqual({ latitudeDeg: 45, longitudeDeg: longitude, altitude: 0 });
+    });
+
+    it("aggiungere o togliere una particella la fa continuare; si annulla solo se non ne restano", function () {
+        vm.togglePickMode();
+        vm.particlesControl.add();
+        expect(vm.pickMode).toBe(true);
+        vm.particlesControl.remove();
+        expect(vm.pickMode).toBe(true);
+        vm.particlesControl.remove();
+        expect(vm.pickMode).toBe(false);
+        // Con una nuova particella non riprende da sola.
+        vm.particlesControl.add();
         expect(vm.pickMode).toBe(false);
     });
 
@@ -502,6 +590,18 @@ describe("particelle", function () {
         expect(vm.startPositionControl.latitudeDeg).toBe(45);
     });
 
+    // USER_PANEL.md, Regola di creazione delle particelle.
+    it("una nuova particella ha velocità relativa con modulo e angoli nulli e tutti gli elementi visibili", function () {
+        vm.velocityControls.ecef.change({ magnitude: 500, azimuthDeg: 30, elevationDeg: 20 });
+        vm.setVisibility("track", "eci", false);
+        vm.particlesControl.add();
+        expect(vm.velocityControls.ecef.coordinates).toEqual({ magnitude: 0, azimuthDeg: 0, elevationDeg: 0 });
+        expect(vm.visibility).toEqual({
+            frame: { eci: true, ecef: true }, track: { eci: true, ecef: true },
+            velocity: { eci: true, ecef: true }, coriolis: { ecef: true }
+        });
+    });
+
     it("cambiare la visibilità di una particella avvisa sempre le viste", function () {
         let changes = 0;
         vm.on("change", () => changes++);
@@ -641,6 +741,13 @@ describe("telecamere", function () {
         expect(poseDistance(vm.cameraPose(0), moved)).toBeLessThan(1e-6);
     });
 
+    // CAMERA.md, Inquadratura iniziale.
+    it("l'inquadratura iniziale non si ricalcola quando cambia il modello di Terra", function () {
+        const before = vm.cameraPose(0);
+        vm.setSphericalEarth(false);
+        expect(vm.cameraPose(0)).toEqual(before);
+    });
+
     it("l'inquadratura automatica non tocca una telecamera spostata dall'utente", function () {
         vm.frameStartPosition(TAN_HALF_FOV);
         const initial = vm.cameraPose(0);
@@ -741,7 +848,7 @@ describe("stato a un istante", function () {
         clock.tick(600);
         const { points: added } = vm.selectedParticle!.trajectory("eci", drawn);
         const modelPoints = simulation.particles.items[0].trajectories.eci.points;
-        // Disegnati nel centro della sfera, non nel baricentro.
+        // Disegnati nel centro della sfera, non nella particella.
         expect(added).toEqual([sphereCenterAt(modelPoints[1], simulation.earth.model)]);
         expect(added[0]).not.toBe(modelPoints[1]);
 
@@ -763,6 +870,25 @@ describe("posizione geografica del PC", function () {
         expect(events).toContain("startPositionLocated");
     });
 
+    // SIMULATION.md, Posizione predefinita: la longitudine del PC vale anche
+    // a un polo, dove poi l'utente non la può modificare.
+    it.each([
+        [90, 30, 30], [-90, 0, 0], [90, -70.25, 289.75], [-90, -70.25, 289.75]
+    ])("a un polo (%d°, %d°) dà anche la longitudine", async function (latitudeDeg, longitudeDeg, expectedLongitudeDeg) {
+        const expected = { latitudeDeg, longitudeDeg: expectedLongitudeDeg, altitude: 0 };
+        createViewModel({ latitudeDeg, longitudeDeg }, 0);
+        await vm.locateStartPosition();
+        vm.particlesControl.add();
+        expect(vm.startPositionControl.coordinates).toEqual(expected);
+
+        // Uguale se arriva dopo l'aggiunta della prima particella.
+        createViewModel({ latitudeDeg, longitudeDeg });
+        await vm.locateStartPosition();
+        expect(vm.startPositionControl.coordinates).toEqual(expected);
+        vm.startPositionControl.setLongitude(50);
+        expect(vm.startPositionControl.coordinates).toEqual(expected);
+    });
+
     it("non sostituisce un punto già scelto dall'utente", async function () {
         createViewModel({ latitudeDeg: 41.9, longitudeDeg: 12.5 });
         const pending = vm.locateStartPosition();
@@ -772,6 +898,15 @@ describe("posizione geografica del PC", function () {
         // La posizione predefinita cambia comunque.
         expect(simulation.defaultPosition.latitudeDeg).toBe(41.9);
         expect(events).toContain("startPositionLocated");
+    });
+
+    // SIMULATION.md: conta dove si trova la particella, non le modifiche.
+    it("sposta una particella riportata nella posizione predefinita", async function () {
+        createViewModel({ latitudeDeg: 41.9, longitudeDeg: 12.5 });
+        vm.startPositionControl.setLatitude(10);
+        vm.startPositionControl.setLatitude(45);
+        await vm.locateStartPosition();
+        expect(vm.startPositionControl.coordinates).toEqual({ latitudeDeg: 41.9, longitudeDeg: 12.5, altitude: 0 });
     });
 
     it("se arriva prima, la prima particella è lì; se ce n'è più d'una, nessuna si sposta", async function () {
@@ -902,6 +1037,43 @@ describe("file delle particelle", function () {
         await vm.locateStartPosition();
         expect(vm.startPositionControl.latitudeDeg).toBe(45);
         expect(simulation.defaultPosition.latitudeDeg).toBe(10);
+    });
+
+    // USER_PANEL.md, File delle particelle.
+    it("i numeri hanno al massimo 9 cifre decimali", async function () {
+        vm.startPositionControl.change({ latitudeDeg: 1.1234567891234 });
+        vm.velocityControls.ecef.change({ magnitude: 500.9876543219876 });
+        await vm.particlesControl.save();
+        const { position, velocity } = savedContent().elements[0];
+        expect([position.latitude, velocity.magnitude]).toEqual([1.123456789, 500.987654322]);
+    });
+
+    it("un angolo circolare fuori da [0°, 360°) è riportato nell'intervallo", async function () {
+        await vm.particlesControl.save();
+        const content = savedContent();
+        content.elements[0].position.longitude = 370;
+        content.elements[0].velocity.azimuth = -90;
+        files.content = JSON.stringify(content);
+        await vm.particlesControl.open();
+        expect(vm.startPositionControl.longitudeDeg).toBe(10);
+        expect(vm.velocityControls.ecef.azimuthDeg).toBe(270);
+    });
+
+    it.each([
+        ["position", "altitude", -1, "un numero maggiore o uguale a 0"],
+        ["velocity", "magnitude", -1, "un numero maggiore o uguale a 0"],
+        ["velocity", "elevation", 90.5, "un numero tra -90 e 90"],
+        ["position", "longitude", "7", "un numero"],
+        ["visibility", "coriolis.ecef", 1, "true o false"]
+    ])("%s.%s = %j rende il file non valido", async function (group, name, value, expected) {
+        await vm.particlesControl.save();
+        const content = savedContent();
+        const path = name.split(".");
+        const last = path.pop()!;
+        path.reduce((data, key) => data[key], content.elements[0][group])[last] = value;
+        files.content = JSON.stringify(content);
+        await vm.particlesControl.open();
+        expect(events.at(-1)).toEqual(["error", `File non valido: "elements[0].${group}.${name}" deve essere ${expected}.`]);
     });
 
     it("un valore non ammesso è segnalato e la scena non cambia", async function () {

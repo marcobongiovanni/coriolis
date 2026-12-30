@@ -63,12 +63,14 @@ export interface EarthModel {
     ellipsoidPoint(position: Cesium.Cartesian3, result?: Cesium.Cartesian3): Cesium.Cartesian3 | undefined;
 }
 
-// Polinomi di Legendre di grado 2 e 4 nel seno della latitudine
-// geocentrica "s".
+// Polinomio di Legendre di grado 2 nel seno della latitudine geocentrica
+// "s".
 function legendre2(s: number): number {
     return (3 * s * s - 1) / 2;
 }
 
+// Polinomio di Legendre di grado 4 nel seno della latitudine geocentrica
+// "s".
 function legendre4(s: number): number {
     const s2 = s * s;
     return (35 * s2 * s2 - 30 * s2 + 3) / 8;

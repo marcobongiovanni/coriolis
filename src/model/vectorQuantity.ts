@@ -1,11 +1,11 @@
 // ============================================================
 // vectorQuantity.ts — Grandezza vettoriale di una particella (per esempio
-// la velocità), applicata nel suo baricentro. Nella scena è raffigurata da
+// la velocità), applicata nel punto in cui si trova. Nella scena è raffigurata da
 // una freccia.
 //
 // È un nodo della scena: il padre stabilisce rispetto a quale sistema
 // è misurata la grandezza (World: spazio inerziale, Terra: ECEF).
-// L'origine del nodo segue il baricentro della particella; gli assi sono
+// L'origine del nodo segue la posizione della particella; gli assi sono
 // quelli del padre. La grandezza è calcolata dallo stato corrente
 // della particella con la funzione "quantity(state, result)", che
 // restituisce le componenti nelle coordinate della particella (ECI).
@@ -32,7 +32,7 @@ export class VectorQuantity extends SceneNode {
         this.#quantity = quantity;
     }
 
-    // Origine nel sistema del padre: baricentro della particella nello
+    // Origine nel sistema del padre: posizione della particella nello
     // stato corrente.
     localPosition(seconds: number, result = new Cesium.Cartesian3()) {
         const particle = this.#particle;

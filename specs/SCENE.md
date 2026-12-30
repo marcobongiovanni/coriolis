@@ -76,12 +76,14 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
 ## Elementi della scena
 
 - **Globo**: rappresentazione della **Terra**, disegnata da Cesium, con la
-  forma dell'**Ellissoide WGS84** anche per la **Terra sferica**.
+  forma dell'**Ellissoide WGS84** anche per la **Terra sferica**. Mostra le
+  immagini aeree Bing Maps di Cesium ion, senza rilievo.
 
 - **Freccia**: rappresentazione a forma di freccia di una grandezza
   vettoriale della **Particella**. E' disegnata lungo la direzione
   del vettore da rappresentare a partire da un raggio di distanza
-  dal **Centro della sfera** (cioè dal bordo della **Sfera**).
+  dal **Centro della sfera** (cioè dal bordo della **Sfera**). È larga
+  12 pixel.
   Nel codice: `VectorQuantity`, `particle.velocityQuantities`, `particle.coriolisQuantity`.
 
 - **Freccia della velocità assoluta**: **Freccia** che rappresenta
@@ -101,7 +103,7 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   sua proiezione sul piano perpendicolare alla **Normale locale** nella
   **Particella**. La sua lunghezza è proporzionale al modulo di questa
   componente: 8000 km per ogni m/s². Con **Velocità relativa** orizzontale il
-  modulo vale 2·`OMEGA`·v·sin φ, con φ l'angolo tra la **Normale locale** e
+  modulo vale 2·`OMEGA`·v·|sin φ|, con φ l'angolo tra la **Normale locale** e
   il **Piano equatoriale** (uguale alla **Latitudine** per la
   **Terra ellissoidale**): ai poli la freccia è
   lunga circa il doppio della **Freccia della velocità relativa**,
@@ -113,18 +115,26 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
 - **Terna locale assoluta**: **Terna locale** definita nella **Particella** a
   t = 0 e disegnata nel **Centro della sfera** di quell'istante. Resta
   fissa nel tempo rispetto al sistema **ECI**. Gli assi sono disegnati in
-  rosso (X - Est), verde (Y - Nord) e blu (Z - Su). Figlia di **World**.
+  rosso (X - Est), verde (Y - Nord) e blu (Z - Su), lunghi 70 pixel e larghi
+  3 a ogni distanza della telecamera; un asse inclinato rispetto allo schermo
+  appare più corto. Figlia di **World**.
   Nel codice: `particle.startFrames.eci`.
 
 - **Terna locale relativa**: **Terna locale** definita nella **Particella** a
   t = 0 e disegnata nel **Centro della sfera** di quell'istante. Resta
-  fissa nel tempo rispetto al sistema **ECEF**. Gli assi sono disegnati in
-  rosso (X - Est), verde (Y - Nord) e blu (Z - Su). Figlia del **Nodo Terra**.
+  fissa nel tempo rispetto al sistema **ECEF**. Gli assi hanno i colori e le
+  dimensioni di quelli della **Terna locale assoluta**. Figlia del
+  **Nodo Terra**.
   Nel codice: `particle.startFrames.ecef`.
 
 - **Traiettoria**: rappresentazione della sequenza delle posizioni della
   **Particella** dall'ultimo **Reset**. Ogni posizione è disegnata nel
-  **Centro della sfera** corrispondente.
+  **Centro della sfera** corrispondente. La prima posizione è quella a
+  t = 0; le altre sono registrate a ogni aggiornamento della scena con
+  l'**Orologio utente** e a ogni **Scatto di test** con l'**Orologio di
+  test**. Una posizione a meno di 10 m dall'ultima registrata, nel sistema di
+  coordinate della **Traiettoria**, non si aggiunge. La linea è larga
+  1 pixel.
   Nel codice: `Trajectory`, `particle.trajectories`.
 
 - **Traiettoria assoluta**: **Traiettoria**, raffigurata in rosso, riferita al
@@ -139,7 +149,8 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
   dell'**Asse di rotazione** (viola). È formata da due tratti, che vanno dai
   due punti in cui l'**Asse di rotazione** attraversa
   l'**Ellissoide WGS84** verso lo spazio fino a 9000 km dal
-  **Centro della Terra**: la parte interna al **Globo** non è disegnata.
+  **Centro della Terra**: la parte interna al **Globo** non è disegnata. La
+  linea è larga 1.5 pixel.
   Nel codice: `SceneView.#addRotationAxis` (disegna il
   **Nodo Asse di rotazione**).
 
@@ -147,6 +158,10 @@ termini in grassetto relativi. I concetti teorici, tra cui **Terra** e
 
 Della scena di Cesium non sono mostrati:
 - il riquadro informativo e il mirino di selezione;
+- i comandi dell'animazione e la barra del tempo;
+- la ricerca dei luoghi e il pulsante della vista iniziale;
+- le scelte della proiezione (3D, 2D, Columbus) e della mappa di base;
+- il pulsante dello schermo intero;
 - il pannello di aiuto "?", che descrive i comandi predefiniti della
   telecamera (disattivati, vedi CAMERA.md).
 

@@ -5,10 +5,9 @@
 //
 // La posa da mostrare arriva dal ViewModel (telecamera attiva, in
 // ECEF) ed è applicata a ogni frame con apply(). Tra un frame e il
-// successivo la telecamera di Cesium può essere mossa dai comandi del
-// mouse o da un volo della telecamera di Cesium: takeUserMove() riconosce
-// lo spostamento e lo restituisce, così che il ViewModel lo registri nella
-// telecamera che era mostrata.
+// successivo la telecamera di Cesium è mossa dai comandi del mouse:
+// takeUserMove() riconosce lo spostamento e lo restituisce, così che il
+// ViewModel lo registri nella telecamera che era mostrata.
 // ============================================================
 
 import * as Cesium from "cesium";
@@ -51,7 +50,8 @@ function realSeconds(): number {
 // Disattiva i comandi della telecamera predefiniti di Cesium.
 //
 // Non basta "enableInputs = false": Cesium lo rimette a true alla fine di
-// ogni volo della telecamera (es. camera.flyHome).
+// ogni volo della telecamera. L'applicazione non ne avvia, ma i comandi
+// restano disattivati in ogni caso.
 function disableCesiumControls(controller: Cesium.ScreenSpaceCameraController): void {
     controller.enableRotate = false;
     controller.enableTranslate = false;

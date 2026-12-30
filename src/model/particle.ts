@@ -2,14 +2,14 @@
 // particle.ts — Modello di una particella: punto materiale soggetto
 // alla gravità che rimbalza elasticamente sulla Terra.
 //
-// Il baricentro della particella è il suo punto di contatto con la
-// superficie: la dinamica (posizione, velocità, quota, urti) riguarda
-// solo quel punto, e a quel punto sono riferite le grandezze vettoriali,
+// La particella è un punto, che tocca la superficie quando è a quota 0: la
+// dinamica (posizione, velocità, quota, urti) riguarda solo quel punto, e a
+// quel punto sono riferite le grandezze vettoriali,
 // le terne e le traiettorie. Il modello non sa come la particella è
 // disegnata: la sua sfera appartiene al ViewModel.
 //
-// Perché il punto di contatto: una particella ferma rispetto alla Terra
-// resta ferma solo se il suo baricentro si muove su una superficie
+// Perché non il centro della sfera: una particella ferma rispetto alla
+// Terra resta ferma solo se il punto si muove su una superficie
 // equipotenziale della gravità efficace. La superficie del modello di
 // Terra lo è; una superficie parallela più in alto no (la verticale si
 // incurva con la quota) e la particella scivolerebbe verso l'equatore.
@@ -53,15 +53,14 @@ import { VectorQuantity, type QuantityFunction } from "./vectorQuantity.ts";
 
 // Stato di una particella, in ECI.
 export interface ParticleState {
-    position: Cesium.Cartesian3; // Baricentro
-    velocity: Cesium.Cartesian3; // Velocità del baricentro
-    altitude: number;             // Quota del baricentro [m]
-    normal: Cesium.Cartesian3;   // Normale locale nel baricentro (nulla se non definita)
+    position: Cesium.Cartesian3; // Posizione della particella
+    velocity: Cesium.Cartesian3; // Velocità assoluta
+    altitude: number;             // Quota [m]
+    normal: Cesium.Cartesian3;   // Normale locale nella particella (nulla se non definita)
 }
 
 export class Particle extends SceneNode {
-    // Posizione iniziale del baricentro (condizione iniziale): punto
-    // controllato dal controllo cartesiano della sezione "Posizione iniziale".
+    // Posizione iniziale (condizione iniziale): punto controllato dal controllo cartesiano della sezione "Posizione iniziale".
     startPosition: GeographicPoint;
 
     // Velocità iniziali, con modulo in km/h, nella terna Est-Nord-Su
@@ -77,7 +76,7 @@ export class Particle extends SceneNode {
         this.velocityMaster = system;
     }));
 
-    // Stato iniziale del baricentro (a t = 0 ECI ed ECEF coincidono).
+    // Stato iniziale (a t = 0 ECI ed ECEF coincidono).
     initial = {
         position: new Cesium.Cartesian3(),
         velocity: bySystem(() => new Cesium.Cartesian3()), // Assoluta (eci) e relativa (ecef), in ECI
@@ -92,21 +91,21 @@ export class Particle extends SceneNode {
         normal: new Cesium.Cartesian3()
     };
 
-    // Velocità corrente: assoluta (eci) e relativa (ecef), applicate nel
-    // baricentro.
+    // Velocità corrente: assoluta (eci) e relativa (ecef), applicate nella
+    // particella.
     velocityQuantities: BySystem<VectorQuantity>;
 
     // Componente orizzontale (perpendicolare alla normale locale)
-    // dell'accelerazione di Coriolis corrente -2 ω × v_rel, applicata nel
-    // baricentro (figlia della Terra).
+    // dell'accelerazione di Coriolis corrente -2 ω × v_rel, applicata nella
+    // particella (figlia della Terra).
     coriolisQuantity: VectorQuantity;
 
-    // Terne locali assoluta (eci) e relativa (ecef), con origine nel
-    // baricentro a t = 0.
+    // Terne locali assoluta (eci) e relativa (ecef), con origine nella
+    // particella a t = 0.
     startFrames: BySystem<EnuFrame>;
 
-    // Traiettorie assoluta (eci) e relativa (ecef): posizioni del
-    // baricentro dall'inizio della simulazione.
+    // Traiettorie assoluta (eci) e relativa (ecef): posizioni della
+    // particella dall'inizio della simulazione.
     trajectories: BySystem<Trajectory>;
 
     #rotationAxis: RotationAxis; // Asse di rotazione terrestre (velocità di trascinamento)
@@ -157,16 +156,14 @@ export class Particle extends SceneNode {
         const C3 = Cesium.Cartesian3;
         const initial = this.initial;
 
-        // Baricentro nella posizione iniziale: alla sua quota, lungo
-        // la normale alla superficie del modello sotto latitudine e
-        // longitudine (a t = 0 le coordinate ECEF coincidono con quelle
-        // ECI della particella).
+        // Particella nella posizione iniziale (a t = 0 le coordinate ECEF
+        // coincidono con quelle ECI della particella).
         const start = this.startPosition;
-        earthModel.pointAboveSurface(start.surfacePointECEF, start.altitude, initial.position);
+        start.positionOn(earthModel, initial.position);
         C3.clone(initial.position, this.state.position);
         this.updateDerivedState(earthModel);
 
-        // Terne con origine nel baricentro e asse Su lungo la normale
+        // Terne con origine nella particella e asse Su lungo la normale
         // locale del modello di Terra; ai poli Est è quello del meridiano
         // della longitudine iniziale.
         C3.clone(this.state.normal, initial.normal);
@@ -188,13 +185,13 @@ export class Particle extends SceneNode {
         });
     }
 
-    // Distanza con segno del baricentro dalla superficie, lungo la
+    // Distanza con segno della particella dalla superficie, lungo la
     // normale (scritta in "normalResult"); undefined se non definita.
     clearance(earthModel: EarthModel, normalResult: Cesium.Cartesian3): number | undefined {
         return earthModel.heightAboveSurface(this.state.position, normalResult);
     }
 
-    // Aggiorna le grandezze derivate dalla posizione del baricentro:
+    // Aggiorna le grandezze derivate dalla posizione della particella:
     // quota (0 se non definita) e normale locale (nulla se non definita).
     updateDerivedState(earthModel: EarthModel): void {
         const state = this.state;
@@ -214,8 +211,8 @@ export class Particle extends SceneNode {
     }
 
     // A t = 0 le due velocità sono legate da
-    // v_ECI = v_ECEF + ω × r, con ω × r velocità di trascinamento nel
-    // baricentro. La velocità di riferimento (velocityMaster) determina
+    // v_ECI = v_ECEF + ω × r, con ω × r velocità di trascinamento nella
+    // particella. La velocità di riferimento (velocityMaster) determina
     // l'altra. Richiede le terne già posizionate (placeAt): i loro assi
     // Est, Nord, Su sono quelli della posizione iniziale.
     #computeInitialVelocity(): void {

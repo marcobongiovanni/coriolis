@@ -83,14 +83,17 @@ export class SphericalControl extends HandleControl<SphericalMode, VectorCoordin
         return this.#slot.current?.length;
     }
 
+    // Modifica il modulo, nella sua unità.
     setMagnitude(magnitude: number): void {
         this.change({ magnitude: magnitude });
     }
 
+    // Modifica l'azimuth [°].
     setAzimuth(deg: number): void {
         this.change({ azimuthDeg: deg });
     }
 
+    // Modifica l'elevazione [°].
     setElevation(deg: number): void {
         this.change({ elevationDeg: deg });
     }

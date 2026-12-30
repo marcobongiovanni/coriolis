@@ -124,7 +124,7 @@ export class ParticleViewModel {
 
     // Stato nelle coordinate della Terra all'istante "seconds", a cui la
     // simulazione deve essere già arrivata. Ciò che nel modello è riferito
-    // al baricentro è disegnato nel centro della sfera.
+    // alla posizione della particella è disegnato nel centro della sfera.
     stateAt(seconds: number): ParticleFrame {
         const earth = this.#earth;
         const particle = this.#particle;

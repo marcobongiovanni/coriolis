@@ -279,6 +279,57 @@ async function expectEarthFramedOnStartPosition(page: Page): Promise<void> {
     await expectEarthExtentFraction(page, "width", 0.95);
 }
 
+// USER_PANEL.md: posizione del pannello, titolo, sezioni, nota e Legenda.
+test("il pannello è a sinistra, largo 340 pixel, con le sezioni e i testi previsti", async ({ page }) => {
+    await openApp(page);
+    const panel = page.locator("#simPanel");
+    expect(await panel.boundingBox()).toEqual({ x: 0, y: 0, width: 340, height: 900 });
+    await expect(panel.locator("h2")).toHaveText("Accelerazione di Coriolis");
+    await expect(panel.locator("h3")).toHaveText([
+        "Simulazione", "Particelle", "Posizione iniziale", "Velocità iniziale", "Modello",
+        "Visualizzazione", "Stato", "Legenda"
+    ]);
+    await expect(panel.locator(".sim-note")).toHaveText(
+        "Trascinamento: rotazione. Ctrl + trascinamento: spostamento. Rotella: zoom verso il puntatore del mouse"
+    );
+    const legend = await panel.locator(".sim-legend div").evaluateAll((rows) => rows.map((row) => [
+        getComputedStyle(row.querySelector(".sim-swatch")!).backgroundColor, row.textContent
+    ]));
+    expect(legend).toEqual([
+        ["rgb(0, 255, 0)", "Traiettoria e velocità relative (ECEF)"],
+        ["rgb(255, 0, 0)", "Traiettoria e velocità assolute (ECI)"],
+        ["rgb(255, 255, 0)", "Accelerazione di Coriolis orizzontale (ECEF)"],
+        ["rgb(238, 130, 238)", "Asse di rotazione terrestre"]
+    ]);
+});
+
+// SCENE.md, Globo: immagini aeree Bing Maps di Cesium ion (risorsa 2),
+// senza rilievo. I test bloccano la rete: si guarda la richiesta.
+test("il globo chiede le immagini aeree di Cesium ion e non ha rilievo", async ({ page }) => {
+    const assets: string[] = [];
+    page.on("request", (request) => {
+        const asset = /\/v1\/assets\/(\d+)\/endpoint/.exec(request.url());
+        if (asset) {
+            assets.push(asset[1]);
+        }
+    });
+    await openApp(page);
+    await expect.poll(() => assets).toEqual(["2"]);
+    expect(await page.evaluate(() => {
+        const { viewer } = window.__coriolis;
+        return [viewer.imageryLayers.length, viewer.terrainProvider instanceof Cesium.EllipsoidTerrainProvider];
+    })).toEqual([1, true]);
+});
+
+// CAMERA.md, Inquadratura iniziale.
+test("l'inquadratura iniziale non si ricalcola quando cambia la dimensione della finestra", async ({ page }) => {
+    await openApp(page);
+    const before = await cameraPose(page);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await page.waitForTimeout(500);
+    expectSamePose(await cameraPose(page), before);
+});
+
 test("la prima particella è a quota 0 e la Terra occupa il 95% della larghezza", async ({ page }) => {
     const errors = await openApp(page);
     expect(await statusValue(page, "Quota")).toBe(0);
@@ -309,6 +360,29 @@ test.describe("con la posizione geografica consentita", () => {
     });
 });
 
+test.describe("con il PC a un polo", () => {
+    test.use({ geolocation: { latitude: 90, longitude: 30 }, permissions: ["geolocation"] });
+
+    test("la particella e l'inquadratura iniziale usano la sua longitudine", async ({ page }) => {
+        const errors = await openApp(page);
+        await expect(page.getByLabel("Longitudine [°]")).toHaveValue("30");
+        await expect(page.locator(".sim-status")).toContainText(/Posizione: +90\.00°, 30\.00°/);
+        await expect(page.getByLabel("Longitudine [°]")).toBeDisabled();
+
+        // Azimuth 150° ed elevazione 45° nella terna del meridiano 30°.
+        const [x, y, z] = await page.evaluate(() => {
+            const { direction } = window.__coriolis.viewer.camera;
+            return [direction.x, direction.y, direction.z];
+        });
+        const angle = Math.atan2(-y, -x) * 180 / Math.PI;
+        // Al polo il Nord della terna è opposto al meridiano 30° (210°) e
+        // l'azimuth è in senso orario: 210° - 150° = 60°.
+        expect(angle).toBeCloseTo(60, 3);
+        expect(Math.asin(-z) * 180 / Math.PI).toBeCloseTo(45, 3);
+        await expectNoErrors(page, errors);
+    });
+});
+
 test("play/pausa: durante la simulazione i controlli sono disattivati", async ({ page }) => {
     const errors = await openApp(page);
     // A simulazione ferma lo stop non è attivo.
@@ -330,6 +404,83 @@ test("play/pausa: durante la simulazione i controlli sono disattivati", async ({
     await expect(playButton(page)).toHaveAccessibleName("Avvia");
     await expect(stopButton(page)).toBeEnabled();
     expect(await statusValue(page, "Tempo")).toBeGreaterThan(0);
+    await expectNoErrors(page, errors);
+});
+
+// SIMULATION.md, Orologio utente. La visibilità della pagina è simulata: il
+// blocco del codice per 1.5 s, senza frame, sostituisce il tempo in cui la
+// pagina è nascosta.
+test("con la pagina nascosta la simulazione va in pausa e il tempo trascorso non è recuperato", async ({ page }) => {
+    const errors = await openApp(page);
+    await playButton(page).click();
+    await expect.poll(() => statusValue(page, "Tempo")).toBeGreaterThan(0);
+    const setVisibility = (state: DocumentVisibilityState) => page.evaluate((state) => {
+        Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+        document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+
+    await setVisibility("hidden");
+    await expect(playButton(page)).toHaveAccessibleName("Avvia");
+    const paused = await statusValue(page, "Tempo");
+    await setVisibility("visible");
+    await page.waitForTimeout(500);
+    await expect(playButton(page)).toHaveAccessibleName("Avvia");
+    expect(await statusValue(page, "Tempo")).toBe(paused);
+
+    // Avvia subito dopo 1.5 s senza frame (900 s simulati): il primo scatto
+    // non li contiene.
+    const elapsed = await page.evaluate(() => {
+        const { viewer, viewModel } = window.__coriolis;
+        const before = viewModel.frame.seconds;
+        const end = performance.now() + 1500;
+        while (performance.now() < end) { /* attesa senza frame */ }
+        document.querySelector<HTMLButtonElement>('button[title="Avvia"]')!.click();
+        viewer.clock.tick();
+        return viewModel.frame.seconds - before;
+    });
+    expect(elapsed).toBeLessThan(300);
+    await expect(playButton(page)).toHaveAccessibleName("Pausa");
+    await expect.poll(() => statusValue(page, "Tempo")).toBeGreaterThan(paused);
+    await expectNoErrors(page, errors);
+});
+
+// SIMULATION.md, Orologio utente: il codice della pagina, bloccato, non
+// aggiorna la scena come durante la sospensione del computer.
+test("dopo un'interruzione di più di 5 s la simulazione è in pausa nell'istante raggiunto prima", async ({ page }) => {
+    const errors = await openApp(page);
+    // Blocca la pagina per "milliseconds" subito dopo un frame. Restituisce il
+    // tempo simulato aggiunto dal frame seguente.
+    const blockFor = (milliseconds: number) => page.evaluate((milliseconds) => new Promise<number>((resolve) => {
+        const { viewer, viewModel } = window.__coriolis;
+        const remove = viewer.scene.postRender.addEventListener(() => {
+            remove();
+            const before = viewModel.frame.seconds;
+            const removeNext = viewer.scene.postRender.addEventListener(() => {
+                removeNext();
+                resolve(viewModel.frame.seconds - before);
+            });
+            const end = performance.now() + milliseconds;
+            while (performance.now() < end) { /* pagina bloccata */ }
+        });
+    }), milliseconds);
+
+    // Fino a 5 s l'interruzione è recuperata (3 s reali: 1800 s simulati).
+    await playButton(page).click();
+    await expect.poll(() => statusValue(page, "Tempo")).toBeGreaterThan(0);
+    expect(await blockFor(3000)).toBeGreaterThanOrEqual(1800);
+    await expect(playButton(page)).toHaveAccessibleName("Pausa");
+
+    expect(await blockFor(5500)).toBe(0);
+    await expect(playButton(page)).toHaveAccessibleName("Avvia");
+    await expect(stopButton(page)).toBeEnabled();
+    const paused = await statusValue(page, "Tempo");
+    await page.waitForTimeout(500);
+    expect(await statusValue(page, "Tempo")).toBe(paused);
+
+    // Con Avvia riparte senza recuperare l'interruzione (3300 s simulati).
+    await playButton(page).click();
+    await expect.poll(() => statusValue(page, "Tempo")).toBeGreaterThan(paused);
+    expect(await statusValue(page, "Tempo")).toBeLessThan(paused + 1500);
     await expectNoErrors(page, errors);
 });
 
@@ -376,6 +527,61 @@ test("Posizione iniziale: richiede lo stop se il tempo è avanzato", async ({ pa
     await expect(pickButton(page)).toHaveText("Posizione iniziale");
 });
 
+test("Messaggio di errore: dura 4 s, che ripartono con un nuovo messaggio", async ({ page }) => {
+    await openApp(page);
+    await runFor(page, 300);
+    const error = page.locator(".sim-error");
+    await pickButton(page).click();
+    await expect(error).toHaveText("⚠ Per selezionare un nuovo punto premi prima il pulsante Stop.");
+    await page.waitForTimeout(2500);
+    await pickButton(page).click();
+    const start = Date.now();
+    await page.waitForTimeout(2500);
+    await expect(error).toBeVisible(); // 5 s dal primo messaggio
+    await expect(error).toBeHidden();
+    const duration = Date.now() - start;
+    expect(duration).toBeGreaterThan(3500);
+    expect(duration).toBeLessThan(5500);
+});
+
+// USER_PANEL.md, Messaggio di errore: comandi che lo chiudono prima.
+test("Messaggio di errore: Stop, avanzamento, scelta del punto, apertura e salvataggio lo chiudono subito", async ({ page }) => {
+    const errors = await openApp(page, { query: "?clock=test" });
+    const error = page.locator(".sim-error");
+    const showError = async () => {
+        await advanceField(page).fill("0");
+        await advanceButton(page).click();
+        await expect(error).toBeVisible();
+    };
+    const expectHidden = () => expect(error).toBeHidden({ timeout: 1000 });
+    await stubSavePicker(page, "saved");
+
+    await showError();
+    await pickButton(page).click();
+    await expectHidden();
+    await showError();
+    await pickButton(page).click();
+    await expectHidden();
+
+    await showError();
+    await saveFileButton(page).click();
+    await expectHidden();
+    await page.waitForFunction(() => window.__saved);
+    const { text } = await page.evaluate(() => window.__saved!);
+    await showError();
+    await openFile(page, text);
+    await expectHidden();
+
+    await showError();
+    await advanceField(page).fill("10");
+    await advanceButton(page).click();
+    await expectHidden();
+    await showError();
+    await stopButton(page).click();
+    await expectHidden();
+    await expectNoErrors(page, errors);
+});
+
 test("la longitudine è ciclica tra 0° e 359°", async ({ page }) => {
     await openApp(page);
     const longitude = page.getByLabel("Longitudine [°]");
@@ -391,6 +597,96 @@ test("la longitudine è ciclica tra 0° e 359°", async ({ page }) => {
 
     const longitudeDeg = await page.evaluate(() => window.__coriolis.particle!.startPosition.longitudeDeg);
     expect(longitudeDeg).toBe(1);
+});
+
+// HANDLE_CONTROL.md, Pannello.
+test("un angolo circolare che arrotondato è 360° è mostrato come 0, ma conserva il valore", async ({ page }) => {
+    const errors = await openApp(page);
+    const fields = [
+        [page.getByLabel("Longitudine [°]"), () => window.__coriolis.particle!.startPosition.longitudeDeg],
+        [page.getByLabel("Azimuth [°] relativa (ECEF)"), () => window.__coriolis.particle!.velocity.ecef.azimuthDeg]
+    ] as const;
+    for (const [field, coordinate] of fields) {
+        // La digitazione non è disturbata: il campo cambia solo a modifica
+        // conclusa.
+        await field.fill("");
+        await field.pressSequentially("359.9996");
+        await expect(field).toHaveValue("359.9996");
+        await field.press("Enter");
+        await expect(field).toHaveValue("0");
+        expect(await page.evaluate(coordinate)).toBe(359.9996);
+        // Un valore che non si arrotonda a 360 resta com'è.
+        await setField(field, 359.9994);
+        await expect(field).toHaveValue("359.999");
+        expect(await page.evaluate(coordinate)).toBe(359.9994);
+    }
+    await expectNoErrors(page, errors);
+});
+
+test("un campo mostra al massimo 3 decimali e la coordinata conserva gli altri", async ({ page }) => {
+    await openApp(page);
+    const latitude = page.getByLabel("Latitudine [°]");
+    await setField(latitude, 12.34567);
+    await expect(latitude).toHaveValue("12.346");
+    await setField(page.getByLabel("Quota [km]"), 10.5);
+    await expect(page.getByLabel("Quota [km]")).toHaveValue("10.5");
+    expect(await page.evaluate(() => window.__coriolis.particle!.startPosition.latitudeDeg)).toBe(12.34567);
+});
+
+test("un valore ha effetto a ogni tasto; un campo vuoto è ignorato e con Invio o senza focus mostra il valore precedente", async ({ page }) => {
+    const errors = await openApp(page);
+    const latitude = page.getByLabel("Latitudine [°]");
+    const latitudeDeg = () => page.evaluate(() => window.__coriolis.particle!.startPosition.latitudeDeg);
+    await latitude.fill("");
+    expect(await latitudeDeg()).toBe(45);
+    await latitude.press("3");
+    expect(await latitudeDeg()).toBe(3);
+    await latitude.press("2");
+    expect(await latitudeDeg()).toBe(32);
+
+    for (const leave of [() => latitude.press("Enter"), () => latitude.blur()]) {
+        await latitude.focus();
+        await latitude.fill("");
+        await expect(latitude).toHaveValue("");
+        expect(await latitudeDeg()).toBe(32);
+        await leave();
+        await expect(latitude).toHaveValue("32");
+    }
+    await expectNoErrors(page, errors);
+});
+
+test("le frecce di un campo portano al multiplo del passo successivo o precedente", async ({ page }) => {
+    await openApp(page);
+    for (const [label, value, up, down] of [
+        ["Longitudine [°]", 7.1, "8", "7"],
+        ["Latitudine [°]", 45.5, "46", "45"],
+        ["Quota [km]", 25, "30", "20"],
+        ["Modulo [km/h] relativa (ECEF)", 1181.6, "1200", "1100"],
+        ["Azimuth [°] relativa (ECEF)", 7.1, "8", "7"],
+        ["Elevazione [°] relativa (ECEF)", 7.1, "8", "7"]
+    ] as const) {
+        const field = page.getByLabel(label);
+        await setField(field, value);
+        await field.press("ArrowUp");
+        await expect(field, label).toHaveValue(up);
+        await setField(field, value);
+        await field.press("ArrowDown");
+        await expect(field, label).toHaveValue(down);
+    }
+});
+
+// HANDLE_CONTROL.md, Pannello.
+test("le frecce di un campo partono dal valore mostrato, non da quello della coordinata", async ({ page }) => {
+    await openApp(page);
+    const latitude = page.getByLabel("Latitudine [°]");
+    for (const [key, expected] of [["ArrowDown", "11"], ["ArrowUp", "13"]] as const) {
+        await setField(latitude, 12.0004);
+        await expect(latitude).toHaveValue("12");
+        // La coordinata conserva le cifre che il campo non mostra.
+        expect(await page.evaluate(() => window.__coriolis.particle!.startPosition.latitudeDeg)).toBe(12.0004);
+        await latitude.press(key);
+        await expect(latitude, key).toHaveValue(expected);
+    }
 });
 
 test("la latitudine è limitata a ±90°", async ({ page }) => {
@@ -705,7 +1001,9 @@ test("nella scena non ci sono i widget di Cesium e c'è il suo avviso sul token"
         ".cesium-viewer-fullscreenContainer",
         ".cesium-viewer-vrContainer",
         ".cesium-viewer-animationContainer",
-        ".cesium-viewer-timelineContainer"
+        ".cesium-viewer-timelineContainer",
+        ".cesium-viewer-infoBoxContainer",
+        ".cesium-viewer-selectionIndicatorContainer"
     ]) {
         await expect(viewer.locator(widget), widget).toHaveCount(0);
     }
@@ -1304,6 +1602,63 @@ test("maniglia: il clic su un cilindro non attivo ne attiva la modalità e spost
     await expectNoErrors(page, errors);
 });
 
+// HANDLE_CONTROL.md, Trascinamento.
+test("maniglia: per trascinare una figura non attiva serve una nuova pressione", async ({ page }) => {
+    const errors = await openApp(page);
+    await page.getByLabel("Latitudine [°]").focus();
+    await zoomOnHandle(page);
+    const coordinates = () => page.evaluate(() => window.__coriolis.particle!.startPosition.coordinates);
+    const before = await coordinates();
+    const camera = await cameraPose(page);
+    const [from, to] = [await handlePoint(page, 0, 1.8), await handlePoint(page, 0, 3.5)];
+
+    await drag(page, from, to);
+    await expect(page.getByLabel("Longitudine [°]")).toBeFocused();
+    expect(await coordinates()).toEqual(before);
+    expectSamePose(await cameraPose(page), camera);
+
+    await drag(page, from, to);
+    const after = await coordinates();
+    expect(after.longitudeDeg).toBeGreaterThan(before.longitudeDeg + 1);
+    expect(after.latitudeDeg).toBe(before.latitudeDeg);
+    await expectNoErrors(page, errors);
+});
+
+// CARTESIAN_CONTROL.md, caso particolare dei poli.
+test("maniglia: al polo la figura della longitudine è visibile e la pressione non ha effetto", async ({ page }) => {
+    const errors = await openApp(page);
+    const latitude = page.getByLabel("Latitudine [°]");
+    await setField(latitude, 90);
+    await latitude.focus();
+    await zoomOnHandle(page);
+    const state = {
+        longitude: { show: true, alpha: 0.2 }, latitude: { show: true, alpha: 1 }, altitude: { show: true, alpha: 0.2 }
+    };
+    expect(await handleState(page)).toEqual(state);
+    const camera = await cameraPose(page);
+
+    await drag(page, await handlePoint(page, 0, 1.8), await handlePoint(page, 0, 3.5));
+    expect(await handleState(page)).toEqual(state);
+    await expect(latitude).toBeFocused();
+    expectSamePose(await cameraPose(page), camera);
+    expect(await page.evaluate(() => window.__coriolis.particle!.startPosition.coordinates))
+        .toEqual({ latitudeDeg: 90, longitudeDeg: 7.1, altitude: 0 });
+    await expectNoErrors(page, errors);
+});
+
+test("maniglia: dove la copre la propria sfera, il trascinamento muove la telecamera", async ({ page }) => {
+    const errors = await openApp(page);
+    await page.getByLabel("Latitudine [°]").focus();
+    await zoomOnHandle(page);
+    const camera = await cameraPose(page);
+    const center = await handlePoint(page, 0, 0);
+    await drag(page, center, { x: center.x + 60, y: center.y });
+    expect(distance((await cameraPose(page)).position, camera.position)).toBeGreaterThan(1000);
+    expect(await page.evaluate(() => window.__coriolis.particle!.startPosition.latitudeDeg)).toBe(45);
+    await expect(page.getByLabel("Latitudine [°]")).toBeFocused();
+    await expectNoErrors(page, errors);
+});
+
 test("in pausa posizione e velocità non si modificano e la maniglia non si vede", async ({ page }) => {
     const errors = await openApp(page);
     await page.getByLabel("Latitudine [°]").focus();
@@ -1436,6 +1791,33 @@ test("maniglie della velocità: il trascinamento porta l'estremità del vettore 
     await expectNoErrors(page, errors);
 });
 
+// USER_PANEL.md, Controllo della velocità relativa: il Punto di incrocio è un
+// raggio prima della punta della freccia, larga 12 pixel (SCENE.md).
+test("maniglie della velocità: il punto di incrocio è un raggio prima della punta della freccia", async ({ page }) => {
+    const errors = await openApp(page);
+    await showVelocityHandle(page, [2500, 60, 25], "Modulo [km/h]");
+    const { gap, along, radius, width } = await page.evaluate(() => {
+        const { viewer, viewModel, sceneObjects } = window.__coriolis;
+        const C3 = Cesium.Cartesian3;
+        const { polyline } = sceneObjects.arrows!.ecef;
+        const [tail, tip] = polyline!.positions!.getValue(viewer.clock.currentTime) as Cartesian3[];
+        const direction = C3.normalize(C3.subtract(tip, tail, new C3()), new C3());
+        const cross = C3.add(
+            viewModel.frame.handles!.velocities.ecef.position,
+            C3.multiplyByScalar(direction, 2500 / 3.6 * 600, new C3()), new C3()
+        );
+        const offset = C3.subtract(tip, cross, new C3());
+        return {
+            gap: C3.magnitude(offset), along: C3.dot(offset, direction),
+            radius: viewModel.selectedParticle!.radius, width: polyline!.width!.getValue(viewer.clock.currentTime)
+        };
+    });
+    expect(gap).toBeCloseTo(radius, 2);
+    expect(along).toBeCloseTo(radius, 2);
+    expect(width).toBe(12);
+    await expectNoErrors(page, errors);
+});
+
 test("maniglie della velocità: l'azimuth si trascina anche dal lato opposto del toro", async ({ page }) => {
     const errors = await openApp(page);
     await showVelocityHandle(page, [2500, 60, 25], "Azimuth [°]");
@@ -1495,7 +1877,20 @@ test("all'avvio non ci sono particelle e i comandi che le riguardano non sono at
     ]) {
         await expect(control).toBeDisabled();
     }
-    await expect(page.getByLabel("Latitudine [°]")).toHaveValue("");
+    // I campi dei controlli con maniglia sono vuoti, le caselle di
+    // visibilità non selezionate; nessuno è attivo.
+    const fields = page.locator("#simPanel input[type=number]");
+    await expect(fields).toHaveCount(9);
+    const boxes = page.locator("#simPanel input[type=checkbox]");
+    await expect(boxes).toHaveCount(7);
+    for (const field of await fields.all()) {
+        await expect(field).toHaveValue("");
+        await expect(field).toBeDisabled();
+    }
+    for (const box of await boxes.all()) {
+        await expect(box).not.toBeChecked();
+        await expect(box).toBeDisabled();
+    }
     const status = await page.locator(".sim-status").textContent();
     expect(status!.split("\n").map((line) => line.split(/:\s+/)[1])).toEqual(["-", "0.0 s", "-", "-", "-", "-"]);
     await page.getByLabel("Ellissoide").check();
@@ -1596,6 +1991,87 @@ test("un clic sulla sfera seleziona la particella, altrove non cambia la selezio
     await expectNoErrors(page, errors);
 });
 
+// LIST_CONTROL.md, Selezione nella scena.
+test("il clic ammette uno spostamento di meno di 5 pixel tra pressione e rilascio", async ({ page }) => {
+    await openApp(page, { particles: 2 });
+    for (const [dx, dy, name] of [
+        [8, 0, "Particella 2"], [5, 0, "Particella 2"], [3, 4, "Particella 2"], [4, 2, "Particella 1"],
+        [4, 0, "Particella 1"]
+    ] as const) {
+        await particleList(page).selectOption("Particella 2");
+        // Coordinate intere, perché lo spostamento sia esatto.
+        const sphere = await spherePoint(page, 1);
+        const start = { x: Math.round(sphere.x) - 2, y: Math.round(sphere.y) };
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(start.x + dx, start.y + dy);
+        await page.waitForTimeout(150);
+        await page.mouse.up();
+        expect(await selectedName(page), `spostamento (${dx}, ${dy}) pixel`).toBe(name);
+    }
+});
+
+// LIST_CONTROL.md, Precedenza del clic; HANDLE_CONTROL.md, Trascinamento.
+test("dove la sfera di un'altra particella copre la maniglia, il clic seleziona la particella", async ({ page }) => {
+    const errors = await openApp(page, { particles: 2 });
+    await page.getByLabel("Latitudine [°]").focus();
+    // La sfera della seconda particella va a circa 2 raggi a Est della
+    // prima, di cui copre il cilindro della longitudine.
+    await setField(page.getByLabel("Longitudine [°]"), 10.3);
+    await particleList(page).selectOption("Particella 1");
+    await page.getByLabel("Latitudine [°]").focus();
+    await lookAtHandle(page, 0, -60, 1.5e6);
+    const covered = await handlePoint(page, 0, 1.8);
+    await page.mouse.click(covered.x, covered.y);
+    expect(await selectedName(page)).toBe("Particella 2");
+    await expect(page.getByLabel("Latitudine [°]")).toBeFocused();
+    await expectNoErrors(page, errors);
+});
+
+// SCENE.md: dimensioni di terne, traiettorie e asse di rotazione.
+test("terne, traiettorie e asse di rotazione hanno le dimensioni previste", async ({ page }) => {
+    const errors = await openApp(page);
+    // Vista orizzontale verso Nord: l'asse Est è parallelo allo schermo.
+    for (const range of [2e6, 1e7]) {
+        await lookAtHandle(page, 0, 0, range);
+        const [origin, east] = await page.evaluate(() => {
+            const { viewer, sceneObjects } = window.__coriolis;
+            const [origin, east] = sceneObjects.frames!.ecef[0].positions.map((position) =>
+                Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, position)!);
+            return [{ x: origin.x, y: origin.y }, { x: east.x, y: east.y }];
+        });
+        expect(Math.abs(Math.hypot(east.x - origin.x, east.y - origin.y) - 70)).toBeLessThan(0.5);
+    }
+    // Le traiettorie sono disegnate da quando hanno almeno due punti.
+    await runFor(page, 300);
+    const widths = await page.evaluate(() => {
+        const { viewer, sceneObjects } = window.__coriolis;
+        const frames = [...sceneObjects.frames!.eci, ...sceneObjects.frames!.ecef];
+        // Polilinee della scena che non sono assi delle terne: le traiettorie.
+        const tracks: number[] = [];
+        for (let i = 0; i < viewer.scene.primitives.length; i++) {
+            const primitive = viewer.scene.primitives.get(i);
+            for (let j = 0; primitive instanceof Cesium.PolylineCollection && j < primitive.length; j++) {
+                const line = primitive.get(j);
+                if (!frames.includes(line)) {
+                    tracks.push(line.width);
+                }
+            }
+        }
+        const arrows = [sceneObjects.arrows!.eci, sceneObjects.arrows!.ecef, sceneObjects.coriolisArrow];
+        const axes = viewer.entities.values.filter((entity) => entity.polyline && !arrows.includes(entity));
+        return {
+            frames: frames.map(({ width }) => width),
+            tracks,
+            axes: axes.map(({ polyline }) => polyline!.width!.getValue(viewer.clock.currentTime))
+        };
+    });
+    expect(widths.frames).toEqual([3, 3, 3, 3, 3, 3]);
+    expect(widths.tracks).toEqual([1, 1]);
+    expect(widths.axes).toEqual([1.5, 1.5]);
+    await expectNoErrors(page, errors);
+});
+
 test("una sfera nascosta dalla Terra non si seleziona", async ({ page }) => {
     const errors = await openApp(page, { particles: 2 });
     // La prima particella va dalla parte opposta della Terra.
@@ -1625,6 +2101,23 @@ test("la scelta del punto sul globo ha la precedenza sulla selezione", async ({ 
     expect(await selectedName(page)).toBe("Particella 2");
     // La seconda particella è ora vicino alla prima.
     expect(Math.abs(parseFloat(await page.getByLabel("Longitudine [°]").inputValue()) - 7.1)).toBeLessThan(3);
+    await expectNoErrors(page, errors);
+});
+
+// USER_PANEL.md, Scelta del punto sul globo.
+test("la scelta del punto continua se cambia la selezione e si annulla senza particelle", async ({ page }) => {
+    const errors = await openApp(page, { particles: 2 });
+    const cursor = () => page.evaluate(() => window.__coriolis.viewer.canvas.style.cursor);
+    await pickButton(page).click();
+    await particleList(page).selectOption("Particella 1");
+    await expect(pickButton(page)).toHaveText("Annulla");
+    expect(await cursor()).toBe("crosshair");
+    await removeButton(page).click();
+    await expect(pickButton(page)).toHaveText("Annulla");
+    await removeButton(page).click();
+    await expect(pickButton(page)).toHaveText("Posizione iniziale");
+    await expect(pickButton(page)).toBeDisabled();
+    expect(await cursor()).toBe("");
     await expectNoErrors(page, errors);
 });
 
@@ -1784,6 +2277,21 @@ test("Salva senza la finestra del sistema operativo: il nome è chiesto dalla pa
         await page.keyboard.press("Enter");
         expect((await download).suggestedFilename()).toBe("caduta libera.json");
         await expect(dialog).toHaveCount(0);
+    }
+    await expectNoErrors(page, errors);
+});
+
+// LIST_CONTROL.md, Finestra di salvataggio.
+test("Salva con il nome vuoto usa il nome proposto", async ({ page }) => {
+    const errors = await openApp(page);
+    await stubSavePicker(page, "missing");
+    for (const name of ["", "   "]) {
+        await saveFileButton(page).click();
+        await page.getByLabel("Nome del file").fill(name);
+        const download = page.waitForEvent("download");
+        await page.keyboard.press("Enter");
+        expect((await download).suggestedFilename()).toBe("particelle.json");
+        await expect(page.locator("dialog")).toHaveCount(0);
     }
     await expectNoErrors(page, errors);
 });

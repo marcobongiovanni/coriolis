@@ -63,11 +63,23 @@ Il suo intervallo di valori può essere:
 - limitato: un valore esterno è portato all'estremo più vicino;
 - circolare: superato uno dei due estremi, si riparte dall'altro.
 
-Un valore che non è un numero finito è ignorato: la coordinata conserva il
-valore precedente.
+Un valore scritto ha effetto subito, a ogni tasto. Un valore che non è un
+numero finito, come un campo vuoto, è ignorato: la coordinata conserva il
+valore precedente, che il campo torna a mostrare con Invio o quando perde il
+focus.
 
 Ogni campo mostra il valore con al massimo 3 cifre decimali, senza zeri
-finali.
+finali. L'arrotondamento riguarda solo ciò che è mostrato: la coordinata
+conserva le altre cifre. In un intervallo circolare un valore che,
+arrotondato alle cifre mostrate, è uguale all'estremo superiore è mostrato
+come estremo inferiore.
+
+Le frecce del campo portano il valore al multiplo del passo successivo o
+precedente: con passo 1, da 7.1 si passa a 8 o a 7. Partono dal valore
+mostrato: se la coordinata è 12.0004 il campo mostra 12, e la freccia giù
+porta a 11.
+
+Se la **Grandezza controllata** non esiste, i campi sono vuoti e non attivi.
 
 ## Scena
 
@@ -94,11 +106,17 @@ finali.
   e quando le figure non hanno estensione. Un click nella scena non toglie
   il focus al controllo.
 
-- **Trascinamento**: il trascinamento con il tasto sinistro del mouse deve
-  partire sulla figura della **Modalità** attiva, altrimenti muove la
-  telecamera. La pressione su una figura non attiva ne attiva la
-  **Modalità** e porta il focus sul campo corrispondente. Dove più figure
-  si sovrappongono, ha la precedenza quella della **Modalità** attiva. Il
+- **Trascinamento**: il trascinamento con il tasto sinistro del mouse
+  modifica la coordinata se parte sulla figura della **Modalità** attiva. La
+  pressione su una figura non attiva ne attiva la **Modalità** e porta il
+  focus sul campo corrispondente: proseguendo senza rilasciare il tasto non
+  si muove nulla, e per trascinare la figura serve una nuova pressione. Se la
+  **Modalità** non si può attivare, la pressione non ha effetto. Un
+  trascinamento che parte fuori dalle figure muove la telecamera. Dove più
+  figure si sovrappongono, ha la precedenza quella della **Modalità** attiva.
+  Dove un altro oggetto della scena copre una figura, anche se la lascia
+  intravedere, la pressione vale per quell'oggetto: conta solo la parte
+  scoperta della figura. Il
   trascinamento segue il punto della **Curva di trascinamento** più vicino
   al mouse, che può trovarsi ovunque. La coordinata varia con continuità
   in base allo spostamento lungo la curva dal punto in cui si è premuto:

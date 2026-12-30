@@ -6,18 +6,18 @@
 
 import { element } from "./dom.ts";
 
-// Chiede il nome del file proponendo "defaultName". Promise del nome, o di
-// undefined se l'utente annulla (pulsante "Annulla" o tasto Esc).
+// Chiede il nome del file proponendo "defaultName". Promise del nome
+// ("defaultName" se il campo è vuoto), o di undefined se l'utente annulla (pulsante "Annulla" o tasto Esc).
 export function askFileName(defaultName: string): Promise<string | undefined> {
     return new Promise((resolve) => {
-        const input = element("input", { type: "text", value: defaultName, required: true });
+        const input = element("input", { type: "text", value: defaultName });
         const form = element("form", { method: "dialog" }, [
             element("label", {}, ["Nome del file", input]),
             element("p", { textContent: "Il file sarà salvato nella cartella dei download." }),
             element("div", { className: "sim-dialog-buttons" }, [
                 // Il primo pulsante è quello usato dal tasto Invio.
                 element("button", { value: "save", textContent: "Salva" }),
-                element("button", { value: "", textContent: "Annulla", formNoValidate: true })
+                element("button", { value: "", textContent: "Annulla" })
             ])
         ]);
         const dialog = element("dialog", { className: "sim-dialog" }, [form]);

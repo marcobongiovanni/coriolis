@@ -38,13 +38,20 @@ describe("condizioni iniziali", function () {
         expect(particle.startPosition.longitudeDeg).toBeCloseTo(10, 12);
     });
 
+    // La longitudine assegnata insieme alla latitudine di un polo vale; poi,
+    // finché il punto resta al polo, non si può modificare.
     it("ai poli la longitudine non cambia", function () {
         const particle = new Particle(new RotationAxis(), { longitudeDeg: 7.1 });
-        particle.startPosition.change({ latitudeDeg: 90, longitudeDeg: 30 });
+        particle.startPosition.change({ latitudeDeg: 90 });
         expect(particle.startPosition.atPole).toBe(true);
         expect(particle.startPosition.longitudeDeg).toBe(7.1);
         particle.startPosition.change({ longitudeDeg: 50 });
         expect(particle.startPosition.longitudeDeg).toBe(7.1);
+        particle.startPosition.change({ latitudeDeg: 0 });
+        particle.startPosition.change({ latitudeDeg: 90, longitudeDeg: 30 });
+        expect(particle.startPosition.longitudeDeg).toBe(30);
+        particle.startPosition.change({ longitudeDeg: 50 });
+        expect(particle.startPosition.longitudeDeg).toBe(30);
         particle.startPosition.change({ latitudeDeg: 89, longitudeDeg: 50 });
         expect(particle.startPosition.atPole).toBe(false);
         expect(particle.startPosition.longitudeDeg).toBe(50);
@@ -70,7 +77,7 @@ describe("condizioni iniziali", function () {
         expect(particle.velocityMaster).toBe("eci");
     });
 
-    it("con quota nulla il baricentro sta sulla superficie", function () {
+    it("con quota nulla la particella sta sulla superficie", function () {
         const particle = new Particle(new RotationAxis(), {});
         particle.startPosition.change({ altitude: 0 });
         particle.reset(SPHERICAL_EARTH);
@@ -85,7 +92,7 @@ describe("stato iniziale", function () {
         expect(particle.state.altitude).toBeCloseTo(300000, 3);
     });
 
-    it("con Terra sferica il baricentro è sulla verticale radiale del punto", function () {
+    it("con Terra sferica la particella è sulla verticale radiale del punto", function () {
         const particle = createParticle({ latitude: 30, longitude: 100 });
         const surface = Cesium.Cartesian3.fromDegrees(100, 30, 0);
         const { position } = particle.initial;
@@ -93,7 +100,7 @@ describe("stato iniziale", function () {
         expect(Cesium.Cartesian3.magnitude(position)).toBeCloseTo(EARTH_RADIUS + 225000, 3);
     });
 
-    it("con Terra ellissoidale il baricentro è sulla normale geodetica", function () {
+    it("con Terra ellissoidale la particella è sulla normale geodetica", function () {
         const particle = createParticle({ spherical: false, latitude: 30, longitude: 100 });
         const { position } = particle.initial;
         const expectedPosition = Cesium.Cartesian3.fromDegrees(100, 30, 225000);
@@ -171,7 +178,7 @@ describe("frecce della velocità", function () {
         expect(Cesium.Cartesian3.distance(particle.velocityQuantities.ecef.value(0), expectedRelative)).toBeLessThan(1e-9);
     });
 
-    it("in ECEF: applicate nel baricentro e ruotate con la Terra", function () {
+    it("in ECEF: applicate nella particella e ruotate con la Terra", function () {
         const { particles: { items: [particle] }, earth } = createSimulation({ ecef: { magnitude: 1000, azimuthDeg: 45, elevationDeg: 30 } });
         const t = 1800;
         const { position: origin, vector } = particle.velocityQuantities.eci.expressedIn(earth, t);
@@ -181,7 +188,7 @@ describe("frecce della velocità", function () {
 });
 
 describe("terne nella posizione iniziale", function () {
-    it("hanno origine nel baricentro iniziale e assi Est, Nord, Su", function () {
+    it("hanno origine nella posizione iniziale e assi Est, Nord, Su", function () {
         const { particles: { items: [particle] }, earth } = createSimulation({ latitude: 30, longitude: 100 });
         const enu = enuRotation(particle.initial.normal);
         Object.values(particle.startFrames).forEach((frame) => {
@@ -255,6 +262,22 @@ describe("traiettorie", function () {
         trajectory.clear();
         expect(trajectory.points).toHaveLength(0);
         expect(trajectory.revision).toBe(1);
+    });
+
+    // SCENE.md, Traiettoria: una posizione a meno di 10 m dall'ultima, nel
+    // sistema di coordinate della traiettoria, non si aggiunge.
+    it("la distanza minima tra due punti è 10 m", function () {
+        expect(TRAJECTORY_MIN_DISTANCE).toBe(10);
+    });
+
+    it("la distanza minima vale nel sistema di ciascuna: ferma rispetto alla Terra, solo quella assoluta cresce", function () {
+        const simulation = createSimulation({ spherical: false, altitudeKm: 0, latitude: 45 });
+        const { trajectories } = simulation.particles.items[0];
+        for (let t = 10; t <= 100; t += 10) {
+            simulation.advanceTo(t);
+        }
+        expect(trajectories.eci.points).toHaveLength(11);
+        expect(trajectories.ecef.points).toHaveLength(1);
     });
 
     it("dopo il reset contengono solo la posizione iniziale", function () {

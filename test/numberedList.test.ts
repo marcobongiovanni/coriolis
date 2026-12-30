@@ -29,6 +29,11 @@ describe("insieme di elementi numerati", function () {
         expect(calls).toEqual([["add", "a"], ["add", "b"], ["add", "c"]]);
     });
 
+    it("dà l'elemento con il numero indicato, se esiste", function () {
+        ["a", "b"].forEach((item) => list.add(item));
+        expect([2, 3, null].map((id) => list.itemWithId(id))).toEqual(["b", undefined, undefined]);
+    });
+
     it("toglie l'elemento con il numero indicato; un numero inesistente è ignorato", function () {
         ["a", "b", "c"].forEach((item) => list.add(item));
         list.remove(2);

@@ -1,6 +1,6 @@
 // ============================================================
 // Test unitari della sfera con cui è disegnata una particella: centro a un
-// raggio dal baricentro ed elementi della scena riferiti al centro.
+// raggio dalla particella ed elementi della scena riferiti al centro.
 // ============================================================
 
 import { describe, it, expect } from "vitest";
@@ -24,19 +24,19 @@ function createMovingParticle(spherical: boolean) {
 }
 
 describe("centro della sfera", function () {
-    it("con Terra sferica è a un raggio dal baricentro lungo la verticale radiale", function () {
+    it("con Terra sferica è a un raggio dalla particella lungo la verticale radiale", function () {
         const point = SPHERICAL_EARTH.pointAboveSurface(C3.fromDegrees(100, 30, 0), 225000, new C3());
         const center = sphereCenterAt(point, SPHERICAL_EARTH);
         expect(C3.angleBetween(center, point)).toBeLessThan(1e-12);
         expect(C3.magnitude(center)).toBeCloseTo(EARTH_RADIUS + 225000 + SPHERE_RADIUS, 3);
     });
 
-    it("con Terra ellissoidale è a un raggio dal baricentro lungo la normale geodetica", function () {
+    it("con Terra ellissoidale è a un raggio dalla particella lungo la normale geodetica", function () {
         const center = sphereCenterAt(C3.fromDegrees(100, 30, 225000), ELLIPSOIDAL_EARTH);
         expect(C3.distance(center, C3.fromDegrees(100, 30, 225000 + SPHERE_RADIUS))).toBeLessThan(1e-3);
     });
 
-    it("coincide con il baricentro se la normale locale non è definita", function () {
+    it("coincide con la particella se la normale locale non è definita", function () {
         [SPHERICAL_EARTH, ELLIPSOIDAL_EARTH].forEach((earthModel) => {
             expect(C3.equals(sphereCenterAt(new C3(), earthModel), C3.ZERO)).toBe(true);
         });

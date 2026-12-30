@@ -32,6 +32,7 @@ const ICON_PAUSE = '<svg viewBox="0 0 16 16"><path d="M3 1.5h3.5v13H3zM9.5 1.5H1
 const ICON_STOP = '<svg viewBox="0 0 16 16"><path d="M2.5 2.5h11v11h-11z"/></svg>';
 
 const ERROR_DURATION_MS = 4000;
+const FIELD_DECIMALS = 3; // Decimali mostrati nei campi dei controlli con maniglia
 const LIST_ROWS = 5; // Righe visibili di una casella di elenco
 const STATUS_LABEL_WIDTH = 16; // Colonna dei valori (testo monospaziato)
 
@@ -83,12 +84,6 @@ function setIcon(button: HTMLButtonElement, svg: string, label: string): void {
     button.setAttribute("aria-label", label);
 }
 
-// Valori mostrati con al massimo 3 decimali; nessun testo se il valore
-// non è definito.
-function formatNumber(x: number | undefined): string {
-    return x === undefined ? "" : String(Number(x.toFixed(3)));
-}
-
 // Valore arrotondato a "digits" decimali. Un valore negativo che si
 // arrotonda a zero diventa 0 e non -0, che si scriverebbe "-0.0".
 function rounded(x: number, digits: number): number {
@@ -101,19 +96,34 @@ function formatStatus(x: number | undefined, digits: number, unit: string): stri
     return x === undefined ? "-" : rounded(x, digits).toFixed(digits) + unit;
 }
 
-// Angolo circolare dello stato [°] con "digits" decimali. L'arrotondamento
+// Angolo circolare [°] arrotondato a "digits" decimali. L'arrotondamento
 // può portarlo a 360°: si riconduce quindi all'intervallo dopo averlo
 // arrotondato.
-function formatCircularStatus(deg: number | undefined, digits: number): string {
-    return formatStatus(deg === undefined ? undefined : normalizeDegrees(rounded(deg, digits)), digits, "°");
+function roundedCircular(deg: number, digits: number): number {
+    return normalizeDegrees(rounded(deg, digits));
 }
 
-// Mostra "value" nel campo. Senza "force" non riscrive un campo che
+// Angolo circolare dello stato [°] con "digits" decimali.
+function formatCircularStatus(deg: number | undefined, digits: number): string {
+    return formatStatus(deg === undefined ? undefined : roundedCircular(deg, digits), digits, "°");
+}
+
+// Testo di un campo numerico: al massimo FIELD_DECIMALS decimali, senza zeri
+// finali; vuoto se il valore non è definito. "circular": vero se il valore è
+// un angolo circolare [°].
+function formatField(x: number | undefined, circular: boolean): string {
+    if (x === undefined) {
+        return "";
+    }
+    return String(circular ? roundedCircular(x, FIELD_DECIMALS) : rounded(x, FIELD_DECIMALS));
+}
+
+// Mostra "value" nel campo ("circular": vedi formatField). Senza "force" non riscrive un campo che
 // contiene già quel valore in un'altra forma (es. "1.50" mentre
 // l'utente sta scrivendo): la digitazione non viene disturbata, ma un
 // valore corretto dal ViewModel (es. longitudine avvolta) compare subito.
-function showNumber(input: HTMLInputElement, value: number | undefined, force: boolean): void {
-    const text = formatNumber(value);
+function showNumber(input: HTMLInputElement, value: number | undefined, circular: boolean, force: boolean): void {
+    const text = formatField(value, circular);
     if (input.value === text || (!force && parseFloat(input.value) === value)) {
         return;
     }
@@ -148,6 +158,7 @@ interface NumberField {
     min?: number;
     max?: number;
     step: number;
+    circular?: boolean; // Vero se l'intervallo è circolare
     read: () => number | undefined;
     write: (value: number) => void;
 }
@@ -180,7 +191,7 @@ function cartesianFields(control: CartesianControl): Record<CartesianMode, Numbe
         },
         longitude: {
             label: "Longitudine [°]",
-            ...limits.longitude, step: 1,
+            ...limits.longitude, step: 1, circular: true,
             read: () => control.longitudeDeg,
             write: (value) => control.setLongitude(value)
         },
@@ -205,7 +216,7 @@ function sphericalFields(control: SphericalControl): Record<SphericalMode, Numbe
         },
         azimuth: {
             label: "Azimuth [°]",
-            ...limits.azimuth, step: 1,
+            ...limits.azimuth, step: 1, circular: true,
             read: () => control.azimuthDeg,
             write: (value) => control.setAzimuth(value)
         },
@@ -306,7 +317,9 @@ export class PanelView {
     // - "change": a modifica conclusa riscrive il campo con il valore
     //   normalizzato (o ripristina quello valido).
     // Attivo quando "enabled()" è vero.
-    #numberInput({ min, max, step, ariaLabel, read, write, enabled }: NumberInputOptions): HTMLInputElement {
+    #numberInput(
+        { min, max, step, circular = false, ariaLabel, read, write, enabled }: NumberInputOptions
+    ): HTMLInputElement {
         const input = element("input", { type: "number", step: String(step) });
         if (min !== undefined) {
             input.min = String(min);
@@ -323,10 +336,10 @@ export class PanelView {
                 write(value);
             }
         });
-        input.addEventListener("change", () => showNumber(input, read(), true));
+        input.addEventListener("change", () => showNumber(input, read(), circular, true));
         this.#bind(() => {
             input.disabled = !enabled();
-            showNumber(input, read(), false);
+            showNumber(input, read(), circular, false);
         });
         return input;
     }

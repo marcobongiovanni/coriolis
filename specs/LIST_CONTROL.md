@@ -114,7 +114,9 @@ visibili all'esterno del file.
   **File dell'elenco** e propone il **Nome del file**. È quella del sistema
   operativo, con la scelta del nome e della cartella, se il browser permette
   alla pagina di aprirla. Altrimenti è una finestra della pagina, che chiede
-  solo il nome: il file va nella cartella dei download del browser.
+  solo il nome: il file va nella cartella dei download del browser. Se il
+  nome è vuoto si usa il **Nome del file**; se manca l'estensione `.json`
+  viene aggiunta.
   Nel codice: `BrowserFileService`, `askFileName`.
 
 I pulsanti sono su due righe: "Aggiungi" e "Rimuovi", poi "Apri..." e
@@ -144,11 +146,23 @@ I pulsanti sono su due righe: "Aggiungi" e "Rimuovi", poi "Apri..." e
   - "il testo non è in formato JSON.";
   - "la versione del formato è sconosciuta.";
   - "non contiene elementi.";
-  - "manca "<campo>".", con il nome del dato mancante;
-  - "<campo> deve essere <tipo atteso>.", per un valore non ammesso, anche
-    un numero che non è un intero maggiore di 0;
+  - "manca "<campo>".", per un dato mancante;
+  - ""<campo>" deve essere <tipo atteso>.", per un valore non ammesso;
   - "due elementi hanno lo stesso "number".";
   - ""selected" non è il numero di un elemento.".
+
+  "<campo>" è il percorso del dato nel file, con gli elementi numerati da 0:
+  per esempio "elements[0].number". Se non è valido l'intero contenuto, il
+  motivo inizia con "il contenuto deve essere", senza virgolette.
+  "<tipo atteso>" è uno di questi testi, dove <min> e <max> sono i limiti del
+  dato:
+  - "un numero";
+  - "un numero maggiore o uguale a <min>";
+  - "un numero tra <min> e <max>";
+  - "un numero intero maggiore di 0";
+  - "true o false";
+  - "un elenco tra parentesi quadre";
+  - "un gruppo di dati tra parentesi graffe".
 
   I dati in più sono ignorati.
   Nel codice: `InvalidFileError`, `FileData`.
@@ -157,13 +171,15 @@ I pulsanti sono su due righe: "Aggiungi" e "Rimuovi", poi "Apri..." e
 
 - **Selezione nella scena**: un clic con il tasto sinistro su una
   **Figura dell'elemento** seleziona l'elemento corrispondente, anche nella
-  **Casella di elenco**. Il clic è una pressione seguita dal rilascio nello
-  stesso punto: il trascinamento muove la telecamera come sempre. Se sotto
-  il mouse ci sono più figure, conta quella in primo piano. Un clic altrove
-  non cambia la selezione.
+  **Casella di elenco**. Il clic è una pressione seguita dal rilascio
+  a meno di 5 pixel dallo stesso punto: il trascinamento muove la telecamera
+  come sempre. Se sotto il mouse ci sono più figure, conta quella in primo
+  piano. Un clic altrove non cambia la selezione.
 
 - **Precedenza del clic**: un clic su una figura della **Maniglia**, o in una
-  delle situazioni dei **Clic esclusi**, non cambia la selezione.
+  delle situazioni dei **Clic esclusi**, non cambia la selezione. Dove una
+  **Figura dell'elemento** copre la **Maniglia**, il clic vale per la
+  **Figura dell'elemento** (vedi HANDLE_CONTROL.md, "Trascinamento").
 
 - **Evidenziazione**: aspetto che distingue la figura
   dell'**Elemento selezionato** da quelle degli altri elementi. È descritto

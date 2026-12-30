@@ -99,14 +99,17 @@ export class CartesianControl extends HandleControl<CartesianMode, PointCoordina
         return altitude === undefined ? undefined : altitude / this.altitudeUnit.meters;
     }
 
+    // Modifica la latitudine [°].
     setLatitude(deg: number): void {
         this.change({ latitudeDeg: deg });
     }
 
+    // Modifica la longitudine [°].
     setLongitude(deg: number): void {
         this.change({ longitudeDeg: deg });
     }
 
+    // Modifica la quota, nella sua unità.
     setAltitude(altitude: number): void {
         this.change({ altitude: altitude * this.altitudeUnit.meters });
     }

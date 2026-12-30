@@ -62,8 +62,9 @@ I nomi tra virgolette sono le etichette dei campi.
   passo pari al **Passo della quota**.
 
 Caso particolare: ai poli (**Latitudine** = ±90°) il
-**Controllo di longitudine** e la **Modalità longitudine** non sono
-attivi e la **Longitudine** conserva il suo valore.
+**Controllo di longitudine** non è attivo e la **Modalità longitudine** non si
+può attivare. La sua figura resta visibile e semitrasparente. La
+**Longitudine** conserva il suo valore.
 
 ## Scena
 

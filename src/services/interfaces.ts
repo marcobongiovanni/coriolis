@@ -3,8 +3,9 @@
 // ViewModel.
 //
 // Il ViewModel conosce solo queste classi astratte: le
-// implementazioni concrete (orologio di Cesium, geolocalizzazione e file
-// del browser, finti oggetti nei test) vengono scelte in main.ts.
+// implementazioni concrete (orologio di Cesium, geolocalizzazione, file e
+// visibilità della pagina del browser, finti oggetti nei test) vengono
+// scelte in main.ts.
 // ============================================================
 
 // Errore lanciato dai metodi di un'interfaccia non implementati.
@@ -43,6 +44,12 @@ export class SimulationClock {
         notImplemented("SimulationClock.onTick()");
     }
 
+    // Registra "listener", chiamato quando l'orologio si ferma da solo dopo
+    // un'interruzione (es. la sospensione del computer).
+    onInterrupted(listener: () => void): void {
+        notImplemented("SimulationClock.onInterrupted()");
+    }
+
     // Riporta il tempo simulato a t = 0.
     reset(): void {
         notImplemented("SimulationClock.reset()");
@@ -78,6 +85,15 @@ export class GeolocationService {
     // la posizione non è disponibile (mai rifiutata).
     getCurrentPosition(): Promise<GeographicPosition | undefined> {
         return notImplemented("GeolocationService.getCurrentPosition()");
+    }
+}
+
+// Visibilità della pagina.
+export class PageVisibilityService {
+    // Registra "listener", chiamato ogni volta che la pagina smette di
+    // essere visibile.
+    onHidden(listener: () => void): void {
+        notImplemented("PageVisibilityService.onHidden()");
     }
 }
 

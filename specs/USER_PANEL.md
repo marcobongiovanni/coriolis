@@ -10,6 +10,11 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
 (SCENE.md) e della simulazione (SIMULATION.md) o tra le definizioni globali
 (GLOBAL.md). Dove esiste, è indicato l'elemento corrispondente nel codice.
 
+Il pannello è a sinistra della scena, a tutta altezza e largo 340 pixel. Ha il
+titolo "Accelerazione di Coriolis" e, dall'alto, le sezioni "Simulazione",
+"Particelle", "Posizione iniziale", "Velocità iniziale", "Modello",
+"Visualizzazione", "Stato" e "Legenda".
+
 ## Simulazione
 
 - **Pulsante di avvio e pausa**: avvia la simulazione o, se è in corso, la
@@ -32,8 +37,9 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   campo e lascia la simulazione in pausa. Il campo vale 10 s all'avvio e
   accetta valori da 0.1 a 10000 s, con una cifra decimale: un valore con
   più cifre si arrotonda a una cifra decimale prima del confronto con i
-  limiti, quindi 2.36 diventa 2.4 e 0.04 diventa 0. Un valore fuori dai
-  limiti, o un campo vuoto, non fa avanzare il tempo e mostra il
+  limiti, quindi 2.36 diventa 2.4 e 0.04 diventa 0. Un valore esattamente a
+  metà si arrotonda per eccesso: 0.15 diventa 0.2 e 1.45 diventa 1.5. Un valore
+  fuori dai limiti, o un campo vuoto, non fa avanzare il tempo e mostra il
   **Messaggio di errore** "L'avanzamento deve essere tra 0.1 e 10000 s.".
   Il campo continua a mostrare il valore scritto (per esempio 2.36), anche
   se il tempo avanza del valore arrotondato (2.4 s). Il campo è sempre
@@ -48,6 +54,9 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   **Pulsante di avvio e pausa** e il **Pulsante di stop**, preceduto dal
   simbolo "⚠", quando un comando non è permesso o non riesce. Scompare dopo
   4 s. Un nuovo messaggio sostituisce quello mostrato e i 4 s ripartono.
+  Scompare prima se si esegue il **Reset** con il **Pulsante di stop**, un
+  avanzamento valido, l'attivazione o l'annullamento della **Scelta del punto
+  sul globo** con il suo pulsante, l'apertura o il salvataggio di un file.
   Nel codice: evento `"error"`, `PanelView.#showError`.
 
 ## Particelle
@@ -81,8 +90,9 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   `PanelView.#buildParticlesSection`.
 
 - **Regola di creazione delle particelle**: una nuova **Particella** ha
-  **Velocità relativa** nulla e tutte le **Caselle di visibilità**
-  selezionate. La sua **Posizione iniziale** è:
+  **Velocità relativa** con modulo, **Azimuth** ed **Elevazione** uguali a 0 e
+  tutte le **Caselle di visibilità** selezionate. La sua **Posizione iniziale**
+  è:
   - la **Posizione predefinita**, se l'**Insieme delle particelle** è vuoto;
   - altrimenti il primo posto libero a Est della **Particella selezionata**,
     con la stessa **Quota**, cercato come descritto sotto.
@@ -97,12 +107,14 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   Il parallelo è troppo corto quando il cerchio descritto dal
   **Centro della sfera** attorno all'**Asse di rotazione** ha un diametro
   minore di 3 raggi. Se il parallelo è tutto occupato o troppo corto, la
-  ricerca passa al parallelo spostato di un arco la cui corda è di 3 raggi,
-  sul cerchio con centro nel **Centro della Terra** che passa per il
-  **Centro della sfera**. Il verso dipende dalla **Latitudine** della
-  **Particella selezionata**: verso Sud se è positiva, verso Nord se è nulla
-  o negativa. Il verso non cambia: superato l'equatore, la ricerca prosegue
-  nell'altro emisfero. Se non c'è nessun posto libero, la nuova
+  ricerca passa al parallelo in cui, a parità di **Longitudine** e **Quota**,
+  il **Centro della sfera** dista 3 raggi in linea retta da quello sul
+  parallelo precedente. Sul nuovo parallelo il primo posto provato ha la
+  **Longitudine** della **Particella selezionata**. Il verso dipende dalla
+  **Latitudine** della **Particella selezionata**: verso Sud se è positiva,
+  verso Nord se è nulla o negativa. Il verso non cambia: superato l'equatore,
+  la ricerca prosegue nell'altro emisfero e finisce al polo opposto. Se non c'è
+  nessun posto libero, la nuova
   **Particella** prende la **Posizione iniziale** della
   **Particella selezionata** e le due **Sfere** si sovrappongono.
   Nel codice: `simulation.createParticle`, `freePositionNear`
@@ -120,9 +132,11 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
     le velocità e `coriolis` l'accelerazione di Coriolis. Ognuna ha una
     voce per colonna (`eci`, `ecef`).
 
-  I valori ammessi sono gli stessi dei campi del pannello. Un angolo
-  circolare (`longitude`, `azimuth`) può avere qualsiasi valore ed è
-  riportato tra 0° e 360°.
+  I valori ammessi sono gli stessi dei campi del pannello, ma un valore
+  fuori dai limiti rende il file non valido: non è portato all'estremo più
+  vicino. Un angolo circolare (`longitude`, `azimuth`) può avere qualsiasi
+  valore ed è riportato tra 0° e 360°. I numeri di posizione e velocità sono
+  scritti con al massimo 9 cifre decimali.
 
   Il modello di **Terra** e le telecamere non sono salvati: l'apertura di un
   file non li cambia.
@@ -162,6 +176,11 @@ questo file, in quelli dei controlli generici, delle telecamere, della scena
   **Messaggio di errore** "Per selezionare un nuovo punto premi prima il
   pulsante Stop."; durante la simulazione e se
   l'**Insieme delle particelle** è vuoto non è attivo.
+
+  Se durante la scelta cambia la **Particella selezionata**, il punto vale per
+  la nuova. La scelta si annulla se l'**Insieme delle particelle** diventa
+  vuoto. Un clic su una **Sfera** vale per il punto del **Globo** che sta
+  dietro.
   Nel codice: `viewModel.togglePickMode`, `viewModel.pickStartPosition`.
 
 ## Controlli con maniglia
@@ -206,7 +225,9 @@ il focus al campo di un **Controllo con maniglia**: il campo e la
     con l'origine nel **Centro della sfera**;
   - la **Unità del modulo** è km/h e il **Passo del modulo** è 100 km/h;
   - la **Scala del vettore** è quella della
-    **Freccia della velocità relativa**;
+    **Freccia della velocità relativa**. La freccia parte dal bordo della
+    **Sfera**, quindi il **Punto di incrocio** è un raggio prima della sua
+    punta;
   - la **Dimensione della maniglia** è il raggio della **Sfera**;
   - la **Sezione del pannello** è "Velocità iniziale", colonna "Relativa
     (ECEF)";
@@ -262,14 +283,17 @@ il focus al campo di un **Controllo con maniglia**: il campo e la
 
   Ogni **Particella** ha le proprie scelte, valide anche quando non è
   selezionata. Le caselle sono attive anche durante
-  la simulazione, ma non se l'**Insieme delle particelle** è vuoto. Agiscono
+  la simulazione; se l'**Insieme delle particelle** è vuoto non sono attive né
+  selezionate. Agiscono
   solo sul disegno: una **Traiettoria** nascosta continua a essere
   registrata.
   Nel codice: `viewModel.visibility`, `viewModel.setVisibility`,
   `PanelView.#buildVisibilitySection`.
 
 - **Scelta della telecamera**: scelta della **Telecamera attiva** tra
-  **Telecamera ECI** (predefinita) e **Telecamera ECEF**.
+  **Telecamera ECI** (predefinita) e **Telecamera ECEF**. Sotto la scelta c'è
+  la nota "Trascinamento: rotazione. Ctrl + trascinamento: spostamento.
+  Rotella: zoom verso il puntatore del mouse".
   Nel codice: `viewModel.setCameraMode`,
   `PanelView.#buildVisibilitySection`.
 
@@ -295,7 +319,11 @@ il focus al campo di un **Controllo con maniglia**: il campo e la
 
 ## Legenda
 
-- **Legenda**: colori di traiettorie e velocità relative (verde) e assolute
-  (rosso), dell'accelerazione di Coriolis (giallo) e dell'asse di rotazione
-  (viola).
+- **Legenda**: colori degli elementi della scena, definiti in SCENE.md, con
+  questi testi, nell'ordine:
+  - verde: "Traiettoria e velocità relative (ECEF)";
+  - rosso: "Traiettoria e velocità assolute (ECI)";
+  - giallo: "Accelerazione di Coriolis orizzontale (ECEF)";
+  - viola: "Asse di rotazione terrestre".
+
   Nel codice: `PALETTE`, `PanelView.#buildLegendSection`.

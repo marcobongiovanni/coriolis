@@ -59,6 +59,7 @@ classDiagram
         entries
         items
         isEmpty
+        itemWithId(id)
         add(item)
         remove(id)
         replaceAll(entries)
@@ -130,6 +131,7 @@ classDiagram
         longitudeDeg
         altitude
         surfacePointECEF
+        positionOn(earthModel)
         atPole
         validated(coordinates)
     }

@@ -10,7 +10,7 @@
 
 import * as Cesium from "cesium";
 import type { EarthModel } from "../model/earth.ts";
-import type { PointCoordinates } from "../model/geographicPoint.ts";
+import { GeographicPoint, type PointCoordinates } from "../model/geographicPoint.ts";
 import type { Particle } from "../model/particle.ts";
 import { SPHERE_RADIUS, sphereCenterAt } from "./particleSphere.ts";
 
@@ -22,10 +22,8 @@ const PLACEMENT_SPACING = 3 * SPHERE_RADIUS;
 const LATITUDE_BISECTIONS = 64;
 
 // Centro della sfera di una particella con la posizione iniziale indicata.
-function startSphereCenter({ latitudeDeg, longitudeDeg, altitude }: PointCoordinates, earthModel: EarthModel): Cesium.Cartesian3 {
-    const surfacePoint = Cesium.Cartesian3.fromDegrees(longitudeDeg, latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
-    const position = earthModel.pointAboveSurface(surfacePoint, altitude, new Cesium.Cartesian3());
-    return sphereCenterAt(position, earthModel);
+function startSphereCenter(point: PointCoordinates, earthModel: EarthModel): Cesium.Cartesian3 {
+    return sphereCenterAt(new GeographicPoint(point).positionOn(earthModel), earthModel);
 }
 
 // Angolo [°] tra due punti alla distanza "chord" tra loro, su un cerchio
@@ -38,25 +36,23 @@ function chordAngleDeg(chord: number, circleRadius: number): number | undefined 
 // Latitudine [°] del parallelo che segue quello di latitudine
 // "point.latitudeDeg", nel verso "direction" (+1 verso Nord, -1 verso Sud):
 // quella per cui il centro della sfera, sul meridiano di "point" e alla sua
-// quota, dista PLACEMENT_SPACING da quello in "point". Il centro si muove
-// sul meridiano, cioè sul cerchio con centro nel centro della Terra che
-// passa per il centro in "point": la distanza è la corda dell'arco
-// percorso, che cresce con la variazione di latitudine (al più 180°) e si
-// trova per bisezione. Undefined se la corda resta più corta anche al polo
-// opposto.
+// quota, dista PLACEMENT_SPACING in linea retta da quello in "point". La
+// distanza cresce con la variazione di latitudine (al più 180°), quindi la
+// latitudine si trova per bisezione. Undefined se la distanza resta più
+// corta anche al polo verso cui si procede.
 function nextParallelLatitude(point: PointCoordinates, direction: number, earthModel: EarthModel): number | undefined {
     const center = startSphereCenter(point, earthModel);
-    const chord = (deltaDeg: number) => Cesium.Cartesian3.distance(
+    const distance = (deltaDeg: number) => Cesium.Cartesian3.distance(
         startSphereCenter({ ...point, latitudeDeg: point.latitudeDeg + direction * deltaDeg }, earthModel), center
     );
     let lo = 0;
     let hi = 90 - direction * point.latitudeDeg; // Fino al polo nel verso "direction"
-    if (chord(hi) < PLACEMENT_SPACING) {
+    if (distance(hi) < PLACEMENT_SPACING) {
         return undefined;
     }
     for (let i = 0; i < LATITUDE_BISECTIONS; i++) {
         const mid = 0.5 * (lo + hi);
-        if (chord(mid) < PLACEMENT_SPACING) {
+        if (distance(mid) < PLACEMENT_SPACING) {
             lo = mid;
         } else {
             hi = mid;

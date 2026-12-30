@@ -6,6 +6,7 @@
 
 import * as Cesium from "cesium";
 import { normalizeDegrees } from "../geometry/referenceFrames.ts";
+import type { EarthModel } from "./earth.ts";
 import { ValidatedQuantity, limited, type Limits } from "./validatedQuantity.ts";
 
 // Coordinate di un punto.
@@ -29,22 +30,20 @@ function isPoleLatitude(latitudeDeg: number): boolean {
 }
 
 export class GeographicPoint extends ValidatedQuantity<PointCoordinates> {
-    // "coordinates" e "onChange": vedi ValidatedQuantity. La longitudine
-    // iniziale vale anche ai poli, dove poi non cambia.
+    // "coordinates" e "onChange": vedi ValidatedQuantity.
     constructor(coordinates: Partial<PointCoordinates> = {}, onChange?: () => void) {
-        const longitudeDeg = Number.isFinite(coordinates.longitudeDeg)
-            ? normalizeDegrees(coordinates.longitudeDeg!)
-            : 0;
-        super({ latitudeDeg: 0, longitudeDeg: longitudeDeg, altitude: 0 }, coordinates, onChange);
+        super({ latitudeDeg: 0, longitudeDeg: 0, altitude: 0 }, coordinates, onChange);
     }
 
     // Latitudine limitata a [-90°, +90°], longitudine ricondotta a
-    // [0°, 360°), quota non negativa. Ai poli la longitudine non cambia.
+    // [0°, 360°), quota non negativa. Se il punto è già a un polo e vi resta la
+    // longitudine non cambia; quella assegnata insieme alla latitudine di un
+    // polo (es. la posizione del PC) vale invece anche lì.
     validated({ latitudeDeg, longitudeDeg, altitude }: PointCoordinates): PointCoordinates {
         const latitude = limited(latitudeDeg, POINT_LIMITS.latitudeDeg);
         return {
             latitudeDeg: latitude,
-            longitudeDeg: isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
+            longitudeDeg: this.atPole && isPoleLatitude(latitude) ? this.longitudeDeg : normalizeDegrees(longitudeDeg),
             altitude: limited(altitude, POINT_LIMITS.altitude)
         };
     }
@@ -74,5 +73,12 @@ export class GeographicPoint extends ValidatedQuantity<PointCoordinates> {
     // ECEF (copia).
     get surfacePointECEF(): Cesium.Cartesian3 {
         return Cesium.Cartesian3.fromDegrees(this.longitudeDeg, this.latitudeDeg, 0, Cesium.Ellipsoid.WGS84);
+    }
+
+    // Posizione del punto (ECEF) sul modello di Terra "earthModel": alla sua
+    // quota, lungo la normale alla superficie del modello sotto latitudine e
+    // longitudine. Scritta in "result".
+    positionOn(earthModel: EarthModel, result = new Cesium.Cartesian3()): Cesium.Cartesian3 {
+        return earthModel.pointAboveSurface(this.surfacePointECEF, this.altitude, result);
     }
 }
