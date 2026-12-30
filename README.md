@@ -103,6 +103,8 @@ View (PanelView, SceneView) ──comandi──▶ ViewModel ──▶ Model (Si
 | `scripts/build.ts` | | Unisce i file sorgente in `dist/sandcastle.js`. |
 | `scripts/server.ts` | | Server locale per `index.html`. |
 | `scripts/pages.ts` | | Prepara la cartella `docs/` per GitHub Pages. |
+| `scripts/ears.ts` | | Controlla la forma dei requisiti in `specs-ears/`. |
+| `specs-ears/` | | Prova delle specifiche in formato EARS: regole in `EARS.md`, per ora solo la simulazione. Le specifiche in vigore sono in `specs/`. |
 | `pages.config.json` | | Titolo, descrizione e token di Cesium ion del sito pubblicato. |
 | `index.html` | | Pagina locale che riproduce l'ambiente di Sandcastle. |
 | `dist/` | | File generati (non modificarli a mano). |
@@ -180,6 +182,7 @@ schermo); i dati vengono dal modello attraverso il ViewModel.
 | `npm run test:all` | Tutti i test. |
 | `npm run lint` | Controlla il codice con ESLint, comprese le dipendenze consentite tra i livelli MVVM. |
 | `npm run typecheck` | Controlla i tipi del codice, dei test, degli script e delle configurazioni con TypeScript, senza generare file. La build toglie i tipi senza controllarli; `sandcastle` e `pages` controllano prima quelli di `src/` (`npm run typecheck:src`). |
+| `npm run ears` | Controlla la forma dei requisiti EARS in `specs-ears/`: struttura delle frasi, numeri, riferimenti e termini. Lo esegue anche `npm test`. |
 | `npm run build` | Genera `dist/sandcastle.js`, senza i commenti del codice. Con `npm run build -- --comments` li conserva. |
 | `npm run sandcastle` | Genera `dist/sandcastle.js` e lo **copia negli appunti**, se il controllo dei tipi non trova errori. |
 | `npm run pages` | Genera la cartella `docs/` da pubblicare su GitHub Pages, se il controllo dei tipi non trova errori. |

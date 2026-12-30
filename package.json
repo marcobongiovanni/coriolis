@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "typecheck:src": "tsc -p src",
     "typecheck": "npm run typecheck:src && tsc",
+    "ears": "node --disable-warning=ExperimentalWarning scripts/ears.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e:install": "playwright install chromium",
